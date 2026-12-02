@@ -1,0 +1,111 @@
+#pragma once
+
+#include <windows.h>
+
+#include <winrt/Windows.UI.Composition.h>
+#include <winrt/Windows.UI.Composition.Desktop.h>
+
+#include "gui/Core/Types.h"
+#include "gui/Core/UiHost.h"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <unordered_map>
+
+namespace gui
+{
+    class Control;
+    class Panel;
+
+    /// Window / Dialog 共享的 Composition 渲染宿主。
+    ///
+    /// 把与具体窗口类（CWindowImpl / CDialogImpl）无关的公共逻辑收敛到一处：
+    ///   * 建立 DesktopWindowTarget + 根 ContainerVisual + 根 Panel；
+    ///   * 帧循环：ScheduleFrame / RunFrame（Measure → Arrange → Render）；
+    ///   * 消息侧的公共处理：WM_SIZE / WM_ERASEBKGND / WM_PAINT / WM_DESTROY；
+    ///   * 指针输入分发：命中测试 + 按下捕获（拖出控件仍能收到抬起）。
+    ///
+    /// 用法：Window / Dialog 各持有一个成员，在窗口句柄创建后调 InitComposition(hwnd)，
+    /// 各自的消息处理器按需调用 Handle* 方法。本类实现 UiHost，控件通过它请求下一帧。
+    ///
+    /// 必须在 UI 线程使用。
+    class CompositionHost : public UiHost
+    {
+    public:
+        CompositionHost();
+        ~CompositionHost() override;
+
+        CompositionHost(const CompositionHost &) = delete;
+        CompositionHost &operator=(const CompositionHost &) = delete;
+
+        /// 建立渲染管线：DesktopWindowTarget + 根视觉 + 根 Panel，并请求首帧。
+        /// hwnd 必须是已创建的窗口句柄（Window 的 WM_CREATE / Dialog 的 WM_INITDIALOG）。
+        void InitComposition(HWND hwnd);
+
+        /// 根面板：所有控件挂在它下面。InitComposition 后才有效。
+        Panel *RootPanel() const noexcept;
+
+        /// 最近一次记录的客户区尺寸。
+        Size ClientSize() const noexcept { return m_clientSize; }
+
+        //==== UiHost：控件通过它请求下一帧布局 / 重绘 ====
+        void RequestLayout() override;
+        void RequestRender() override;
+        /// 客户区坐标 → 屏幕坐标（Control::Bound 用）
+        Point ClientToScreen(Point point) const noexcept override;
+
+        /// 基于窗口 WM_TIMER 的周期回调（自走时控件用）。返回 0 表示失败。
+        uintptr_t RegisterTimer(uint32_t intervalMs, std::function<void()> callback) override;
+        void UnregisterTimer(uintptr_t id) override;
+
+        //==== 消息侧公共处理（由 Window / Dialog 的消息处理器调用）====
+
+        /// WM_SIZE：更新客户区尺寸并请求重绘（布局脏标由窗口的 OnSize 钩子负责）。
+        void HandleSize(int w, int h);
+        /// WM_ERASEBKGND：返回 1，告诉系统背景已由 Composition 合成，避免 GDI 闪烁。
+        LRESULT HandleEraseBkgnd();
+        /// WM_PAINT：BeginPaint 校验无效区 → 跑一帧 → EndPaint。
+        void HandlePaint();
+        /// WM_DESTROY：清理指针捕获等运行期状态。
+        void HandleDestroy();
+
+        /// WM_TIMER：派发到 RegisterTimer 登记的回调。返回 true 表示该 id 是控件定时器。
+        bool HandleTimer(uintptr_t id);
+
+        /// WM_MOUSEMOVE：派发到命中的控件（拖拽期间固定给按下目标）。
+        void HandleMouseMove(WPARAM wParam, LPARAM lParam);
+        /// WM_LBUTTONDOWN / WM_RBUTTONDOWN：确定指针目标并派发按下。
+        void HandleMouseDown(UINT uMsg, LPARAM lParam);
+        /// WM_LBUTTONUP / WM_RBUTTONUP：派发抬起并清除指针捕获。
+        void HandleMouseUp(UINT uMsg, LPARAM lParam);
+
+    private:
+        /// 标记脏并安排下一帧（通过 WM_PAINT）执行；已安排则不重复排队
+        void ScheduleFrame();
+        /// 执行一帧：同步根视觉尺寸，布局脏时跑 Measure/Arrange，渲染脏时画 D2D
+        void RunFrame();
+
+        HWND m_hwnd = nullptr;
+        winrt::Windows::UI::Composition::Desktop::DesktopWindowTarget m_winTarget{ nullptr };
+        winrt::Windows::UI::Composition::Compositor m_compositor{ nullptr };
+        winrt::Windows::UI::Composition::ContainerVisual m_visual{ nullptr };
+
+        std::shared_ptr<Panel> m_panel;
+        Size m_clientSize{ 0.0f, 0.0f };   ///< 最近一次 WM_SIZE 的客户区大小
+        bool m_renderDirty = true;        ///< 需要重新同步视觉 / 重画 D2D
+        bool m_frameScheduled = false;    ///< 已排队的帧（WM_PAINT 待处理）
+        bool m_inFrame = false;           ///< 正在执行帧回调（防止重入）
+
+        /// 当前接收指针的目标（按下时确定，抬起/拖拽期间保持不变，相当于指针捕获）。
+        Control *m_pointerTarget = nullptr;
+
+        /// 当前悬停的控件（鼠标按下外用于检测 hover 进入/离开）。
+        Control *m_hoverTarget = nullptr;
+
+        /// 控件登记的周期回调：定时器 id -> 回调。
+        std::unordered_map<uintptr_t, std::function<void()>> m_timers;
+        /// 下一个定时器 id。从固定基址自增，避开窗口自身用的小整数 id。
+        uintptr_t m_nextTimerId = 0x70000000;
+    };
+} // namespace gui

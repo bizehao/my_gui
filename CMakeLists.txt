@@ -1,0 +1,116 @@
+cmake_minimum_required(VERSION 4.2.3)
+
+project(my_gui VERSION 0.1.0 LANGUAGES CXX RC)
+
+if(NOT MSVC)
+    message(FATAL_ERROR "my_gui 依赖 C++/WinRT，仅支持 MSVC 工具链")
+endif()
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+find_path(WTL_INCLUDE_DIR
+    NAMES atlapp.h
+    DOC "WTL include directory, contains atlapp.h"
+)
+
+find_package(yoga CONFIG REQUIRED)
+
+if(NOT WTL_INCLUDE_DIR)
+    message(FATAL_ERROR "Can NOT find atlapp.h, please set WTL root path manually!")
+endif()
+
+#========================== C++/WinRT 头文件（Windows SDK 自带）
+if(CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION)
+    set(GUI_WINDOWS_SDK_VERSION "${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}")
+else()
+    set(GUI_WINDOWS_SDK_VERSION "" CACHE STRING "Windows SDK 版本")
+endif()
+
+if(NOT GUI_WINDOWS_SDK_VERSION)
+    file(GLOB _sdk_versions LIST_DIRECTORIES true
+        "C:/Program Files (x86)/Windows Kits/10/Include/10.*")
+    list(SORT _sdk_versions COMPARE NATURAL ORDER DESCENDING)
+    list(GET _sdk_versions 0 _sdk_latest)
+    get_filename_component(GUI_WINDOWS_SDK_VERSION "${_sdk_latest}" NAME)
+endif()
+
+set(GUI_SDK_INCLUDE
+    "C:/Program Files (x86)/Windows Kits/10/Include/${GUI_WINDOWS_SDK_VERSION}")
+set(GUI_CPPWINRT_INCLUDE "${GUI_SDK_INCLUDE}/cppwinrt")
+if(NOT EXISTS "${GUI_CPPWINRT_INCLUDE}")
+    message(FATAL_ERROR "未找到 Windows SDK ${GUI_WINDOWS_SDK_VERSION} 的 C++/WinRT 头文件")
+endif()
+
+#================================ 库
+# .rct 不是 CMake 认识的资源扩展名，显式标记为 RC 源文件
+set_source_files_properties(res/Resource.rct PROPERTIES LANGUAGE RC)
+
+add_library(gui STATIC
+    # Core：无依赖的基础类型与控件基类
+    src/Core/Control.cpp
+    # Window / Dialog 共享的 Composition 渲染宿主（管线 + 帧循环 + 指针分发）
+    src/Core/CompositionHost.cpp
+    # Layout：布局基类与具体布局
+    src/Layout/FrameLayout.cpp
+    "src/Core/Layout.cpp"
+    src/Layout/StackLayout.cpp
+    src/Layout/FlexLayout.cpp
+    # Rendering：渲染设备
+    src/Rendering/D2D.cpp
+    # Controls：具体控件与容器
+    src/Controls/Button.cpp
+    "src/Core/Panel.cpp"
+    src/Controls/TextBlock.cpp
+    src/Controls/Clock.cpp
+    # Shell：应用、窗口、对话框
+    "src/Core/App.cpp"
+    "src/Core/Dialog.cpp"
+    "src/Core/Window.cpp"
+    # Util：工具
+    src/Util/Util.cpp)
+
+target_include_directories(gui
+    PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    SYSTEM  "${GUI_CPPWINRT_INCLUDE}")
+
+target_include_directories(gui PUBLIC ${WTL_INCLUDE_DIRS})
+
+target_compile_options(gui PRIVATE
+    /utf-8
+    /Zc:__cplusplus
+    /bigobj)
+
+target_compile_definitions(gui PUBLIC
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+    _WIN32_WINNT=0x0A00
+    WINVER=0x0A00
+    UNICODE
+    _UNICODE)
+
+target_link_libraries(gui PUBLIC
+    windowsapp user32 version yoga::yogacore)
+
+#================================ StackLayout headless 测试
+
+function(add_custom_test test_name)
+    add_executable(${test_name} ${ARGN})
+    target_link_libraries(${test_name} PRIVATE gui)
+    target_compile_options(${test_name} PRIVATE /utf-8 /bigobj)
+    # DPI 感知：res/app.manifest 通过 Resource.rct 的 RT_MANIFEST 资源嵌入。
+    # 关掉链接器自动生成清单，否则会出现两份 RT_MANIFEST（CVT1100 资源重复）。
+    target_link_options(${test_name} PRIVATE "/MANIFEST:NO")
+endfunction()
+
+# 资源必须编进 exe：静态库中的资源 obj 没有符号被引用时会被链接器丢弃，
+# 导致运行时 FindResource 找不到。
+add_custom_test("test_window" WIN32 test/TestApp.cpp res/Resource.rct)
+add_custom_test("TestLayout" WIN32 test/TestLayout.cpp res/Resource.rct)
+add_custom_test("TestDsl" WIN32 test/TestDsl.cpp res/Resource.rct)
+
+
+
+

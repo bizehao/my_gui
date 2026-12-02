@@ -1,0 +1,10 @@
+// 资源脚本：二进制资源统一放这里。
+// 代码侧用 gui::Util::getRes(L"名字") 读取（FindResource 走 RT_RCDATA）。
+// 不需要 #include <windows.h>：资源名是自定义字符串，没用到标准 ID 宏。
+
+// 图标字体。注意类型必须是 RCDATA，与 Util::getRes 的 RT_RCDATA 对应。
+IDR_ICON_FONT RCDATA "icon.ttf"
+
+// 应用程序清单（DPI 感知）。1 = IDR_MANIFEST, 24 = RT_MANIFEST。
+// 用 RC 嵌入清单，所以链接器需要 /MANIFEST:NO 避免两份清单冲突。
+1 24 "app.manifest"

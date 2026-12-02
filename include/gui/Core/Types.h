@@ -1,0 +1,65 @@
+#pragma once
+
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.h>
+
+#include <cstdint>
+#include <string>
+
+namespace gui
+{
+    using winrt::Windows::Foundation::Point;
+    using winrt::Windows::Foundation::Rect;
+    using winrt::Windows::Foundation::Size;
+    using winrt::Windows::UI::Color;
+
+    /// 与 WinUI3 一致：Collapsed 不参与布局也不命中测试
+    enum class Visibility
+    {
+        Visible,
+        Collapsed,
+    };
+
+    /// 水平对齐方式：控件在父容器分配的布局槽内如何水平放置
+    enum class HorizontalAlignment
+    {
+        Left,
+        Center,
+        Right,
+        Stretch, // 默认：填满分配的宽度
+    };
+
+    /// 垂直对齐方式：控件在父容器分配的布局槽内如何垂直放置
+    enum class VerticalAlignment
+    {
+        Top,
+        Center,
+        Bottom,
+        Stretch, // 默认：填满分配的高度
+    };
+
+    /// 内边距 外边距 边框厚度
+    struct Thickness
+    {
+        Thickness() = default;
+        Thickness(float v) : Left{ v }, Top{ v }, Right{ v }, Bottom{ v } {}
+        Thickness(float lr, float tb) : Left{ lr }, Top{ tb }, Right{ lr }, Bottom{ tb } {}
+        Thickness(float l, float t, float r, float b) : Left{ l }, Top{ t }, Right{ r }, Bottom{ b } {}
+        float Top = 0.0f;
+        float Left = 0.0f;
+        float Bottom = 0.0f;
+        float Right = 0.0f;
+    };
+
+    /// 指针事件参数。Position 是相对当前控件的本地坐标
+    struct PointerArgs
+    {
+        Point Position{};
+        Point PositionInRoot{};
+        uint32_t PointerId = 0;
+        bool IsLeftButtonPressed = false;
+        bool IsRightButtonPressed = false;
+        /// 置为 true 表示事件已被处理
+        bool Handled = false;
+    };
+} // namespace gui

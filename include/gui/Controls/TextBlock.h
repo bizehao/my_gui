@@ -1,0 +1,47 @@
+#pragma once
+
+#include "gui/Core/Control.h"
+#include <dwrite_3.h>
+#include <wrl.h>
+#include <winrt/base.h>
+
+namespace gui
+{
+    class TextBlock : public Control
+    {
+    public:
+        TextBlock();
+        ~TextBlock() override;
+
+        TextBlock(const TextBlock&) = delete;
+        TextBlock& operator=(const TextBlock&) = delete;
+
+        //==================== 文案 ====================
+
+        /// 按钮文案；当前版本只存字符串，不渲染（渲染留到有 TextBlock / D2D 管线时接入）
+        void Text(const std::wstring& value);
+        const std::wstring& Text() const noexcept;
+
+        void FontSize(float val);
+        float FontSize() const noexcept;
+
+        void FontFamily(const std::wstring& val);
+        const std::wstring& FontFamily() const noexcept;
+
+        void Foreground(Color color);
+        Color Foreground() const noexcept;
+
+    protected:
+        void MakeTextLayout();
+        Size MeasureOverride(Size availableSize) override;
+        void RenderOverride() override;
+
+    private:
+        winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
+        Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
+        Color m_color{ 0xFF, 0x33, 0x33, 0x33 };  ///< A, R, G, B
+        std::wstring m_text;
+        std::wstring m_fontFamily;
+        float m_fontSize{ 12.f };
+    };
+} // namespace gui
