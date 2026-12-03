@@ -31,8 +31,8 @@ namespace gui
 
     public:
         /// @param title   对话框标题
-        /// @param width   客户区宽（像素）
-        /// @param height  客户区高（像素）
+        /// @param width   客户区宽（DIP）
+        /// @param height  客户区高（DIP）
         Dialog(const wchar_t *title = L"my_gui Dialog",
                int width = 320, int height = 240);
         ~Dialog() override;
@@ -81,7 +81,7 @@ namespace gui
         /// 返回 FALSE 阻止默认焦点。渲染管线在此之前已经建好。
         virtual BOOL OnInitDialog();
 
-        /// 尺寸变化（对应 WM_SIZE）。w/h 为客户区像素。
+        /// 尺寸变化（对应 WM_SIZE）。w/h 为客户区物理像素。
         /// 默认实现标记根面板需要重新测量；子类 override 时应调用基类。
         virtual void OnSize(int w, int h);
 
@@ -97,6 +97,7 @@ namespace gui
         BEGIN_MSG_MAP(Dialog)
             MESSAGE_HANDLER(WM_INITDIALOG,  OnInitDialogMsg)
             MESSAGE_HANDLER(WM_SIZE,        OnSizeMsg)
+            MESSAGE_HANDLER(WM_DPICHANGED,  OnDpiChangedMsg)
             MESSAGE_HANDLER(WM_ERASEBKGND,  OnEraseBkGndMsg)
             MESSAGE_HANDLER(WM_PAINT,       OnPaintMsg)
             MESSAGE_HANDLER(WM_TIMER,       OnTimerMsg)
@@ -113,6 +114,7 @@ namespace gui
 
         LRESULT OnInitDialogMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnSizeMsg(UINT, WPARAM, LPARAM lParam, BOOL &bHandled);
+        LRESULT OnDpiChangedMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
         LRESULT OnEraseBkGndMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnPaintMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnTimerMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);

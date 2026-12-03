@@ -40,9 +40,15 @@ namespace gui {
 
 		/// 一次 CompositionDrawingSurface 绘制的 RAII 作用域。
 		///
-		///   D2D::SurfaceDrawScope draw(m_surface, m_visual, pxW, pxH);
+		///   D2D::SurfaceDrawScope draw(m_surface, m_visual, dipW, dipH, DpiScale());
 		///   if (!draw) return;
-		///   draw->DrawTextLayout(...);   // 已默认擦成透明
+		///   draw->DrawTextLayout(...);   // 已默认擦成透明，坐标是 DIP
+		///
+		/// 坐标系约定：布局统一 DIP（设备无关像素），位图按物理像素分配。
+		/// 传入 dipWidth/dipHeight 是布局用的 DIP 尺寸，dpiScale = dpi/96；
+		/// 内部把 surface 分配成 round(dip * scale) 物理像素，并用
+		/// SetTransform(Scale(scale) * Translation(atlasOffset)) 把 DIP 绘制坐标
+		/// 映射到位图的物理像素，控件绘制代码只需写 DIP。
 		///
 		/// 离场自动 EndDraw；surface 首次创建时还会把它设成 visual 的画刷。
 		class SurfaceDrawScope
@@ -50,7 +56,7 @@ namespace gui {
 		public:
 			SurfaceDrawScope(winrt::Windows::UI::Composition::CompositionDrawingSurface &surface,
 				const winrt::Windows::UI::Composition::SpriteVisual &visual,
-				int width, int height);
+				float dipWidth, float dipHeight, float dpiScale = 1.0f);
 			~SurfaceDrawScope();
 
 			SurfaceDrawScope(const SurfaceDrawScope &) = delete;
@@ -120,9 +126,6 @@ namespace gui {
 		/// 共享设备资源（只读访问，设备重建期间不要缓存引用）。
 		const DeviceResources &Resources() const noexcept { return m_devices; }
 
-		void SetDpi(UINT dpi) noexcept;
-		UINT GetDpi() const noexcept { return m_dpi; }
-
 	private:
 		D2D();
 		void InitDevice();
@@ -153,7 +156,5 @@ namespace gui {
 		Microsoft::WRL::ComPtr<IDWriteTextFormat> baseTextFormat;
 		// 只装 AddFonts 加进来的自定义字体，不含系统字体。
 		Microsoft::WRL::ComPtr<IDWriteFontCollection1> customFontCollection;
-
-		UINT m_dpi{ 96 };
 	};
 }

@@ -158,8 +158,11 @@ namespace gui
     {
         bHandled = TRUE;
 
-        // 模板里 cx/cy=0（DLU），这里按用户给的像素尺寸调整
-        SetWindowPos(nullptr, 0, 0, m_width, m_height,
+        // 构造参数是 DIP 客户区尺寸；系统窗口尺寸使用物理像素，并包含非客户区边框
+        const UINT dpi = ::GetDpiForWindow(m_hWnd);
+        RECT rc{ 0, 0, MulDiv(m_width, dpi, 96), MulDiv(m_height, dpi, 96) };
+        ::AdjustWindowRectExForDpi(&rc, GetStyle(), FALSE, GetExStyle(), dpi);
+        SetWindowPos(nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 
         // 建立 Composition 渲染管线 + 根 Panel，然后请求首帧
@@ -179,6 +182,22 @@ namespace gui
 
         OnSize(static_cast<int>(w), static_cast<int>(h));
 
+        return 0;
+    }
+
+    LRESULT Dialog::OnDpiChangedMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled)
+    {
+        bHandled = TRUE;
+        const UINT dpi = HIWORD(wParam);
+        const auto *suggested = reinterpret_cast<const RECT *>(lParam);
+
+        // 按系统建议调整物理窗口矩形；WM_SIZE 会同步新的客户区尺寸
+        SetWindowPos(nullptr, suggested->left, suggested->top,
+                     suggested->right - suggested->left, suggested->bottom - suggested->top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+
+        // 更新根视觉缩放，并按新 DPI 重跑布局、以物理像素重画所有 surface
+        m_host.HandleDpiChanged(dpi);
         return 0;
     }
 

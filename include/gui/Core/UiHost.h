@@ -40,7 +40,7 @@ namespace gui
         /// 注销 RegisterTimer 返回的定时器。
         virtual void UnregisterTimer(uintptr_t /*id*/) = 0;
 
-        /// 把根坐标系（窗口客户区）中的点转换为屏幕坐标。
+        /// 把根坐标系中的 DIP 点转换为物理像素屏幕坐标。
         /// 无窗口的测试宿主默认原样返回（即仍视为根坐标）。
         virtual Point ClientToScreen(Point point) const noexcept = 0;
 

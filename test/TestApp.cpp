@@ -95,7 +95,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	// 例如 CreateFontW(..., L"<字体内部名称>", ...) 绘制图标字形。
 
 	gui::Window wnd(L"my_gui WTL Demo - Close to exit");
-	//wnd.SetSize(600, 600);
+	wnd.SetSize(600, 600);
 	wnd.SetCenter();
 	//wnd.Acrylic(true);
 	wnd.Show(nCmdShow);
@@ -117,7 +117,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			//	.OnCheckedChanged([](bool v) {
 			//		std::wcout << L"radio B: " << (v ? L"on" : L"off") << L"\n";
 			//		}),
-			CheckBox_(L"禁用复选框").IsChecked(true).Enabled(false),
+			//CheckBox_(L"禁用复选框").IsChecked(true).Enabled(false),
 			//RadioButton_(L"禁用单选框").GroupName(L"demo2").Enabled(false),
 			//Button_(L"button1")
 			//	.OnClick([] -> IAsyncAction {
@@ -126,25 +126,26 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			//		std::wcout << L"111111111111111\n";
 			//		}),
 			//Rect_().Size(60, 60).Center().Background("#FF46FF"),
-			Text_(L"用鼠标拖动选中一段文字").FontSize(16).Center().BorderColor("#E53935").BorderThickness(2),
-			Clock_()
-				.Size(180, 180)
-				.Center()
-				.DialColor("#FFFFFF")      // 也支持 L"#fff" / Color
-				.TickColor("#444444")
-				.HandColor("#222222")
-				.SecondHandColor("#E53935")
-				.ShowSecondHand(true)
-				.RefreshInterval(100),     // 毫秒
-			/*TextBox_(L"初始文本")
-				.Placeholder(L"请输入…")
+			Text_(L"初始文本字符数用鼠标拖动选中一段文字").Foreground("#FF000000").FontSize(16).Center().BorderColor("#E53935").BorderThickness(2),
+			//Clock_()
+			//	.Size(180, 180)
+			//	.Center()
+			//	.DialColor("#FFFFFF")      // 也支持 L"#fff" / Color
+			//	.TickColor("#444444")
+			//	.HandColor("#222222")
+			//	.SecondHandColor("#E53935")
+			//	.ShowSecondHand(true)
+			//	.RefreshInterval(100),     // 毫秒
+			TextBox_(L"字符数初始文本")
+				.Placeholder(L"字符数请输入…")
 				.Size(240, 96)
-				.Padding(2)
+				.FontSize(16)
+				.Foreground("#FF000000")
 				.Background("#FFFFFFFF")
 				.Border(1, "#33000000")
 				.Corner(4)
 				.PlaceholderColor("#99000000")
-				.With([](gui::TextBox& tb) { tb.Focus(); })*/
+				.With([](gui::TextBox& tb) { tb.Focus(); })
 			})
 	);
 

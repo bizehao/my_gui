@@ -5,6 +5,7 @@
 #include "gui/Layout/FrameLayout.h"
 #include <windows.ui.composition.interop.h>
 #include "gui/Rendering/D2D.h"
+#include <cmath>
 
 namespace gui
 {
@@ -80,7 +81,11 @@ namespace gui
 			break;
 		}
 
-		D2D::Get().SetDpi(m_dpi);
+		// DIP 布局 / 物理像素绘制：布局、视觉偏移与尺寸全部用 DIP，
+		// 根视觉按 dpi/96 缩放，由合成器把 DIP 映射成物理像素呈现。
+		// 控件自绘位图另按物理像素分配（见 SurfaceDrawScope），保证清晰。
+		const float scale = GetDpiScale();
+		m_visual_root.Scale(winrt::Windows::Foundation::Numerics::float3{ scale, scale, 1.0f });
 
 		RequestLayout();
 		RequestRender();
@@ -135,7 +140,10 @@ namespace gui
 
 	Point CompositionHost::ClientToScreen(Point point) const noexcept
 	{
-		POINT pt{ static_cast<LONG>(point.X), static_cast<LONG>(point.Y) };
+		// 控件根坐标是 DIP，Win32 ClientToScreen 的输入/输出均为物理像素
+		const float scale = GetDpiScale();
+		POINT pt{ static_cast<LONG>(std::lround(point.X * scale)),
+			static_cast<LONG>(std::lround(point.Y * scale)) };
 		if (m_hwnd)
 		{
 			::ClientToScreen(m_hwnd, &pt);
@@ -195,14 +203,18 @@ namespace gui
 	void CompositionHost::SetKeyboardTarget(Control* ctl)
 	{
 		if (m_keyboardTarget == ctl) return;
-		// 旧键盘目标失焦 —— 宿主只做登记，焦点视觉由控件自己在 blur() 里处理，
-		// 但窗口级的键盘事件派发必须换目标，所以这里先通知旧目标"宿主不再给你发键盘了"。
-		if (m_keyboardTarget && m_keyboardTarget != ctl)
+
+		// 先把指针摘下来，再通知旧目标失焦：
+		// 旧控件在失焦处理里会反过来调 SetKeyboardTarget(nullptr)（TextBox::Blur 就是这样），
+		// 若此时 m_keyboardTarget 仍指向它，就会递归回到这里。
+		Control* old = m_keyboardTarget;
+		m_keyboardTarget = nullptr;
+		if (old)
 		{
-			// 不让旧 target 真的清掉自己的选区 / 光标（那是 blur() 的语义），
-			// 这里只是"键盘输入不再给它"，控件自己的焦点态还是它在维护。
-			// 所以只需要换指针。
+			// 焦点视觉、光标、选区都由控件自己在 OnHostBlur 里清理。
+			old->OnHostBlur();
 		}
+
 		m_keyboardTarget = ctl;
 	}
 
@@ -237,19 +249,17 @@ namespace gui
 
 		if (needMeasure || needArrange)
 		{
-			auto physicalClientSize = PhysicalToLogicalMap(m_clientSize);
-
-			//test
-			auto p1 = m_visual_root.Parent();
+			// Win32 客户区尺寸是物理像素，进入布局前统一转换为 DIP
+			const auto clientSizeDip = PhysicalToLogicalMap(m_clientSize);
 
 			if (needMeasure)
 			{
-				m_panel->Measure(physicalClientSize);
+				m_panel->Measure(clientSizeDip);
 			}
 
 			if (needArrange)
 			{
-				m_panel->Arrange(Rect{ 0.0f, 0.0f, physicalClientSize.Width, physicalClientSize.Height });
+				m_panel->Arrange(Rect{ 0.0f, 0.0f, clientSizeDip.Width, clientSizeDip.Height });
 			}
 		}
 
@@ -265,15 +275,13 @@ namespace gui
 
 	int CompositionHost::PhysicalToLogicalMap(int value) const noexcept
 	{
-		//return MulDiv(value, 96, m_dpi);
-		return value;
+		// 物理像素 → DIP：布局统一 DIP，消息里的物理坐标要换算后再参与命中/布局
+		return static_cast<int>(std::lround(value * 96.0 / static_cast<double>(m_dpi)));
 	}
 
 	float CompositionHost::PhysicalToLogicalMap(float value) const noexcept
 	{
-		//float scale = 96.0f / (float)m_dpi;
-		//return value * scale;
-		return value;
+		return value * (96.0f / static_cast<float>(m_dpi));
 	}
 
 	Point CompositionHost::PhysicalToLogicalMap(Point value) const noexcept
@@ -360,11 +368,12 @@ namespace gui
 
 	void CompositionHost::HandleHostBlur()
 	{
-		// 窗口失焦时键盘目标一并失焦 —— 让它清光标 / 关闪烁
-		if (m_keyboardTarget)
+		// 窗口失焦时键盘目标一并失焦 —— 让它清光标 / 关闪烁。
+		// 先解绑再通知，避免控件失焦处理里回调 SetKeyboardTarget(nullptr) 时重入。
+		if (Control* target = m_keyboardTarget)
 		{
-			m_keyboardTarget->OnHostBlur();
 			m_keyboardTarget = nullptr;
+			target->OnHostBlur();
 		}
 	}
 
@@ -513,7 +522,22 @@ namespace gui
 	void CompositionHost::HandleDpiChanged(UINT dpi)
 	{
 		m_dpi = dpi;
-		D2D::Get().SetDpi(m_dpi);
+
+		// 根视觉按新缩放重设：DIP 布局尺寸不变，呈现由合成器映射到物理像素
+		const float scale = GetDpiScale();
+		if (m_visual_root)
+		{
+			m_visual_root.Scale(winrt::Windows::Foundation::Numerics::float3{ scale, scale, 1.0f });
+		}
+
+		// 位图物理尺寸 = DIP * scale 变了，整树按新物理尺寸重画；
+		// 客户区物理尺寸（WM_SIZE 已同步）÷ 新 scale 得到新的 DIP 布局尺寸，布局重跑。
+		if (m_panel)
+		{
+			m_panel->InvalidateRenderSubtree();
+			m_panel->MarkMeasureDirty();
+		}
+		RequestRender();
 	}
 
 	float CompositionHost::GetDpiScale() const noexcept

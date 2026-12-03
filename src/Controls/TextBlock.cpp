@@ -111,19 +111,17 @@ namespace gui
 		}
 		DWRITE_TEXT_METRICS m;
 		m_textLayout->GetMetrics(&m);
-		auto ww = m_uiHost->LogicalToPhysicalMap(static_cast<UINT>(m.width));
-		auto hh = m_uiHost->LogicalToPhysicalMap(static_cast<UINT>(m.height));
-		return { static_cast<float>(ww), static_cast<float>(hh) };
+		// DirectWrite 的文本尺寸与布局尺寸都使用 DIP，不再换算成物理像素
+		return { m.width, m.height };
 	}
 
 	void TextBlock::RenderOverride()
 	{
-		// ActualWidth / ActualHeight 都是 layout 尺寸
-		const int pxW = static_cast<int>(ActualWidth());
-		const int pxH = static_cast<int>(ActualHeight());
-		if (pxW <= 0 || pxH <= 0) return;
+		const float width = static_cast<float>(ActualWidth());
+		const float height = static_cast<float>(ActualHeight());
+		if (width <= 0.0f || height <= 0.0f) return;
 
-		D2D::SurfaceDrawScope draw(m_surface, m_visual, pxW, pxH);
+		D2D::SurfaceDrawScope draw(m_surface, m_visual, width, height, DpiScale());
 		if (!draw) return;
 
 		Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;

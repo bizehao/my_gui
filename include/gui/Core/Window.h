@@ -46,12 +46,14 @@ namespace gui
 
 		void Restore();
 
+		/// 设置客户区尺寸，参数为 DIP。
 		void SetSize(float w, float h);
 
 		void SetPosition(int x, int y);
 
 		void SetCenter();
 
+		/// 设置客户区最小尺寸，参数为 DIP。
 		void SetMinSize(float w, float h);
 
 		/// 开启 / 关闭窗口的 Acrylic（亚克力）背景。

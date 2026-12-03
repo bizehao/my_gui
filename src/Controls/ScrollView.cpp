@@ -913,6 +913,14 @@ void ScrollView::RenderOverride()
     }
 }
 
+void ScrollView::VisitChildren(const std::function<void(Control &)> &visitor)
+{
+    if (m_content)
+    {
+        visitor(*m_content);
+    }
+}
+
 void ScrollView::OnAttached()
 {
     AttachContentVisual();

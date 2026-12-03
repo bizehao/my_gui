@@ -93,6 +93,7 @@ namespace gui
         void ViewChanged(winrt::event_token token);
 
     protected:
+        void VisitChildren(const std::function<void(Control &)> &visitor) override;
         Size MeasureOverride(Size availableSize) override;
         Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
         Control *HitTest(Point pointInRoot) override;

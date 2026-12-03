@@ -51,6 +51,7 @@ namespace gui
         gui::Layout *Layout() const noexcept { return m_layout.get(); }
 
     protected:
+        void VisitChildren(const std::function<void(Control &)> &visitor) override;
         Size MeasureOverride(Size availableSize) override;
         Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
         void RenderOverride() override;

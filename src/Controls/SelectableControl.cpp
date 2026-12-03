@@ -232,8 +232,7 @@ namespace gui
             return;
         }
 
-        D2D::SurfaceDrawScope draw(m_surface, m_visual,
-            static_cast<int>(contentW), static_cast<int>(contentH));
+        D2D::SurfaceDrawScope draw(m_surface, m_visual, contentW, contentH, DpiScale());
         if (!draw)
         {
             return;
@@ -314,15 +313,17 @@ namespace gui
 
     void SelectableControl::EnsureKeyboardFocus()
     {
-        if (m_focused || !IsAttached())
+        if (!IsAttached())
         {
             return;
         }
-        m_focused = true;
+        // 与 TextBox::Focus 同理：键盘目标可能已被别的控件抢走，
+        // 不能因为 m_focused 残留为 true 就跳过重新登记。
         if (m_uiHost)
         {
             m_uiHost->SetKeyboardTarget(this);
         }
+        m_focused = true;
     }
 
     bool SelectableControl::IsInBounds(Point pointLocal) const

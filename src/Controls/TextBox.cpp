@@ -127,14 +127,22 @@ namespace gui
     void TextBox::Focus()
     {
         if (!IsAttached()) return;
+
+        // 即使 m_focused 已经是 true 也要确保本控件是宿主的键盘目标：
+        // 点击别的输入控件或 CheckBox 会把键盘目标抢走，此时本控件的 m_focused 可能仍是 true。
+        // 若只按 m_focused 早退，点回来后就再也不会被登记，表现为“无法继续输入”。
+        if (m_uiHost)
+        {
+            m_uiHost->SetKeyboardTarget(this);
+        }
         if (m_focused) return;
+
         m_focused = true;
         m_caretVisible = true;
 
         // 窗口有焦点；让宿主把键盘输入派发给本控件
         if (m_uiHost)
         {
-            m_uiHost->SetKeyboardTarget(this);
             if (m_uiHost->HostHandle())
             {
                 ::SetFocus(m_uiHost->HostHandle());
@@ -713,19 +721,22 @@ namespace gui
         if (!himc) return;
 
         auto pad = Padding();
-        const float ox = RootOrigin().X + pad.Left;
-        const float oy = RootOrigin().Y + pad.Top + m_caretPos.y - m_scrollY + VCenterOffset();
+        const float scale = DpiScale();
+        // ImmSet* 使用窗口客户区的物理像素坐标；控件布局与光标位置均为 DIP
+        const LONG ox = std::lround((RootOrigin().X + pad.Left) * scale);
+        const LONG oy = std::lround((RootOrigin().Y + pad.Top + m_caretPos.y - m_scrollY + VCenterOffset()) * scale);
+        const LONG caretW = std::lround(CaretW * scale);
+        const LONG caretH = std::lround(m_caretHeight * scale);
 
         COMPOSITIONFORM comp{};
         comp.dwStyle = CFS_FORCE_POSITION;
-        comp.ptCurrentPos = { static_cast<LONG>(ox), static_cast<LONG>(oy) };
+        comp.ptCurrentPos = { ox, oy };
         ::ImmSetCompositionWindow(himc, &comp);
 
         CANDIDATEFORM cand{};
         cand.dwStyle = CFS_EXCLUDE;
-        cand.ptCurrentPos = { static_cast<LONG>(ox), static_cast<LONG>(oy + m_caretHeight) };
-        cand.rcArea = { static_cast<LONG>(ox), static_cast<LONG>(oy),
-                        static_cast<LONG>(ox + CaretW), static_cast<LONG>(oy + m_caretHeight) };
+        cand.ptCurrentPos = { ox, oy + caretH };
+        cand.rcArea = { ox, oy, ox + caretW, oy + caretH };
         ::ImmSetCandidateWindow(himc, &cand);
         ::ImmReleaseContext(hwnd, himc);
     }
@@ -744,11 +755,9 @@ namespace gui
     {
         const float w = static_cast<float>(ActualWidth());
         const float h = static_cast<float>(ActualHeight());
-        const int pxW = static_cast<int>(w);
-        const int pxH = static_cast<int>(h);
-        if (pxW <= 0 || pxH <= 0) return;
+        if (w <= 0.0f || h <= 0.0f) return;
 
-        D2D::SurfaceDrawScope draw(m_surface, m_visual, pxW, pxH);
+        D2D::SurfaceDrawScope draw(m_surface, m_visual, w, h, DpiScale());
         if (!draw) return;
 
         auto pad = Padding();

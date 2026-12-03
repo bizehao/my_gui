@@ -117,7 +117,7 @@ endfunction()
 
 # 资源必须编进 exe：静态库中的资源 obj 没有符号被引用时会被链接器丢弃，
 # 导致运行时 FindResource 找不到。
-add_custom_test("test_window" WIN32 test/TestApp.cpp res/Resource.rct)
+add_custom_test("TestApp" WIN32 test/TestApp.cpp res/Resource.rct)
 add_custom_test("TestLayout" WIN32 test/TestLayout.cpp res/Resource.rct)
 add_custom_test("TestDsl" WIN32 test/TestDsl.cpp res/Resource.rct)
 add_custom_test("TestControl" WIN32 test/TestControl.cpp res/Resource.rct)

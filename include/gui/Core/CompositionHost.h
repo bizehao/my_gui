@@ -52,13 +52,13 @@ namespace gui
         ///   其余                  → HostBackdropBrush + 色调层模拟亚克力（Win10 回退）。
         void SetBackdrop(bool acrylic, bool systemAcrylic);
 
-        /// 最近一次记录的客户区尺寸。
+        /// 最近一次记录的客户区尺寸（物理像素）。
         Size ClientSize() const noexcept { return m_clientSize; }
 
         //==== UiHost：控件通过它请求下一帧布局 / 重绘 ====
         void RequestLayout() override;
         void RequestRender() override;
-        /// 客户区坐标 → 屏幕坐标（Control::Bound 用）
+        /// DIP 客户区坐标 → 物理像素屏幕坐标（Control::Bound 用）
         Point ClientToScreen(Point point) const noexcept override;
 
         /// 基于窗口 WM_TIMER 的周期回调（自走时控件用）。返回 0 表示失败。
@@ -136,7 +136,7 @@ namespace gui
         UINT m_dpi{ 96 };
 
         std::shared_ptr<Panel> m_panel;
-        Size m_clientSize{ 0.0f, 0.0f };   ///< 最近一次 WM_SIZE 的客户区大小
+        Size m_clientSize{ 0.0f, 0.0f };   ///< 最近一次 WM_SIZE 的客户区大小（物理像素）
         bool m_renderDirty = true;        ///< 需要重新同步视觉 / 重画 D2D
         bool m_frameScheduled = false;    ///< 已排队的帧（WM_PAINT 待处理）
         bool m_inFrame = false;           ///< 正在执行帧回调（防止重入）

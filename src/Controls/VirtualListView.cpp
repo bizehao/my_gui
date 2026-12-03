@@ -308,8 +308,7 @@ void VirtualListView::RenderOverride()
         return;
     }
 
-    D2D::SurfaceDrawScope draw(m_surface, m_visual,
-        static_cast<int>(contentW), static_cast<int>(contentH));
+    D2D::SurfaceDrawScope draw(m_surface, m_visual, contentW, contentH, DpiScale());
     if (!draw)
     {
         return;

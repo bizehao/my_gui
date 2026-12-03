@@ -122,13 +122,12 @@ namespace gui
 
 	void Window::SetSize(float w, float h)
 	{
-		// w / h 是客户区尺寸；换算成含边框的窗口尺寸再设置，
-		// 这样布局拿到的客户区正好等于请求值
-		RECT rc{ 0, 0, static_cast<LONG>(w), static_cast<LONG>(h) };
-		::AdjustWindowRectExForDpi(&rc, GetStyle(), FALSE, GetExStyle(), GetDpi());
-		SetWindowPos(nullptr, 0, 0,
-			MulDiv(rc.right - rc.left, m_dpi, 96),
-			MulDiv(rc.bottom - rc.top, m_dpi, 96),
+		// w / h 是 DIP 客户区尺寸；先换算成物理像素，再加上当前 DPI 下的非客户区边框
+		RECT rc{ 0, 0,
+			MulDiv(static_cast<LONG>(w), m_dpi, 96),
+			MulDiv(static_cast<LONG>(h), m_dpi, 96) };
+		::AdjustWindowRectExForDpi(&rc, GetStyle(), FALSE, GetExStyle(), m_dpi);
+		SetWindowPos(nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
 			SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 	}
 
@@ -354,9 +353,14 @@ namespace gui
 		}
 
 		GetWindowRect(&rcWindow);
-		rcWindow.right = rcWindow.left + MulDiv(WINDOW_WIDTH96, m_dpi, 96);
-		rcWindow.bottom = rcWindow.top + MulDiv(WINDOW_HEIGHT96, m_dpi, 96);
-		SetWindowPos(nullptr, rcWindow.left, rcWindow.top, rcWindow.right - rcWindow.left, rcWindow.bottom - rcWindow.top, SWP_NOZORDER | SWP_NOACTIVATE);
+		// 默认客户区也是 DIP：先转物理像素，再按当前 DPI 补非客户区尺寸
+		RECT rcClient{ 0, 0,
+			MulDiv(WINDOW_WIDTH96, m_dpi, 96),
+			MulDiv(WINDOW_HEIGHT96, m_dpi, 96) };
+		::AdjustWindowRectExForDpi(&rcClient, GetStyle(), FALSE, GetExStyle(), m_dpi);
+		SetWindowPos(nullptr, rcWindow.left, rcWindow.top,
+			rcClient.right - rcClient.left, rcClient.bottom - rcClient.top,
+			SWP_NOZORDER | SWP_NOACTIVATE);
 
 		m_host.InitComposition(m_hWnd);
 
@@ -410,11 +414,11 @@ namespace gui
 			return 0;
 		}
 
-		// 记录的是客户区尺寸，换算成含边框的窗口尺寸才能作为拖动下限
+		// 记录的是 DIP 客户区尺寸，换算成当前 DPI 下含边框的物理窗口尺寸
 		RECT rc{ 0, 0,
-				 static_cast<LONG>(m_minSize.Width),
-				 static_cast<LONG>(m_minSize.Height) };
-		::AdjustWindowRectEx(&rc, GetStyle(), FALSE, GetExStyle());
+			MulDiv(static_cast<LONG>(m_minSize.Width), m_dpi, 96),
+			MulDiv(static_cast<LONG>(m_minSize.Height), m_dpi, 96) };
+		::AdjustWindowRectExForDpi(&rc, GetStyle(), FALSE, GetExStyle(), m_dpi);
 
 		auto mmi = reinterpret_cast<MINMAXINFO*>(lParam);
 		mmi->ptMinTrackSize.x = rc.right - rc.left;
@@ -606,8 +610,7 @@ namespace gui
 
 	LRESULT Window::OnDpiChangedMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
 	{
-		// 不接管：让默认处理按 suggested rect 调整窗口，否则跨屏拖动后尺寸不对
-		bHandled = FALSE;
+		bHandled = TRUE;
 
 		m_dpi = HIWORD(wParam);
 		// Resize the window

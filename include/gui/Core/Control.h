@@ -174,7 +174,7 @@ namespace gui
         Point RootOrigin() const noexcept { return m_rootOrigin; }
 
         /// 控件在屏幕上的位置（左上角 + 实际尺寸）。
-        /// 已挂到窗口宿主时返回屏幕坐标；未挂载（无宿主）时返回根坐标系（客户区）中的绝对位置。
+        /// 已挂到窗口宿主时返回物理像素屏幕矩形；未挂载（无宿主）时返回 DIP 根坐标矩形。
         Rect Bound() const;
 
         /// 测量：把期望尺寸换算成约束，调用 MeasureOverride，返回期望尺寸
@@ -228,6 +228,9 @@ namespace gui
         /// 本控件是否需要重新 Render（不看子元素）
         bool IsRenderDirty() const noexcept { return m_renderDirty; }
 
+        /// 枚举参与渲染的逻辑子控件，供递归失效等基类行为遍历。
+        virtual void VisitChildren(const std::function<void(Control &)> &visitor);
+
         //---------------- 失效 ----------------
 
         /// 期望尺寸或布局相关属性变化，请求重新布局
@@ -236,6 +239,13 @@ namespace gui
         void InvalidateLayout();
         /// 仅请求重绘
         void InvalidateRender();
+        /// 递归标记本控件及整棵子树需要重绘；容器通过 VisitChildren 提供逻辑子控件。
+        /// DPI 变化时 DIP 布局尺寸不变，但位图物理像素尺寸 = DIP * scale 变了，必须整树重画。
+        void InvalidateRenderSubtree();
+
+        /// 当前宿主的 DPI 缩放系数（dpi/96）；未挂载返回 1。
+        /// 布局统一 DIP，绘制位图按物理像素，控件 Render 时把它传给 SurfaceDrawScope。
+        float DpiScale() const noexcept;
 
         /// 清除本控件的 dirty 标志（在 Measure/Arrange 成功完成后调用）
         void ClearMeasureDirty() noexcept { m_measureDirty = false; }

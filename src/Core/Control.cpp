@@ -871,6 +871,24 @@ namespace gui
 		}
 	}
 
+	void Control::InvalidateRenderSubtree()
+	{
+		InvalidateRender();
+		VisitChildren([](Control &child) {
+			child.InvalidateRenderSubtree();
+		});
+	}
+
+	void Control::VisitChildren(const std::function<void(Control &)> &visitor)
+	{
+		(void)visitor;
+	}
+
+	float Control::DpiScale() const noexcept
+	{
+		return m_uiHost ? m_uiHost->GetDpiScale() : 1.0f;
+	}
+
 	void Control::InvalidateMeasure()
 	{
 		MarkMeasureDirty();
@@ -1056,6 +1074,9 @@ namespace gui
 		if (m_uiHost)
 		{
 			origin = m_uiHost->ClientToScreen(origin);
+			// 屏幕矩形属于 Win32 边界，尺寸同样返回物理像素
+			const float scale = DpiScale();
+			return Rect{ origin.X, origin.Y, m_bounds.Width * scale, m_bounds.Height * scale };
 		}
 		return Rect{ origin.X, origin.Y, m_bounds.Width, m_bounds.Height };
 	}

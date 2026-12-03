@@ -212,7 +212,10 @@ namespace gui
         {
             return m_layout->Arrange(*m_context, finalSize);
         }
-        return finalSize;
+        else
+        {
+            return finalSize;
+        }
     }
 
     void Panel::RenderOverride()
@@ -221,6 +224,17 @@ namespace gui
         for (auto &c : m_children)
         {
             c->Render();
+        }
+    }
+
+    void Panel::VisitChildren(const std::function<void(Control &)> &visitor)
+    {
+        for (auto &child : m_children)
+        {
+            if (child)
+            {
+                visitor(*child);
+            }
         }
     }
 
