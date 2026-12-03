@@ -7,6 +7,7 @@ namespace gui
 {
 	TextBlock::TextBlock()
 	{
+		
 	}
 	TextBlock::~TextBlock()
 	{
@@ -85,6 +86,10 @@ namespace gui
 
 	void TextBlock::MakeTextLayout()
 	{
+		if (!IsAttached())
+		{
+			return;
+		}
 		auto d2d = D2D::Get();
 		auto format = d2d.GetTextFormat(m_fontFamily);
 		m_textLayout = D2D::MakeTextLayout(m_text, format);
@@ -100,11 +105,15 @@ namespace gui
 
 	Size TextBlock::MeasureOverride(Size availableSize)
 	{
-		if (!m_textLayout) return { 0.f, 0.f };
+		if (!m_textLayout)
+		{
+			MakeTextLayout();
+		}
 		DWRITE_TEXT_METRICS m;
 		m_textLayout->GetMetrics(&m);
-		// 向上取整到整像素，返回给 yoga 用于布局（下游会得到整数 x/y）。
-		return { std::ceil(m.width), std::ceil(m.height) };
+		auto ww = m_uiHost->LogicalToPhysicalMap(static_cast<UINT>(m.width));
+		auto hh = m_uiHost->LogicalToPhysicalMap(static_cast<UINT>(m.height));
+		return { static_cast<float>(ww), static_cast<float>(hh) };
 	}
 
 	void TextBlock::RenderOverride()

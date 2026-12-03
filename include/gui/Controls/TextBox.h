@@ -138,7 +138,7 @@ namespace gui
         std::wstring m_text;
         std::wstring m_placeholder;
         std::wstring m_fontFamily;
-        float m_fontSize{ 16.0f };
+        float m_fontSize{ 13.0f * 1.25 };
         gui::FontWeight m_fontWeight{ gui::FontWeight::Normal };
 
         Color m_color{ 0xE4, 0x00, 0x00, 0x00 };

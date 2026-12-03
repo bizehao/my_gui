@@ -46,8 +46,8 @@ namespace
 						Caption(L"Auto / Pixel / Star 轨道 + RowSpan / ColumnSpan"),
 					}),
 				Rect_().Size(1, 24).Background("#FFE5E7EB"),
-				Button_(L"新建").Accent().HoverScale(1.04f),
-				Button_(L"刷新").HoverScale(1.04f),
+				Button_(L"新建").Accent(),
+				Button_(L"刷新"),
 			});
 	}
 
@@ -56,9 +56,9 @@ namespace
 		return Card(gui::FlexDirection::Column, 8)
 			.Children({
 				Text_(L"导航").FontSize(14).Foreground("#FF111827"),
-				Button_(L"概览").HoverScale(1.02f),
-				Button_(L"活动").HoverScale(1.02f),
-				Button_(L"设置").HoverScale(1.02f),
+				Button_(L"概览"),
+				Button_(L"活动"),
+				Button_(L"设置"),
 				Caption(L"侧栏：Column(0), Row(1), RowSpan(2)"),
 			});
 	}

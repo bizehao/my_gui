@@ -120,6 +120,9 @@ namespace gui {
 		/// 共享设备资源（只读访问，设备重建期间不要缓存引用）。
 		const DeviceResources &Resources() const noexcept { return m_devices; }
 
+		void SetDpi(UINT dpi) noexcept;
+		UINT GetDpi() const noexcept { return m_dpi; }
+
 	private:
 		D2D();
 		void InitDevice();
@@ -150,5 +153,7 @@ namespace gui {
 		Microsoft::WRL::ComPtr<IDWriteTextFormat> baseTextFormat;
 		// 只装 AddFonts 加进来的自定义字体，不含系统字体。
 		Microsoft::WRL::ComPtr<IDWriteFontCollection1> customFontCollection;
+
+		UINT m_dpi{ 96 };
 	};
 }

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 using winrt::Windows::UI::Composition::ContainerVisual;
 using winrt::Windows::UI::Composition::Visual;
@@ -41,7 +42,6 @@ namespace gui
 
 	Control::~Control()
 	{
-
 		// 这里不走 Detach()，避免在析构期调用虚函数
 		if (m_shapeVisual)
 		{
@@ -516,8 +516,17 @@ namespace gui
 		}
 
 		ApplyStyle();
-		UpdateHoverAnimation();
+		// 通知附加行为（如悬停动画）；Control 不关心谁在监听
+		if (m_pseudoClassObserver)
+		{
+			m_pseudoClassObserver(*this, value, on);
+		}
 		InvalidateRender();
+	}
+
+	void Control::SetPseudoClassObserver(std::function<void(Control &, PseudoClass, bool)> observer)
+	{
+		m_pseudoClassObserver = std::move(observer);
 	}
 
 	const PseudoStyle& Control::ActivePseudoStyle() const noexcept
@@ -654,44 +663,8 @@ namespace gui
 	}
 
 	//====================================================================
-	// 动效：悬停弹簧 + 投影
+	// 投影 + 毛玻璃
 	//====================================================================
-
-	void Control::HoverScale(float factor)
-	{
-		m_hoverScale = std::max(0.0f, factor);
-		UpdateHoverAnimation();
-	}
-
-	void Control::UpdateHoverAnimation()
-	{
-		if (!m_shapeVisual || m_hoverScale <= 0.0f)
-		{
-			return;
-		}
-
-		const float target = PseudoClassContains(m_pseudoClasses, PseudoClass::PointerOver)
-			? m_hoverScale
-			: 1.0f;
-
-		auto animate = [&](const Visual& scaleTarget) {
-			auto spring = scaleTarget.Compositor().CreateSpringVector3Animation();
-			spring.FinalValue(float3{ target, target, 1.0f });
-			spring.DampingRatio(0.6f);
-			spring.Period(std::chrono::milliseconds(60));
-			scaleTarget.StartAnimation(L"Scale", spring);
-			};
-
-		animate(m_shapeVisual);
-		if (m_shadowVisual)
-		{
-			animate(m_shadowVisual); // 投影跟着一起缩放
-		}
-		if (m_glassVisual)
-		{
-			animate(m_glassVisual);
-		}
-	}
 
 	void Control::Shadow(float blurRadius, float opacity, float offsetY)
 	{

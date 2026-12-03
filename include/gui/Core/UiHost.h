@@ -51,5 +51,9 @@ namespace gui
         /// blur() 或被别的输入控件抢占时自动解除。
         /// 宿主只做登记与派发，焦点视觉（光标闪烁、高亮边框等）由控件自己维护。
         virtual void SetKeyboardTarget(Control* ctl) = 0;
+
+        virtual float GetDpiScale() const noexcept = 0;
+
+        virtual UINT LogicalToPhysicalMap(UINT value) const noexcept = 0;
     };
 } // namespace gui

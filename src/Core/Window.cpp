@@ -19,7 +19,7 @@ namespace gui
 	{
 		static const DPI_AWARENESS_CONTEXT context = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2;
 		DPI_AWARENESS_CONTEXT previousDpiContext = SetThreadDpiAwarenessContext(context);
-		HWND hWnd = ATL::CWindowImpl<Window>::Create(
+		HWND hWnd = Create(
 			parent,
 			nullptr,                    // rect → CW_USEDEFAULT
 			m_title.c_str(),
@@ -359,7 +359,6 @@ namespace gui
 		SetWindowPos(nullptr, rcWindow.left, rcWindow.top, rcWindow.right - rcWindow.left, rcWindow.bottom - rcWindow.top, SWP_NOZORDER | SWP_NOACTIVATE);
 
 		m_host.InitComposition(m_hWnd);
-		m_host.HandleDpiChanged(m_dpi);
 
 		OnCreate();
 		return 0;

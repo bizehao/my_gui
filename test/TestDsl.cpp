@@ -72,9 +72,9 @@ namespace
 		auto actions = Flex_(FlexDirection::Row, 8)
 			.AlignItems(FlexAlign::Center)
 			.Children({
-				Button_(L"切换侧栏").Accent().HoverScale(1.04f).OnClick(std::move(toggleSidebar)),
-				Button_(L"设置").HoverScale(1.04f),
-				Button_(L"帮助").HoverScale(1.04f),
+				Button_(L"切换侧栏").Accent().OnClick(std::move(toggleSidebar)),
+				Button_(L"设置"),
+				Button_(L"帮助"),
 			});
 
 		return Flex_(FlexDirection::Row, 12)
@@ -202,7 +202,7 @@ namespace
 					.Height(32)
 					.Corner(16)
 					.FontSize(12)
-					.HoverScale(1.06f)
+					
 					.Style(TagStyle()));
 		}
 

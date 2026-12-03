@@ -107,19 +107,28 @@ namespace gui
 
         void HandleDpiChanged(UINT dpi);
 
+        float GetDpiScale() const noexcept override;
+
+        UINT LogicalToPhysicalMap(UINT value) const noexcept override;
+
     private:
         /// 标记脏并安排下一帧（通过 WM_PAINT）执行；已安排则不重复排队
         void ScheduleFrame();
         /// 执行一帧：同步根视觉尺寸，布局脏时跑 Measure/Arrange，渲染脏时画 D2D
         void RunFrame();
 
+		// 物理像素尺寸 → 逻辑尺寸 （DPI 缩放）
+        int PhysicalToLogicalMap(int value) const noexcept;
+        float PhysicalToLogicalMap(float value) const noexcept;
+        Point PhysicalToLogicalMap(Point value) const noexcept;
+        Size PhysicalToLogicalMap(Size value) const noexcept;
+
         HWND m_hwnd = nullptr;
         winrt::Windows::UI::Composition::Desktop::DesktopWindowTarget m_winTarget{ nullptr };
         winrt::Windows::UI::Composition::Compositor m_compositor{ nullptr };
-        winrt::Windows::UI::Composition::ContainerVisual m_visual_root{ nullptr };
-        /// 背景层：默认不透明白；Acrylic 时换成 HostBackdropBrush（下方）
+        winrt::Windows::UI::Composition::SpriteVisual m_visual_root{ nullptr };
+        /// 背景层：默认不透明；Acrylic 时换成 HostBackdropBrush（下方）
         /// 并在其上叠一层色调（m_backdropTint）。
-        winrt::Windows::UI::Composition::SpriteVisual m_backdrop{ nullptr };
         winrt::Windows::UI::Composition::SpriteVisual m_backdropTint{ nullptr };
         bool m_acrylic = false;
         bool m_systemAcrylic = false;

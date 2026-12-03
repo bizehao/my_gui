@@ -4,6 +4,7 @@
 #include <dwrite_3.h>
 #include <wrl.h>
 #include <winrt/base.h>
+#include "gui/util/Colors.h"
 
 namespace gui
 {
@@ -43,10 +44,11 @@ namespace gui
     private:
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
-        Color m_color{ 0xE4, 0x00, 0x00, 0x00 };  ///< TextFillColorPrimary（Fluent 2 浅色）
+        //Colors::FromArgb(0xFF333333)
+        Color m_color{ Colors::Black()};  ///< TextFillColorPrimary（Fluent 2 浅色） 0xE4, 0x00, 0x00, 0x00
         std::wstring m_text;
         std::wstring m_fontFamily;
-        float m_fontSize{ 12.f };
+        float m_fontSize{ 13.0f };
         gui::FontWeight m_fontWeight{ gui::FontWeight::Normal };
     };
 } // namespace gui

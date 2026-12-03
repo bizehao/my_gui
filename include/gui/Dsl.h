@@ -38,6 +38,7 @@
 #include "gui/Core/Control.h"
 #include "gui/Core/Panel.h"
 #include "gui/Core/Types.h"
+#include "gui/Animation/HoverAnimation.h"
 #include "gui/Controls/Button.h"
 #include "gui/Controls/Clock.h"
 #include "gui/Controls/ScrollView.h"
@@ -160,10 +161,15 @@ namespace gui::ui
 		/// 四态样式表（PointerOver / Pressed / Disabled / Normal）
 		D& Style(gui::ControlStyle s) { get_self().self->Style(std::move(s)); return get_self(); }
 
-		//==================== 动效 ====================
+		//==================== 视觉效果 ====================
 
-		/// 悬停时弹簧缩放到 factor（例如 1.03）
-		D& HoverScale(float factor) { get_self().self->HoverScale(factor); return get_self(); }
+		/// 悬停时弹簧缩放到 factor（例如 1.03），底层是附加属性 HoverAnimation
+		D& HoverScale(float factor)
+		{
+			gui::HoverAnimation::SetScale(*get_self().self, factor);
+			return get_self();
+		}
+
 		/// 投影：模糊半径 / 不透明度 / Y 偏移
 		D& Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f)
 		{

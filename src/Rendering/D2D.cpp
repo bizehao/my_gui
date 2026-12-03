@@ -5,6 +5,7 @@
 #include <windows.ui.composition.interop.h>
 #include <winrt/windows.ui.composition.h>
 #include <winrt/Windows.UI.Composition.Desktop.h>
+#include <iostream>
 
 namespace gui {
 
@@ -14,6 +15,12 @@ namespace gui {
 
     static std::unique_ptr<D2D> d2d;
     std::vector<std::wstring> D2D::fontNames;
+
+    void D2D::SetDpi(UINT dpi) noexcept
+    {
+        m_dpi = dpi;
+        m_devices.d2dContext->SetDpi(m_dpi, m_dpi);
+    }
 
     D2D::D2D()
     {
@@ -83,10 +90,6 @@ namespace gui {
         if (FAILED(hr)) {
             _ASSERT_EXPR(FALSE, L"CreateDeviceContext，error");
         }
-
-        //设置DPI（DIP模式）
-        //todo 从host拿
-        //m_devices.d2dContext->SetDpi((float)120, (float)120);
     }
 
     // 1. 初始化：只建工厂和默认 TextFormat。
@@ -305,11 +308,17 @@ namespace gui {
             return;
         }
 
+        std::wcout << L"BeginDraw surface: " << offset.x << L"x" << offset.y << std::endl;
+
         // 变换平移到 surface 的实际内存位置（Composition 可能把它放在图集的偏移处）
         m_context->SetTransform(D2D1::Matrix3x2F::Translation(
             static_cast<float>(offset.x), static_cast<float>(offset.y)));
+
         // surface 只画内容，背景由容器视觉负责
         m_context->Clear(0);
+
+        // 控件布局和 surface 尺寸按物理像素计算；设成窗口 DPI 会把 D2D 坐标再次缩放，
+        // 与当前坐标基准不一致，导致绘制内容尺寸错位。保持 BeginDraw context 的默认 96 DPI。
 
         m_size = D2D1::SizeU(static_cast<UINT32>(width), static_cast<UINT32>(height));
     }

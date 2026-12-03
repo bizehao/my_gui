@@ -43,8 +43,8 @@ namespace
 					.Foreground(titleColor),
 				Text_(note).FontSize(12.0f).Foreground(noteColor),
 				Flex_(FlexDirection::Row, 8).Children({
-					Button_(L"主要操作").Accent().HoverScale(1.04f),
-					Button_(L"次要操作").HoverScale(1.04f),
+					Button_(L"主要操作").Accent(),
+					Button_(L"次要操作"),
 				}),
 				Flex_(FlexDirection::Row, 8).Children({
 					Rect_().Size(44, 16).Corner(8).Background("#FF4F6BED"),
@@ -91,9 +91,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		.Shadow(14.0f, 0.12f, 4.0f)
 		.Children({
 			Text_(L"玻璃工具栏").Foreground("#FF1B2333"),
-			Button_(L"新建").Accent().HoverScale(1.04f),
-			Button_(L"刷新").HoverScale(1.04f),
-			Button_(L"更多").HoverScale(1.04f),
+			Button_(L"新建").Accent(),
+			Button_(L"刷新"),
+			Button_(L"更多"),
 		});
 
 	auto root = Flex_(FlexDirection::Column, 16)

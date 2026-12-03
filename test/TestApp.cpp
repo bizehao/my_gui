@@ -71,6 +71,11 @@ void restore_wcout()
 	}
 }
 
+using namespace gui::ui;
+using namespace winrt;
+using namespace winrt::Windows::Foundation;
+using namespace std::chrono_literals;
+
 int WINAPI wWinMain(HINSTANCE hInstance,
 	HINSTANCE hPrevInstance,
 	PWSTR lpCmdLine,
@@ -92,124 +97,36 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	gui::Window wnd(L"my_gui WTL Demo - Close to exit");
 	//wnd.SetSize(600, 600);
 	wnd.SetCenter();
+	//wnd.Acrylic(true);
 	wnd.Show(nCmdShow);
 
-	/*wnd.RootPanel()->BorderThickness(gui::Thickness{ 2.0 });
-	wnd.RootPanel()->BorderColor(gui::Colors::FromRgb(0x46, 0x46, 0xFF));
-	wnd.RootPanel()->Background(gui::Colors::FromArgb(0xFF, 0x46, 0xFF, 0x26));*/
-
-	/*auto button = std::make_shared<gui::Control>();
-	button->PreferredWidth(60);
-	button->PreferredHeight(60);
-	button->HorizontalAlignment(gui::HorizontalAlignment::Center);
-	button->VerticalAlignment(gui::VerticalAlignment::Center);
-
-	button->BorderThickness(gui::Thickness{ 2.0 });
-	button->BorderColor(gui::Colors::FromRgb(0x75, 0x19, 0xF5));
-	button->Background(gui::Colors::FromRgb(0xFF, 0x46, 0x46));*/
-
-	/*auto button = std::make_shared<gui::TextBlock>();
-	button->HorizontalAlignment(gui::HorizontalAlignment::Center);
-	button->VerticalAlignment(gui::VerticalAlignment::Center);
-	button->Text(L"hello world");
-	button->FontSize(20);
-	button->Foreground(gui::Colors::FromHex(L"#D00AFF"));*/
-
-
-	//wnd.RootPanel()->AddChild(button);
-
-#if 0
-	auto stackPanel = std::make_shared<gui::Panel>();
-	auto stacklayout = std::make_shared<gui::StackLayout>();
-	stacklayout->Spacing(10.0f);
-	stackPanel->Layout(stacklayout);
-	stackPanel->HorizontalAlignment(gui::HorizontalAlignment::Center);
-	stackPanel->VerticalAlignment(gui::VerticalAlignment::Center);
-	stackPanel->Padding(gui::Thickness{ 10 });
-	stackPanel->Background(gui::Colors::FromArgb(0x77, 0x56, 0x55, 0x96));
-
-	stackPanel->BorderThickness(gui::Thickness{ 2.0 });
-	stackPanel->BorderColor(gui::Colors::FromRgb(0x96, 0x49, 0xF2));
-
-	{
-		auto button = std::make_shared<gui::Control>();
-		button->PreferredWidth(60);
-		button->PreferredHeight(60);
-		button->HorizontalAlignment(gui::HorizontalAlignment::Center);
-		button->VerticalAlignment(gui::VerticalAlignment::Center);
-
-		button->Background(gui::Colors::FromRgb(0xFF, 0x86, 0x75));
-
-		stackPanel->AddChild(button);
-	}
-
-	{
-		auto button = std::make_shared<gui::Control>();
-		button->PreferredWidth(60);
-		button->PreferredHeight(60);
-		button->HorizontalAlignment(gui::HorizontalAlignment::Center);
-		button->VerticalAlignment(gui::VerticalAlignment::Center);
-
-		button->Background(gui::Colors::FromRgb(0x18, 0xFF, 0x72));
-
-		stackPanel->AddChild(button);
-	}
-
-	{
-		auto button = std::make_shared<gui::Button>();
-		button->PreferredWidth(60);
-		button->PreferredHeight(60);
-		button->HorizontalAlignment(gui::HorizontalAlignment::Center);
-		button->VerticalAlignment(gui::VerticalAlignment::Center);
-
-		button->Background(gui::Colors::FromRgb(0xFF, 0x46, 0xFF));
-		button->Foreground(gui::Colors::FromRgb(0x12, 0x57, 0xFF));
-		button->Text(L"button1");
-
-		stackPanel->AddChild(button);
-	}
-
-	{
-		auto button = std::make_shared<gui::Control>();
-		button->PreferredWidth(60);
-		button->PreferredHeight(60);
-		button->HorizontalAlignment(gui::HorizontalAlignment::Center);
-		button->VerticalAlignment(gui::VerticalAlignment::Center);
-
-		button->Background(gui::Colors::FromRgb(0xFF, 0x46, 0xFF));
-
-		stackPanel->AddChild(button);
-	}
-
-	wnd.RootPanel()->AddChild(stackPanel);
-
-#endif
-	using namespace gui::ui;
-	using namespace winrt;
-	using namespace winrt::Windows::Foundation;
-	using namespace std::chrono_literals;
-
-	//wnd.RootPanel()->AddChild(Rect_());
-
-	wnd.Acrylic(false);
 
 	wnd.RootPanel()->AddChild(
 		Panel_(Stack_(gui::Orientation::Vertical, 10))
-		.Center()
 		.Padding(10)
-		.Background("#77565596")
+		.Center()
 		.Border(2, "#9649F2")
 		.Children({
-			Rect_().Size(60, 60).Center().Background("#FF8675"),
-			Rect_().Size(60, 60).Center().Background("#18FF72"),
-			Button_(L"button1")
-				.OnClick([] -> IAsyncAction {
-					std::wcout << L"button1 clicked\n";
-					co_await 2s; // 内置字面量，等待2秒
-					std::wcout << L"111111111111111\n";
-					}),
-			Rect_().Size(60, 60).Center().Background("#FF46FF"),
-			Text_(L"ABC毕泽浩").FontSize(18).Center().Foreground("#FF1470").Background("#91C3FF"),
+			//CheckBox_(L"记住我")
+			//	.IsChecked(true)
+			//	.OnCheckedChanged([](bool v) {
+			//		std::wcout << L"checkBox: " << (v ? L"on" : L"off") << L"\n";
+			//		}),
+			//RadioButton_(L"选项 A").GroupName(L"demo").IsChecked(true),
+			//RadioButton_(L"选项 B").GroupName(L"demo")
+			//	.OnCheckedChanged([](bool v) {
+			//		std::wcout << L"radio B: " << (v ? L"on" : L"off") << L"\n";
+			//		}),
+			CheckBox_(L"禁用复选框").IsChecked(true).Enabled(false),
+			//RadioButton_(L"禁用单选框").GroupName(L"demo2").Enabled(false),
+			//Button_(L"button1")
+			//	.OnClick([] -> IAsyncAction {
+			//		std::wcout << L"button1 clicked\n";
+			//		co_await 2s; // 内置字面量，等待2秒
+			//		std::wcout << L"111111111111111\n";
+			//		}),
+			//Rect_().Size(60, 60).Center().Background("#FF46FF"),
+			Text_(L"用鼠标拖动选中一段文字").FontSize(16).Center().BorderColor("#E53935").BorderThickness(2),
 			Clock_()
 				.Size(180, 180)
 				.Center()
@@ -219,7 +136,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 				.SecondHandColor("#E53935")
 				.ShowSecondHand(true)
 				.RefreshInterval(100),     // 毫秒
-			TextBox_(L"初始文本")
+			/*TextBox_(L"初始文本")
 				.Placeholder(L"请输入…")
 				.Size(240, 96)
 				.Padding(2)
@@ -227,20 +144,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 				.Border(1, "#33000000")
 				.Corner(4)
 				.PlaceholderColor("#99000000")
-				.With([](gui::TextBox& tb) { tb.Focus(); }),
-			CheckBox_(L"记住我")
-				.IsChecked(true)
-				.OnCheckedChanged([](bool v) {
-					std::wcout << L"checkBox: " << (v ? L"on" : L"off") << L"\n";
-					}),
-			RadioButton_(L"选项 A").GroupName(L"demo").IsChecked(true),
-			RadioButton_(L"选项 B").GroupName(L"demo")
-				.OnCheckedChanged([](bool v) {
-					std::wcout << L"radio B: " << (v ? L"on" : L"off") << L"\n";
-					}),
-			CheckBox_(L"禁用复选框").IsChecked(true).Enabled(false),
-			RadioButton_(L"禁用单选框").GroupName(L"demo2").Enabled(false)
-
+				.With([](gui::TextBox& tb) { tb.Focus(); })*/
 			})
 	);
 

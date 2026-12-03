@@ -61,6 +61,8 @@ add_library(gui STATIC
     src/Layout/GridLayout.cpp
     # Rendering：渲染设备
     src/Rendering/D2D.cpp
+    # Animation：附加属性（HoverAnimation 等）
+    src/Animation/HoverAnimation.cpp
     # Controls：具体控件与容器
     src/Controls/Button.cpp
     src/Controls/Slider.cpp

@@ -6,6 +6,7 @@
 #include <winrt/Windows.UI.Composition.h>
 #include "UiHost.h"
 #include <memory>
+#include <functional>
 #include <limits>
 #include <optional>
 
@@ -132,12 +133,7 @@ namespace gui
         /// 是否已应用样式表
         bool HasStyle() const noexcept { return m_hasStyle; }
 
-        //==================== 动效 ====================
-
-        /// 悬停时弹簧缩放到 factor（例如 1.03）；<= 0 表示关闭，默认关闭。
-        /// 动画只改合成层的 Scale，不触发 D2D 重绘。
-        void HoverScale(float factor);
-        float HoverScale() const noexcept { return m_hoverScale; }
+        //==================== 视觉效果 ====================
 
         /// 投影：模糊半径 / 不透明度 / Y 偏移（像素）。blurRadius <= 0 关闭投影。
         void Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f);
@@ -192,6 +188,19 @@ namespace gui
         /// RenderOverride 由子类 override：叶子控件画自己的 D2D 自绘内容，Panel 遍历子元素。
         void Render();
 
+        //==================== 附加属性 / 行为 ====================
+
+        /// 控件内容层的合成视觉；未挂载时为空。
+        /// 附加属性可以通过它拿到视觉做动画，无需访问 Control 私有成员。
+        const winrt::Windows::UI::Composition::ContainerVisual GetVisual() const
+        {
+            return m_visual;
+        }
+
+        /// 伪类变化观察者（供附加属性 / 行为监听，例如悬停缩放）。
+        /// 单槽位：后设置会覆盖前一个；传 nullptr 清除。
+        void SetPseudoClassObserver(std::function<void(Control &, PseudoClass, bool)> observer);
+
     protected:
 
         //==================== 挂载 ====================
@@ -243,11 +252,6 @@ namespace gui
         void RaisePointerMoved(PointerArgs& args);
         void RaisePointerReleased(PointerArgs& args);
         void RaisePointerWheel(PointerWheelArgs& args);
-
-        const winrt::Windows::UI::Composition::ContainerVisual GetVisual() const
-        {
-            return m_visual;
-        }
 
         //==================== 样式解析 ====================
 
@@ -319,8 +323,6 @@ namespace gui
         /// 重新解析样式并同步到合成图元
         void ApplyStyle();
 
-        /// 按 PointerOver 启动 / 回弹悬停缩放
-        void UpdateHoverAnimation();
         /// 把投影配置同步到合成视觉
         void ApplyShadow();
         /// 创建 / 更新毛玻璃效果
@@ -381,6 +383,8 @@ namespace gui
         ControlStyle m_style{};
         bool m_hasStyle = false;
         PseudoClass m_pseudoClasses = PseudoClass::None;
+        /// 伪类变化观察者（附加行为使用，默认空）
+        std::function<void(Control &, PseudoClass, bool)> m_pseudoClassObserver{};
         std::optional<Color> m_styledForeground{};
         // 应用样式时的基线（样式没声明、且属性也没显式覆盖时的兜底）
         Color m_styleBaseBackground{};
@@ -395,8 +399,6 @@ namespace gui
         bool m_cornerRadiusOverridden = false;
         bool m_opacityOverridden = false;
 
-        // 动效
-        float m_hoverScale = 0.0f; ///< <= 0 表示不启用悬停缩放
         // ShapeVisual 没有 Shadow 属性：用独立的 SpriteVisual 承载投影，放在 chrome 下面，
         // 圆角轮廓由一张 D2D 绘制的遮罩表面提供。不包裹内容，避免悬浮重绘时整层重新拍平。
         winrt::Windows::UI::Composition::SpriteVisual m_shadowVisual{ nullptr };
