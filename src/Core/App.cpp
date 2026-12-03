@@ -7,15 +7,15 @@ namespace gui
 {
     static std::unique_ptr<App> g_app;
 
-    App::App() : m_dq{ winrt::Windows::System::DispatcherQueue::GetForCurrentThread() }
+    App::App()
     {
+        InitDispatcherQueueCtrl();
     }
 
     void App::Init()
     {
         if (!g_app) {
             winrt::init_apartment(winrt::apartment_type::single_threaded);
-            InitDispatcherQueueCtrl();
             auto ptr = new App();
             g_app.reset(ptr);
             D2D::Init();
@@ -75,14 +75,20 @@ namespace gui
 
     void App::InitDispatcherQueueCtrl()
     {
-        DispatcherQueueOptions options{ sizeof(DispatcherQueueOptions), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE };
-        static winrt::Windows::System::DispatcherQueueController controller{ nullptr };
-        auto hr = CreateDispatcherQueueController(options, reinterpret_cast<ABI::Windows::System::IDispatcherQueueController**>(winrt::put_abi(controller)));
-        if (FAILED(hr))
+        if (m_dispatcherQueueController == nullptr)
         {
-            MessageBox(NULL, L"无法创建DispatcherQueueController", L"系统提示", MB_OK);
-            ExitProcess(-1);
+            DispatcherQueueOptions options{ sizeof(DispatcherQueueOptions), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE };
+            winrt::Windows::System::DispatcherQueueController controller{ nullptr };
+            auto hr = CreateDispatcherQueueController(options, reinterpret_cast<ABI::Windows::System::IDispatcherQueueController**>(winrt::put_abi(controller)));
+            if (FAILED(hr))
+            {
+                MessageBox(NULL, L"无法创建DispatcherQueueController", L"系统提示", MB_OK);
+                ExitProcess(-1);
+            }
+            m_dispatcherQueueController = controller;
+            m_dq = winrt::Windows::System::DispatcherQueue::GetForCurrentThread();
         }
+        
     }
 
 } // namespace gui

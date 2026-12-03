@@ -46,6 +46,12 @@ namespace gui
         /// 根面板：所有控件挂在它下面。InitComposition 后才有效。
         Panel *RootPanel() const noexcept;
 
+        /// 设置窗口背景状态（由 Window::Acrylic 调用）：
+        ///   acrylic = false       → 恢复不透明底色；
+        ///   systemAcrylic = true  → DWM 已提供系统亚克力，本层保持透明；
+        ///   其余                  → HostBackdropBrush + 色调层模拟亚克力（Win10 回退）。
+        void SetBackdrop(bool acrylic, bool systemAcrylic);
+
         /// 最近一次记录的客户区尺寸。
         Size ClientSize() const noexcept { return m_clientSize; }
 
@@ -58,6 +64,11 @@ namespace gui
         /// 基于窗口 WM_TIMER 的周期回调（自走时控件用）。返回 0 表示失败。
         uintptr_t RegisterTimer(uint32_t intervalMs, std::function<void()> callback) override;
         void UnregisterTimer(uintptr_t id) override;
+
+        /// 宿主窗口句柄。无窗口宿主返回 nullptr。
+        HWND HostHandle() const noexcept override { return m_hwnd; }
+        /// 登记当前接收键盘/IME 输入的控件。
+        void SetKeyboardTarget(Control* ctl) override;
 
         //==== 消息侧公共处理（由 Window / Dialog 的消息处理器调用）====
 
@@ -73,12 +84,28 @@ namespace gui
         /// WM_TIMER：派发到 RegisterTimer 登记的回调。返回 true 表示该 id 是控件定时器。
         bool HandleTimer(uintptr_t id);
 
+        /// WM_KEYDOWN / WM_CHAR / WM_IME_STARTCOMPOSITION：派发给键盘目标控件。
+        /// 控件自己维护"要不要"吃掉这条消息 —— TextBox 聚焦时会处理，否则空跑。
+        void HandleKeyDown(UINT vk);
+        void HandleCharInput(UINT code);
+        void HandleImeStart();
+        /// WM_KILLFOCUS：宿主窗口失焦，键盘目标一并失焦。
+        void HandleHostBlur();
+
         /// WM_MOUSEMOVE：派发到命中的控件（拖拽期间固定给按下目标）。
         void HandleMouseMove(WPARAM wParam, LPARAM lParam);
+        /// 鼠标移出窗口：给悬停控件补发界外 move，让它退出 hover 态
+        void HandleMouseLeave();
+        /// 指针捕获被系统收回（Alt+Tab、别的窗口抢捕获等）：取消当前按下状态
+        void HandleCaptureChanged();
         /// WM_LBUTTONDOWN / WM_RBUTTONDOWN：确定指针目标并派发按下。
         void HandleMouseDown(UINT uMsg, LPARAM lParam);
         /// WM_LBUTTONUP / WM_RBUTTONUP：派发抬起并清除指针捕获。
         void HandleMouseUp(UINT uMsg, LPARAM lParam);
+        /// WM_MOUSEWHEEL：派发到指针下的控件。
+        void HandleMouseWheel(WPARAM wParam, LPARAM lParam);
+
+        void HandleDpiChanged(UINT dpi);
 
     private:
         /// 标记脏并安排下一帧（通过 WM_PAINT）执行；已安排则不重复排队
@@ -89,7 +116,15 @@ namespace gui
         HWND m_hwnd = nullptr;
         winrt::Windows::UI::Composition::Desktop::DesktopWindowTarget m_winTarget{ nullptr };
         winrt::Windows::UI::Composition::Compositor m_compositor{ nullptr };
-        winrt::Windows::UI::Composition::ContainerVisual m_visual{ nullptr };
+        winrt::Windows::UI::Composition::ContainerVisual m_visual_root{ nullptr };
+        /// 背景层：默认不透明白；Acrylic 时换成 HostBackdropBrush（下方）
+        /// 并在其上叠一层色调（m_backdropTint）。
+        winrt::Windows::UI::Composition::SpriteVisual m_backdrop{ nullptr };
+        winrt::Windows::UI::Composition::SpriteVisual m_backdropTint{ nullptr };
+        bool m_acrylic = false;
+        bool m_systemAcrylic = false;
+
+        UINT m_dpi{ 96 };
 
         std::shared_ptr<Panel> m_panel;
         Size m_clientSize{ 0.0f, 0.0f };   ///< 最近一次 WM_SIZE 的客户区大小
@@ -102,6 +137,9 @@ namespace gui
 
         /// 当前悬停的控件（鼠标按下外用于检测 hover 进入/离开）。
         Control *m_hoverTarget = nullptr;
+
+        /// 当前接收键盘 / IME 输入的控件。SetKeyboardTarget 登记；窗口失焦或重新登记别的控件时自动解除。
+        Control *m_keyboardTarget = nullptr;
 
         /// 控件登记的周期回调：定时器 id -> 回调。
         std::unordered_map<uintptr_t, std::function<void()>> m_timers;

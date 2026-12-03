@@ -15,16 +15,19 @@ namespace gui
 
     Button::Button()
     {
-        // 默认外观对齐 WinUI 3（Fluent 2 浅色主题）的 Button：
-        //   ControlFillColorDefault #B3FFFFFF / ControlStrokeColorDefault #0F000000
-        //   ControlCornerRadius 4 / ButtonPadding 11,5,11,6 / ControlMinHeight 32
-        Background(Colors::FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
-        BorderColor(Colors::FromArgb(0x0F, 0x00, 0x00, 0x00));
-        BorderThickness(Thickness{ 1.0f });
-        CornerRadius(4.0f);
-        Padding(Thickness{ 11.0f, 5.0f, 11.0f, 6.0f });
-        MinWidth(32.0);
-        MinHeight(32.0);
+        // 默认外观由 Fluent 四态样式表驱动（gui/Theme/Fluent.h），
+        // 状态切换只改伪类，不再逐项算颜色。
+        Padding(fluent::ButtonPadding);
+        MinWidth(fluent::ControlMinWidth);
+        MinHeight(fluent::ControlMinHeight);
+        ApplyFluentStyle();
+    }
+
+    void Button::ApplyFluentStyle()
+    {
+        // 应用新样式时重置前景覆盖标记：Accent 切换应能看到对应的状态前景色
+        m_foregroundOverridden = false;
+        Style(fluent::ButtonStyle(m_accent));
     }
 
     Button::~Button() = default;
@@ -60,6 +63,31 @@ namespace gui
         InvalidateRender();
     }
 
+    void Button::FontWeight(gui::FontWeight value)
+    {
+        if (m_fontWeight == value)
+        {
+            return;
+        }
+        m_fontWeight = value;
+        if (m_textLayout)
+        {
+            m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(value), { 0, INT_MAX });
+        }
+        InvalidateMeasure();
+        InvalidateRender();
+    }
+
+    void Button::Accent(bool value)
+    {
+        if (m_accent == value)
+        {
+            return;
+        }
+        m_accent = value;
+        ApplyFluentStyle();
+    }
+
     void Button::FontFamily(const std::wstring &value)
     {
         if (m_fontFamily == value)
@@ -75,11 +103,12 @@ namespace gui
 
     void Button::Foreground(Color value)
     {
-        if (m_foreground == value)
+        if (m_foreground == value && m_foregroundOverridden)
         {
             return;
         }
         m_foreground = value;
+        m_foregroundOverridden = true;
         InvalidateRender();
     }
 
@@ -103,21 +132,15 @@ namespace gui
 
     void Button::MakeTextLayout()
     {
-        auto d2d = D2D::Get();
-        if (!d2d.dwriteFactory)
-        {
-            return;
-        }
+        auto& d2d = D2D::Get();
         auto format = d2d.GetTextFormat(m_fontFamily);
-        d2d.dwriteFactory->CreateTextLayout(
-            m_text.data(), static_cast<UINT32>(m_text.length()),
-            format, FLT_MAX, FLT_MAX,
-            m_textLayout.ReleaseAndGetAddressOf());
+        m_textLayout = D2D::MakeTextLayout(m_text, format);
         if (!m_textLayout)
         {
             return;
         }
         m_textLayout->SetFontSize(m_fontSize, { 0, INT_MAX });
+        m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(m_fontWeight), { 0, INT_MAX });
         if (!m_fontFamily.empty())
         {
             // format 已绑对应集合；这句在同一集合内指定具体族名
@@ -167,10 +190,7 @@ namespace gui
 
     void Button::RenderOverride()
     {
-        // IsEnabled / 状态变化只调了 InvalidateRender，不会走到指针处理器；
-        // 这里在每次重绘前同步一次背景色，保证禁用态也能正确显示
-        UpdateVisualState();
-
+        // 背景已由样式层在 Control::Render 里按伪类状态同步，这里只画文案
         if (!m_textLayout)
         {
             return;
@@ -182,56 +202,44 @@ namespace gui
             static_cast<float>(ActualWidth()) - static_cast<float>(pad.Left + pad.Right));
         const float contentH = std::max(0.0f,
             static_cast<float>(ActualHeight()) - static_cast<float>(pad.Top + pad.Bottom));
-
-        const int pxW = static_cast<int>(contentW);
-        const int pxH = static_cast<int>(contentH);
-        if (pxW <= 0 || pxH <= 0)
+        if (contentW <= 0.f || contentH <= 0.f)
         {
             return;
         }
 
-        // 创建 / 按需 resize 绘制表面，并把它设为内容视觉的画刷
-        if (!m_surface)
+        // 创建 / 缩放绘制表面、BeginDraw / EndDraw、擦透明都由作用域统一处理
+        D2D::SurfaceDrawScope draw(m_surface, m_visual,
+            static_cast<int>(contentW), static_cast<int>(contentH));
+        if (!draw)
         {
-            auto d2d = D2D::Get();
-            m_surface = d2d.CreateDrawingSurface(m_visual.Compositor(),
-                                                  static_cast<float>(pxW), static_cast<float>(pxH));
-            auto brush = m_visual.Compositor().CreateSurfaceBrush(m_surface);
-            m_visual.Brush(brush);
+            return;
         }
-        else
-        {
-            auto sz = m_surface.SizeInt32();
-            if (sz.Width != pxW || sz.Height != pxH)
-            {
-                m_surface.Resize({ pxW, pxH });
-            }
-        }
-
-        auto s = m_surface.as<ABI::Windows::UI::Composition::ICompositionDrawingSurfaceInterop>();
-        Microsoft::WRL::ComPtr<ID2D1DeviceContext> ctx;
-        POINT offset{};
-        s->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext),
-                     reinterpret_cast<void **>(ctx.GetAddressOf()), &offset);
-        ctx->SetTransform(D2D1::Matrix3x2F::Translation(static_cast<float>(offset.x),
-                                                         static_cast<float>(offset.y)));
-        ctx->Clear(0);  // surface 只画文案，背景由 chrome 负责
 
         // 文案在内容区内居中
         DWRITE_TEXT_METRICS tm{};
         m_textLayout->GetMetrics(&tm);
-        const float x = (static_cast<float>(pxW) - tm.width) * 0.5f;
-        const float y = (static_cast<float>(pxH) - tm.height) * 0.5f;
+        const float x = (contentW - tm.width) * 0.5f;
+        const float y = (contentH - tm.height) * 0.5f;
 
-        // 禁用态把文案派生为灰色，不覆盖用户设定的 m_foreground
-        const Color fg = IsEnabled()
-            ? m_foreground
-            : Colors::FromArgb(0x5C, 0x00, 0x00, 0x00);  // TextFillColorDisabled（浅色）
+        // 前景：禁用固定用 Fluent 禁用色；用户显式设过前景时用用户色；
+        // 否则取当前伪类状态在样式表中声明的前景色
+        Color fg;
+        if (!IsEnabled())
+        {
+            fg = fluent::TextFillColorDisabled;
+        }
+        else if (m_foregroundOverridden)
+        {
+            fg = m_foreground;
+        }
+        else
+        {
+            fg = StyledForeground().value_or(m_foreground);
+        }
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
-        ctx->CreateSolidColorBrush(Colors::ToD2DColor(fg), brush.GetAddressOf());
-        ctx->DrawTextLayout({ x, y }, m_textLayout.Get(), brush.Get());
-        s->EndDraw();
+        draw->CreateSolidColorBrush(Colors::ToD2DColor(fg), brush.GetAddressOf());
+        draw->DrawTextLayout({ x, y }, m_textLayout.Get(), brush.Get());
     }
 
     //====================================================================
@@ -246,25 +254,22 @@ namespace gui
     void Button::OnPointerPressed(PointerArgs &args)
     {
         (void)args;
-        m_pressed = true;
-        UpdateVisualState();
+        SetPseudoClass(PseudoClass::Pressed, true);
     }
 
     void Button::OnPointerMoved(PointerArgs &args)
     {
-        m_hovered = IsInBounds(args.Position);
-        UpdateVisualState();
+        SetPseudoClass(PseudoClass::PointerOver, IsInBounds(args.Position));
     }
 
     void Button::OnPointerReleased(PointerArgs &args)
     {
         // 只有"按下 → 在按钮内抬起"才算 Click
-        const bool wasPressed = m_pressed;
+        const bool wasPressed = HasPseudoClass(PseudoClass::Pressed);
         const bool releasedInside = IsInBounds(args.Position);
 
-        m_pressed = false;
-        m_hovered = releasedInside;   // 抬起后若仍在按钮内，保持 hover
-        UpdateVisualState();
+        SetPseudoClass(PseudoClass::Pressed, false);
+        SetPseudoClass(PseudoClass::PointerOver, releasedInside); // 抬起后若仍在按钮内，保持 hover
 
         if (wasPressed && releasedInside)
         {
@@ -282,32 +287,34 @@ namespace gui
             && pointLocal.Y >= 0.0f && pointLocal.Y <= static_cast<float>(ActualHeight());
     }
 
-    void Button::UpdateVisualState()
+    Color Button::DerivedBackground() const noexcept
     {
-        // 常态基准直接从 Background() getter 取（永远是用户设定的原色，
-        // 因为状态切换只改画刷、不写属性）；再按状态派生临时色。
+        // 用户自定义过背景：退回明暗派生，保证任意底色都有合理的悬停 / 按下反馈
         const Color base = Background();
-        Color bg;
         if (!IsEnabled())
         {
-            // 禁用：向 Fluent 的 ControlFillColorDisabled 靠拢，呈现褪色 / 半透明的灰
-            bg = Colors::Lerp(base, Colors::FromArgb(0x4D, 0xF9, 0xF9, 0xF9), 0.65f);
+            return Colors::Lerp(base, Colors::FromArgb(0x4D, 0xF9, 0xF9, 0xF9), 0.65f);
         }
-        else if (m_pressed && m_hovered)
+        if (HasPseudoClass(PseudoClass::Pressed) && HasPseudoClass(PseudoClass::PointerOver))
         {
-            bg = Colors::Darken(base, 0.18f);  // 按下：明显更深
+            return Colors::Darken(base, 0.18f);
         }
-        else if (m_hovered)
+        if (HasPseudoClass(PseudoClass::PointerOver))
         {
-            bg = Colors::Darken(base, 0.06f);  // 悬停：略深（WinUI 是压暗而不是提亮）
+            return Colors::Darken(base, 0.06f);
         }
-        else
-        {
-            bg = base;                          // 常态
-        }
+        return base;
+    }
 
+    void Button::OnStyleApplied()
+    {
+        // 样式层负责默认 Fluent 背景；一旦用户自定义过背景，就由按钮自己派生状态色。
+        if (!IsBackgroundOverridden() || !m_backgroundBrush)
+        {
+            return;
+        }
         // 只改合成画刷，不写 m_background：状态切换不污染属性，离开状态即恢复原色。
-        m_backgroundBrush.Color(bg);
+        m_backgroundBrush.Color(DerivedBackground());
     }
 
 } // namespace gui

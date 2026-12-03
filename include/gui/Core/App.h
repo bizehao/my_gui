@@ -37,9 +37,10 @@ namespace gui
         App();
         void AddWindow();
         void RemoveWindow();
-        static void InitDispatcherQueueCtrl();
+        void InitDispatcherQueueCtrl();
         
         int m_windowCount = 0;
-        winrt::Windows::System::DispatcherQueue m_dq;
+        winrt::Windows::System::DispatcherQueue m_dq{ nullptr };
+        winrt::Windows::System::DispatcherQueueController m_dispatcherQueueController{ nullptr };
     };
 } // namespace gui

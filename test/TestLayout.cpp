@@ -340,7 +340,7 @@ namespace
 		auto rootLayout = Flex(FlexDirection::Column, 14);
 		auto root = Panel_(rootLayout)
 			.Padding(18)
-			.Background("#FFEEF2F7");
+			.Background("#99EEF2F7");
 
 		auto sidebar = MakeSidebar();
 		auto sidebarControl = static_cast<std::shared_ptr<gui::Control>>(sidebar);
@@ -413,6 +413,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	wnd.SetMinSize(900, 600);
 	wnd.SetSize(1240, 820);
 	wnd.SetCenter();
+	wnd.Acrylic(true);   // 根面板是半透明的，能看到窗口背后的亚克力模糊
 
 	BuildUi(*wnd.RootPanel());
 

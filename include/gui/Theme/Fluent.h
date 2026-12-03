@@ -1,0 +1,187 @@
+#pragma once
+
+// Fluent 2（WinUI 3 浅色主题）的关键资源值。
+//
+// 数值与 WinUI / FUI（fredemmott/FUI）StaticTheme 使用的是同一套 Fluent 资源，
+// 这里只抽成常量与纯函数，供 Button / TextBlock 等控件对齐外观，不依赖任何控件。
+//
+// 只收录当前控件用到的那部分；需要更多资源时按同样方式补。
+
+#include "gui/Core/Types.h"
+#include "gui/Core/Style.h"
+#include "gui/Util/Colors.h"
+
+namespace gui::fluent
+{
+    //==================== 通用度量 ====================
+    inline constexpr float ControlCornerRadius = 4.0f;
+    inline constexpr float ControlBorderThickness = 1.0f;
+    inline constexpr float ControlMinWidth = 32.0f;
+    inline constexpr float ControlMinHeight = 32.0f;
+    /// WinUI 默认按钮内边距（ButtonPadding）
+    inline constexpr Thickness ButtonPadding{ 11.0f, 5.0f, 11.0f, 6.0f };
+
+    //==================== 文本色 ====================
+    inline constexpr Color TextFillColorPrimary = Colors::FromArgb(0xE4, 0x00, 0x00, 0x00);
+    inline constexpr Color TextFillColorSecondary = Colors::FromArgb(0x9E, 0x00, 0x00, 0x00);
+    inline constexpr Color TextFillColorTertiary = Colors::FromArgb(0x72, 0x00, 0x00, 0x00);
+    inline constexpr Color TextFillColorDisabled = Colors::FromArgb(0x5C, 0x00, 0x00, 0x00);
+
+    //==================== Slider ====================
+    inline constexpr float SliderTrackThickness = 4.0f;
+    inline constexpr float SliderThumbRadius = 9.0f;
+    inline constexpr float SliderThumbRadiusActive = 10.0f;
+    inline constexpr float SliderMinWidth = 120.0f;
+    inline constexpr float SliderHeight = 32.0f;
+
+    inline constexpr Color SliderTrackFill = Colors::FromArgb(0x66, 0x00, 0x00, 0x00);
+    inline constexpr Color SliderTrackFillDisabled = Colors::FromArgb(0x33, 0x00, 0x00, 0x00);
+    inline constexpr Color SliderThumbFill = Colors::FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+    inline constexpr Color SliderThumbFillDisabled = Colors::FromArgb(0xFF, 0xF3, 0xF3, 0xF3);
+    inline constexpr Color SliderThumbBorder = Colors::FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+    inline constexpr Color SliderThumbBorderDisabled = Colors::FromArgb(0x66, 0x00, 0x00, 0x00);
+
+    //==================== 强调色（Accent） ====================
+    inline constexpr Color AccentFillColorDefault = Colors::FromArgb(0xFF, 0x00, 0x5F, 0xB8);
+    inline constexpr Color AccentFillColorSecondary = Colors::FromArgb(0xE6, 0x00, 0x5F, 0xB8);
+    inline constexpr Color AccentFillColorTertiary = Colors::FromArgb(0xCC, 0x00, 0x5F, 0xB8);
+    inline constexpr Color AccentFillColorDisabled = Colors::FromArgb(0x37, 0x00, 0x5F, 0xB8);
+    inline constexpr Color TextOnAccentFillColorPrimary = Colors::FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+    inline constexpr Color TextOnAccentFillColorSecondary = Colors::FromArgb(0xB3, 0xFF, 0xFF, 0xFF);
+
+    //==================== CheckBox / RadioButton ====================
+    /// 选择标记（方框 / 圆圈）的边长
+    inline constexpr float CheckGlyphSize = 20.0f;
+    /// 复选框圆角
+    inline constexpr float CheckGlyphCornerRadius = 4.0f;
+    /// 标记与文案之间的间距
+    inline constexpr float CheckLabelGap = 8.0f;
+
+    // 以下取自 Fluent 的 ControlStroke / ControlAltFill 资源
+    inline constexpr Color ControlStrongStrokeColorDefault = Colors::FromArgb(0x72, 0x00, 0x00, 0x00);
+    inline constexpr Color ControlStrongStrokeColorDisabled = Colors::FromArgb(0x37, 0x00, 0x00, 0x00);
+    inline constexpr Color ControlAltFillColorSecondary = Colors::FromArgb(0x06, 0x00, 0x00, 0x00);
+    inline constexpr Color ControlAltFillColorTertiary = Colors::FromArgb(0x0F, 0x00, 0x00, 0x00);
+    inline constexpr Color ControlAltFillColorQuarternary = Colors::FromArgb(0x18, 0x00, 0x00, 0x00);
+
+    //==================== Button ====================
+
+    /// 某个状态下的三件套：背景 / 描边 / 前景
+    struct ButtonColors
+    {
+        Color background;
+        Color border;
+        Color foreground;
+    };
+
+    inline constexpr Color Transparent = Colors::FromArgb(0x00, 0x00, 0x00, 0x00);
+
+    inline constexpr ButtonColors ButtonNormal{
+        Colors::FromArgb(0xB3, 0xFF, 0xFF, 0xFF),
+        Colors::FromArgb(0x0F, 0x00, 0x00, 0x00),
+        TextFillColorPrimary };
+    inline constexpr ButtonColors ButtonPointerOver{
+        Colors::FromArgb(0x80, 0xF9, 0xF9, 0xF9),
+        Colors::FromArgb(0x0F, 0x00, 0x00, 0x00),
+        TextFillColorPrimary };
+    inline constexpr ButtonColors ButtonPressed{
+        Colors::FromArgb(0x4D, 0xF9, 0xF9, 0xF9),
+        Colors::FromArgb(0x0F, 0x00, 0x00, 0x00),
+        TextFillColorSecondary };
+    inline constexpr ButtonColors ButtonDisabled{
+        Colors::FromArgb(0x4D, 0xF9, 0xF9, 0xF9),
+        Colors::FromArgb(0x0F, 0x00, 0x00, 0x00),
+        TextFillColorDisabled };
+
+    inline constexpr ButtonColors AccentButtonNormal{
+        AccentFillColorDefault, Transparent, TextOnAccentFillColorPrimary };
+    inline constexpr ButtonColors AccentButtonPointerOver{
+        AccentFillColorSecondary, Transparent, TextOnAccentFillColorSecondary };
+    inline constexpr ButtonColors AccentButtonPressed{
+        AccentFillColorTertiary, Transparent, TextOnAccentFillColorSecondary };
+    inline constexpr ButtonColors AccentButtonDisabled{
+        Colors::FromArgb(0x4D, 0xF9, 0xF9, 0xF9),
+        Transparent,
+        TextFillColorDisabled };
+
+    /// 按状态取按钮配色（与 WinUI 的 ButtonBackground / PointerOver / Pressed / Disabled 对应）
+    inline constexpr const ButtonColors &ButtonStateColors(
+        bool accent, bool enabled, bool pressed, bool hovered)
+    {
+        if (!enabled) return accent ? AccentButtonDisabled : ButtonDisabled;
+        if (pressed) return accent ? AccentButtonPressed : ButtonPressed;
+        if (hovered) return accent ? AccentButtonPointerOver : ButtonPointerOver;
+        return accent ? AccentButtonNormal : ButtonNormal;
+    }
+
+    /// 生成按钮的四态样式表：普通 / 悬停 / 按下 / 禁用，全部取自 Fluent 资源。
+    /// Button 默认外观由它驱动，不再逐项写 Background / BorderColor / Foreground。
+    inline ControlStyle ButtonStyle(bool accent)
+    {
+        ControlStyle style;
+
+        style.normal
+            .Background(accent ? AccentButtonNormal.background : ButtonNormal.background)
+            .BorderColor(accent ? AccentButtonNormal.border : ButtonNormal.border)
+            .Foreground(accent ? AccentButtonNormal.foreground : ButtonNormal.foreground)
+            .BorderThickness(ControlBorderThickness)
+            .CornerRadius(ControlCornerRadius);
+
+        style.pointerOver
+            .Background(accent ? AccentButtonPointerOver.background : ButtonPointerOver.background)
+            .BorderColor(accent ? AccentButtonPointerOver.border : ButtonPointerOver.border)
+            .Foreground(accent ? AccentButtonPointerOver.foreground : ButtonPointerOver.foreground);
+
+        style.pressed
+            .Background(accent ? AccentButtonPressed.background : ButtonPressed.background)
+            .BorderColor(accent ? AccentButtonPressed.border : ButtonPressed.border)
+            .Foreground(accent ? AccentButtonPressed.foreground : ButtonPressed.foreground);
+
+        style.disabled
+            .Background(accent ? AccentButtonDisabled.background : ButtonDisabled.background)
+            .BorderColor(accent ? AccentButtonDisabled.border : ButtonDisabled.border)
+            .Foreground(accent ? AccentButtonDisabled.foreground : ButtonDisabled.foreground);
+
+        return style;
+    }
+
+    /// winrt::Windows::UI::Color 没有 constexpr 的相等比较，这里自己写一个
+    inline constexpr bool SameColor(Color a, Color b) noexcept
+    {
+        return a.A == b.A && a.R == b.R && a.G == b.G && a.B == b.B;
+    }
+
+    //==================== 文本样式档位 ====================
+    // 对应 WinUI 的 CaptionTextBlockStyle / BodyTextBlockStyle / ... / DisplayTextBlockStyle
+    enum class TextStyle
+    {
+        Caption,
+        Body,
+        BodyStrong,
+        Subtitle,
+        Title,
+        TitleLarge,
+        Display,
+    };
+
+    struct TextStyleSpec
+    {
+        float fontSize;
+        FontWeight fontWeight;
+    };
+
+    inline constexpr TextStyleSpec TextStyleSpecOf(TextStyle style)
+    {
+        switch (style)
+        {
+        case TextStyle::Caption:     return { 12.0f, FontWeight::Normal };
+        case TextStyle::Body:        return { 14.0f, FontWeight::Normal };
+        case TextStyle::BodyStrong:  return { 14.0f, FontWeight::SemiBold };
+        case TextStyle::Subtitle:    return { 20.0f, FontWeight::SemiBold };
+        case TextStyle::Title:       return { 28.0f, FontWeight::SemiBold };
+        case TextStyle::TitleLarge:  return { 40.0f, FontWeight::SemiBold };
+        case TextStyle::Display:     return { 68.0f, FontWeight::SemiBold };
+        }
+        return { 14.0f, FontWeight::Normal };
+    }
+} // namespace gui::fluent

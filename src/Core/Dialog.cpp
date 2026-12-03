@@ -207,7 +207,33 @@ namespace gui
     LRESULT Dialog::OnMouseMoveMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled)
     {
         bHandled = TRUE;
+
+        // 与 Window 一致：注册一次性 WM_MOUSELEAVE，鼠标移出时复位 hover
+        if (!m_trackingMouseLeave)
+        {
+            TRACKMOUSEEVENT track{};
+            track.cbSize = sizeof(track);
+            track.dwFlags = TME_LEAVE;
+            track.hwndTrack = m_hWnd;
+            m_trackingMouseLeave = ::TrackMouseEvent(&track) != FALSE;
+        }
+
         m_host.HandleMouseMove(wParam, lParam);
+        return 0;
+    }
+
+    LRESULT Dialog::OnMouseLeaveMsg(UINT, WPARAM, LPARAM, BOOL &bHandled)
+    {
+        bHandled = TRUE;
+        m_trackingMouseLeave = false;
+        m_host.HandleMouseLeave();
+        return 0;
+    }
+
+    LRESULT Dialog::OnCaptureChangedMsg(UINT, WPARAM, LPARAM, BOOL &bHandled)
+    {
+        bHandled = TRUE;
+        m_host.HandleCaptureChanged();
         return 0;
     }
 

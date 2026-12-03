@@ -40,9 +40,17 @@
 #include "gui/Core/Types.h"
 #include "gui/Controls/Button.h"
 #include "gui/Controls/Clock.h"
+#include "gui/Controls/ScrollView.h"
+#include "gui/Controls/Slider.h"
+#include "gui/Controls/VirtualListView.h"
 #include "gui/Controls/TextBlock.h"
+#include "gui/Controls/TextBox.h"
+#include "gui/Controls/CheckBox.h"
+#include "gui/Controls/RadioButton.h"
+#include "gui/Theme/Fluent.h"
 #include "gui/Layout/FlexLayout.h"
 #include "gui/Layout/FrameLayout.h"
+#include "gui/Layout/GridLayout.h"
 #include "gui/Layout/StackLayout.h"
 #include "gui/Util/Colors.h"
 
@@ -149,6 +157,24 @@ namespace gui::ui
 		D& ClipToBounds(bool v) { get_self().self->ClipToBounds(v); return get_self(); }
 		D& Name(std::wstring n) { get_self().self->Name(std::move(n)); return get_self(); }
 
+		/// 四态样式表（PointerOver / Pressed / Disabled / Normal）
+		D& Style(gui::ControlStyle s) { get_self().self->Style(std::move(s)); return get_self(); }
+
+		//==================== 动效 ====================
+
+		/// 悬停时弹簧缩放到 factor（例如 1.03）
+		D& HoverScale(float factor) { get_self().self->HoverScale(factor); return get_self(); }
+		/// 投影：模糊半径 / 不透明度 / Y 偏移
+		D& Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f)
+		{
+			get_self().self->Shadow(blurRadius, opacity, offsetY);
+			return get_self();
+		}
+		D& ClearShadow() { get_self().self->ClearShadow(); return get_self(); }
+		/// 毛玻璃：模糊控件背后的内容（需配合半透明 Background）
+		D& BackdropBlur(float radius) { get_self().self->BackdropBlur(radius); return get_self(); }
+		D& ClearBackdropBlur() { get_self().self->ClearBackdropBlur(); return get_self(); }
+
 		//==================== 逃生口 ====================
 
 		/// 直接拿底层控件引用做 DSL 未镜像的设置，无需在 Dsl.h 里补方法：
@@ -181,6 +207,17 @@ namespace gui::ui
 			self->FontSize(v); return *this;
 		}
 
+		ButtonNode& FontWeight(gui::FontWeight v)
+		{
+			self->FontWeight(v); return *this;
+		}
+
+		/// 强调按钮（WinUI AccentButtonStyle）
+		ButtonNode& Accent(bool v = true)
+		{
+			self->Accent(v); return *this;
+		}
+
 		ButtonNode& FontFamily(const std::wstring& v)
 		{
 			self->FontFamily(v); return *this;
@@ -209,6 +246,117 @@ namespace gui::ui
 		}
 	};
 
+	struct CheckBoxNode : public Node<CheckBoxNode>
+	{
+		std::shared_ptr<gui::CheckBox> self = std::make_shared<gui::CheckBox>();
+
+		CheckBoxNode& Text(const std::wstring& s) { self->Text(s); return *this; }
+		CheckBoxNode& IsChecked(bool v) { self->IsChecked(v); return *this; }
+
+		CheckBoxNode& FontSize(float v) { self->FontSize(v); return *this; }
+		CheckBoxNode& FontWeight(gui::FontWeight v) { self->FontWeight(v); return *this; }
+		CheckBoxNode& FontFamily(const std::wstring& v) { self->FontFamily(v); return *this; }
+
+		CheckBoxNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		CheckBoxNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		CheckBoxNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+
+		CheckBoxNode& OnCheckedChanged(winrt::delegate<bool> cb)
+		{
+			self->CheckedChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct RadioButtonNode : public Node<RadioButtonNode>
+	{
+		std::shared_ptr<gui::RadioButton> self = std::make_shared<gui::RadioButton>();
+
+		RadioButtonNode& Text(const std::wstring& s) { self->Text(s); return *this; }
+		RadioButtonNode& IsChecked(bool v) { self->IsChecked(v); return *this; }
+		/// 组名：同一父容器下同名单选框互斥
+		RadioButtonNode& GroupName(const std::wstring& v) { self->GroupName(v); return *this; }
+
+		RadioButtonNode& FontSize(float v) { self->FontSize(v); return *this; }
+		RadioButtonNode& FontWeight(gui::FontWeight v) { self->FontWeight(v); return *this; }
+		RadioButtonNode& FontFamily(const std::wstring& v) { self->FontFamily(v); return *this; }
+
+		RadioButtonNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		RadioButtonNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		RadioButtonNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+
+		RadioButtonNode& OnCheckedChanged(winrt::delegate<bool> cb)
+		{
+			self->CheckedChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct SliderNode : public Node<SliderNode>
+	{
+		std::shared_ptr<gui::Slider> self = std::make_shared<gui::Slider>();
+
+		SliderNode& Minimum(double v) { self->Minimum(v); return *this; }
+		SliderNode& Maximum(double v) { self->Maximum(v); return *this; }
+		SliderNode& Value(double v) { self->Value(v); return *this; }
+		SliderNode& StepFrequency(double v) { self->StepFrequency(v); return *this; }
+
+		SliderNode& OnValueChanged(winrt::delegate<double> cb)
+		{
+			self->ValueChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct VirtualListNode : public Node<VirtualListNode>
+	{
+		std::shared_ptr<gui::VirtualListView> self = std::make_shared<gui::VirtualListView>();
+
+		VirtualListNode& RowHeight(float v) { self->RowHeight(v); return *this; }
+
+		VirtualListNode& Items(std::function<int()> count, std::function<gui::ListItem(int)> row)
+		{
+			self->SetItems(std::move(count), std::move(row));
+			return *this;
+		}
+
+		VirtualListNode& SelectedIndex(int v) { self->SelectedIndex(v); return *this; }
+		VirtualListNode& ScrollToRow(int v) { self->ScrollToRow(v); return *this; }
+
+		VirtualListNode& OnSelectionChanged(winrt::delegate<int> cb)
+		{
+			self->SelectionChanged(std::move(cb));
+			return *this;
+		}
+	};
+
+	struct ScrollViewNode : public Node<ScrollViewNode>
+	{
+		std::shared_ptr<gui::ScrollView> self = std::make_shared<gui::ScrollView>();
+
+		/// 唯一内容子元素（FlexNode / TextBlockNode 等会自动转成 shared_ptr<Control>）
+		ScrollViewNode& Content(std::shared_ptr<gui::Control> c)
+		{
+			self->Content(std::move(c)); return *this;
+		}
+
+		ScrollViewNode& HorizontalScrollMode(gui::ScrollMode v) { self->HorizontalScrollMode(v); return *this; }
+		ScrollViewNode& VerticalScrollMode(gui::ScrollMode v) { self->VerticalScrollMode(v); return *this; }
+
+		ScrollViewNode& HorizontalScrollBarVisibility(gui::ScrollBarVisibility v)
+		{
+			self->HorizontalScrollBarVisibility(v); return *this;
+		}
+		ScrollViewNode& VerticalScrollBarVisibility(gui::ScrollBarVisibility v)
+		{
+			self->VerticalScrollBarVisibility(v); return *this;
+		}
+
+		ScrollViewNode& ScrollTo(double h, double v) { self->ScrollTo(h, v); return *this; }
+
+		ScrollViewNode& OnViewChanged(winrt::delegate<double, double> cb)
+		{
+			self->ViewChanged(std::move(cb)); return *this;
+		}
+	};
+
 	struct TextBlockNode : public Node<TextBlockNode>
 	{
 		std::shared_ptr<gui::TextBlock> self = std::make_shared<gui::TextBlock>();
@@ -222,6 +370,20 @@ namespace gui::ui
 		TextBlockNode& FontSize(float v)
 		{
 			self->FontSize(v); return *this;
+		}
+
+		TextBlockNode& FontWeight(gui::FontWeight v)
+		{
+			self->FontWeight(v); return *this;
+		}
+
+		/// Fluent 文本档位：Caption / Body / BodyStrong / Subtitle / Title / TitleLarge / Display
+		TextBlockNode& TextStyle(gui::fluent::TextStyle style)
+		{
+			const auto spec = gui::fluent::TextStyleSpecOf(style);
+			self->FontSize(spec.fontSize);
+			self->FontWeight(spec.fontWeight);
+			return *this;
 		}
 
 		TextBlockNode& FontFamily(const std::wstring& v)
@@ -246,10 +408,43 @@ namespace gui::ui
 	};
 
 
+	struct TextBoxNode : public Node<TextBoxNode>
+	{
+		std::shared_ptr<gui::TextBox> self = std::make_shared<gui::TextBox>();
+
+		TextBoxNode& Text(const std::wstring& s) { self->Text(s); return *this; }
+		TextBoxNode& Placeholder(const std::wstring& s) { self->Placeholder(s); return *this; }
+
+		// 字体 / 文案颜色：仅 TextBox
+		TextBoxNode& FontSize(float v) { self->FontSize(v); return *this; }
+		TextBoxNode& FontWeight(gui::FontWeight v) { self->FontWeight(v); return *this; }
+		TextBoxNode& FontFamily(const std::wstring& v) { self->FontFamily(v); return *this; }
+
+		TextBoxNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		TextBoxNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		TextBoxNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+
+		TextBoxNode& PlaceholderColor(gui::Color c) { self->PlaceholderColor(c); return *this; }
+		TextBoxNode& PlaceholderColor(std::wstring_view hex) { return PlaceholderColor(gui::Colors::FromHex(std::wstring(hex))); }
+		TextBoxNode& PlaceholderColor(std::string_view hex) { return PlaceholderColor(gui::Colors::FromHex(HexToWide(hex))); }
+
+		TextBoxNode& CaretColor(gui::Color c) { self->CaretColor(c); return *this; }
+		TextBoxNode& CaretColor(std::wstring_view hex) { return CaretColor(gui::Colors::FromHex(std::wstring(hex))); }
+		TextBoxNode& CaretColor(std::string_view hex) { return CaretColor(gui::Colors::FromHex(HexToWide(hex))); }
+
+		TextBoxNode& SelectionBgColor(gui::Color c) { self->SelectionBgColor(c); return *this; }
+		TextBoxNode& SelectionBgColor(std::wstring_view hex) { return SelectionBgColor(gui::Colors::FromHex(std::wstring(hex))); }
+		TextBoxNode& SelectionBgColor(std::string_view hex) { return SelectionBgColor(gui::Colors::FromHex(HexToWide(hex))); }
+
+		/// 全选（需要控件已挂到窗口并聚焦）
+		TextBoxNode& SelectAll() { self->SelectAll(); return *this; }
+		TextBoxNode& Focus() { self->Focus(); return *this; }
+		TextBoxNode& Blur() { self->Blur(); return *this; }
+	};
+
 	struct ClockNode : public Node<ClockNode>
 	{
 		std::shared_ptr<gui::Clock> self = std::make_shared<gui::Clock>();
-
 		// 表盘配色（Color / 宽串 hex / 窄串 hex）
 		ClockNode& DialColor(gui::Color c) { self->DialColor(c); return *this; }
 		ClockNode& DialColor(std::wstring_view hex) { return DialColor(gui::Colors::FromHex(std::wstring(hex))); }
@@ -390,6 +585,89 @@ namespace gui::ui
 	};
 
 	//==================================================================
+	// Grid 专用节点
+	//==================================================================
+
+	using gui::GridLength;
+
+	/// Grid 子项：承载 Row / Column / RowSpan / ColumnSpan 附加属性。
+	struct GridItem
+	{
+		std::shared_ptr<gui::Control> control;
+		int row = 0;
+		int column = 0;
+		int rowSpan = 1;
+		int columnSpan = 1;
+
+		GridItem(std::shared_ptr<gui::Control> c) : control(std::move(c)) {}
+
+		template <class T, class = std::enable_if_t<
+			std::is_convertible_v<decltype(std::declval<T>().self), std::shared_ptr<gui::Control>>>>
+		GridItem(T &&node) : control(std::forward<T>(node).self) {}
+
+		GridItem &Row(int value) { row = value; return *this; }
+		GridItem &Column(int value) { column = value; return *this; }
+		GridItem &RowSpan(int value) { rowSpan = value; return *this; }
+		GridItem &ColumnSpan(int value) { columnSpan = value; return *this; }
+
+		/// 把属性写给容器（GridNode 在添加子项时调用）
+		void AttachTo(gui::GridLayout &grid) const
+		{
+			if (!control) return;
+			grid.SetRow(*control, row);
+			grid.SetColumn(*control, column);
+			grid.SetRowSpan(*control, rowSpan);
+			grid.SetColumnSpan(*control, columnSpan);
+		}
+	};
+
+	/// Grid 容器节点：自带 Panel + GridLayout。
+	struct GridNode : public Node<GridNode>
+	{
+		std::shared_ptr<gui::Panel> self = std::make_shared<gui::Panel>();
+		std::shared_ptr<gui::GridLayout> layout = std::make_shared<gui::GridLayout>();
+
+		GridNode()
+		{
+			self->Layout(layout);
+		}
+
+		GridNode &Columns(std::initializer_list<gui::GridLength> definitions)
+		{
+			layout->ColumnDefinitions(std::vector<gui::GridLength>(definitions));
+			return *this;
+		}
+
+		GridNode &Rows(std::initializer_list<gui::GridLength> definitions)
+		{
+			layout->RowDefinitions(std::vector<gui::GridLength>(definitions));
+			return *this;
+		}
+
+		GridNode &RowSpacing(float value) { layout->RowSpacing(value); return *this; }
+		GridNode &ColumnSpacing(float value) { layout->ColumnSpacing(value); return *this; }
+		GridNode &Spacing(float value)
+		{
+			layout->RowSpacing(value);
+			layout->ColumnSpacing(value);
+			return *this;
+		}
+
+		GridNode &Child(const GridItem &item)
+		{
+			item.AttachTo(*layout);
+			if (item.control) self->AddChild(item.control);
+			return *this;
+		}
+
+		GridNode &Children(std::initializer_list<GridItem> items)
+		{
+			for (const GridItem &item : items) Child(item);
+			return *this;
+		}
+	};
+
+	//==================================================================
 	// 工厂函数
 	//==================================================================
 
@@ -416,10 +694,41 @@ namespace gui::ui
 		return n;
 	}
 
+	/// 复选框
+	inline CheckBoxNode CheckBox_(std::wstring text = L"")
+	{
+		CheckBoxNode n;
+		if (!text.empty()) n.self->Text(std::move(text));
+		return n;
+	}
+
+	/// 单选框
+	inline RadioButtonNode RadioButton_(std::wstring text = L"")
+	{
+		RadioButtonNode n;
+		if (!text.empty()) n.self->Text(std::move(text));
+		return n;
+	}
+
+	/// 滑块
+	inline SliderNode Slider_() { return {}; }
+
+	/// 虚拟化列表
+	inline VirtualListNode VirtualList_() { return {}; }
+	inline ScrollViewNode ScrollView_() { return {}; }
+
 	/// 文本块
 	inline TextBlockNode Text_(std::wstring text = L"")
 	{
 		TextBlockNode n;
+		if (!text.empty()) n.self->Text(std::move(text));
+		return n;
+	}
+
+	/// 多行文本输入框
+	inline TextBoxNode TextBox_(std::wstring text = L"")
+	{
+		TextBoxNode n;
 		if (!text.empty()) n.self->Text(std::move(text));
 		return n;
 	}
@@ -455,5 +764,8 @@ namespace gui::ui
 	{
 		return FlexNode(direction, rowGap, columnGap);
 	}
+
+	/// Grid 容器节点（WinUI 语义：显式行列 + Auto/Pixel/Star）
+	inline GridNode Grid_() { return {}; }
 
 } // namespace gui::ui

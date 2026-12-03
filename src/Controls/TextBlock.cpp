@@ -40,6 +40,22 @@ namespace gui
 		return m_fontSize;
 	}
 
+	void TextBlock::FontWeight(gui::FontWeight value)
+	{
+		if (m_fontWeight == value) return;
+		m_fontWeight = value;
+		if (m_textLayout) {
+			m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(value), { 0, INT_MAX });
+		}
+		InvalidateMeasure();
+		InvalidateRender();
+	}
+
+	gui::FontWeight TextBlock::FontWeight() const noexcept
+	{
+		return m_fontWeight;
+	}
+
 	void TextBlock::FontFamily(const std::wstring& val)
 	{
 		if (m_fontFamily == val) return;
@@ -70,11 +86,11 @@ namespace gui
 	void TextBlock::MakeTextLayout()
 	{
 		auto d2d = D2D::Get();
-		if (!d2d.dwriteFactory) return;
 		auto format = d2d.GetTextFormat(m_fontFamily);
-		d2d.dwriteFactory->CreateTextLayout(m_text.data(), (UINT32)m_text.length(), format, FLT_MAX, FLT_MAX, m_textLayout.ReleaseAndGetAddressOf());
+		m_textLayout = D2D::MakeTextLayout(m_text, format);
 		if (!m_textLayout) return;
 		m_textLayout->SetFontSize(m_fontSize, { 0, INT_MAX });
+		m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(m_fontWeight), { 0, INT_MAX });
 		if (!m_fontFamily.empty()) {
 			// format 已经是对应集合的了，这句是为了在同一集合内指定具体族名
 			// （比如系统集合里从默认的雅黑换成别的）
@@ -93,34 +109,17 @@ namespace gui
 
 	void TextBlock::RenderOverride()
 	{
-		// 此时 w/h 已经是 measureCB 返回的整数像素，一次到位创建/resize。
+		// ActualWidth / ActualHeight 都是 layout 尺寸
 		const int pxW = static_cast<int>(ActualWidth());
 		const int pxH = static_cast<int>(ActualHeight());
 		if (pxW <= 0 || pxH <= 0) return;
-		if (!m_surface) {
-			auto d2d = D2D::Get();
-			m_surface = d2d.CreateDrawingSurface(m_visual.Compositor(), (float)pxW, (float)pxH);
-			auto brush = m_visual.Compositor().CreateSurfaceBrush(m_surface);
-			m_visual.Brush(brush);
-		}
-		else {
-			auto sz = m_surface.SizeInt32();
-			if (sz.Width != pxW || sz.Height != pxH) {
-				m_surface.Resize({ pxW, pxH });
-			}
-		}
 
-		auto s = m_surface.as<ABI::Windows::UI::Composition::ICompositionDrawingSurfaceInterop>();
-		Microsoft::WRL::ComPtr<ID2D1DeviceContext> ctx;
-		POINT offset{};
-		s->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext), reinterpret_cast<void**>(ctx.GetAddressOf()), &offset);
-		auto trans = D2D1::Matrix3x2F::Translation((float)offset.x, (float)offset.y);
-		ctx->SetTransform(trans);
-		ctx->Clear(0);    // surface 只画字，背景由外层容器负责
+		D2D::SurfaceDrawScope draw(m_surface, m_visual, pxW, pxH);
+		if (!draw) return;
+
 		Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
-		ctx->CreateSolidColorBrush(Colors::ToD2DColor(m_color), brush.GetAddressOf());
+		draw->CreateSolidColorBrush(Colors::ToD2DColor(m_color), brush.GetAddressOf());
 		// metric = surface 尺寸，从 (0,0) 起画即可
-		ctx->DrawTextLayout({ 0.f, 0.f }, m_textLayout.Get(), brush.Get());
-		s->EndDraw();
+		draw->DrawTextLayout({ 0.f, 0.f }, m_textLayout.Get(), brush.Get());
 	}
 }

@@ -1,0 +1,168 @@
+#pragma once
+
+#include "gui/Core/Control.h"
+#include <dwrite_3.h>
+#include <wrl.h>
+#include <winrt/base.h>
+#include <string>
+#include <vector>
+
+namespace gui
+{
+    // 多行文本输入控件。
+    //
+    // 布局：尺寸由外部布局（Flex / Yoga）决定，高度固定不随内容增长；
+    //       内容超出可视高度时可滚轮滚动，光标移动时自动滚入可视区。
+    //       文本按内容区宽度自动换行（DWrite 负责折行），所以没有横向滚动。
+    //
+    // 外观：背景 / 边框 / 圆角直接用 Node 现成的 Background / Border / BorderRadius；
+    //       内边距用 Control::Padding，文本区域即 padding 以内的部分。
+    //
+    // 焦点：控件自己维护焦点态 —— 点在自己身上聚焦，点在别处或宿主窗口失焦时失焦。
+    //       只有聚焦时才画光标、才响应键盘。同一窗口内可以放多个 TextBox；
+    //       宿主窗口失焦时由 UiHost 统一给当前键盘目标发 OnHostBlur。
+    class TextBox : public Control
+    {
+    public:
+        TextBox();
+        ~TextBox() override;
+
+        TextBox(const TextBox&) = delete;
+        TextBox& operator=(const TextBox&) = delete;
+
+        //==================== 文案 ====================
+
+        void Text(const std::wstring& value);
+        const std::wstring& Text() const noexcept;
+
+        void FontSize(float val);
+        float FontSize() const noexcept;
+
+        void FontFamily(const std::wstring& val);
+        const std::wstring& FontFamily() const noexcept;
+
+        void FontWeight(gui::FontWeight value);
+        gui::FontWeight FontWeight() const noexcept;
+
+        void Foreground(Color color);
+        Color Foreground() const noexcept;
+
+        void Placeholder(const std::wstring& value);
+        const std::wstring& Placeholder() const noexcept;
+
+        void PlaceholderColor(Color color);
+        Color PlaceholderColor() const noexcept;
+
+        void CaretColor(Color color);
+        Color CaretColor() const noexcept;
+
+        void SelectionBgColor(Color color);
+        Color SelectionBgColor() const noexcept;
+
+        void SelectAll();
+        bool IsFocused() const noexcept { return m_focused; }
+
+        void Focus();
+        void Blur();
+
+    protected:
+        // 内容自绘：屏蔽对子元素 / 普通样式布局的依赖（同 TextBlock / Slider）
+        Size MeasureOverride(Size availableSize) override;
+        Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
+        void RenderOverride() override;
+
+        void OnAttached() override;
+        void OnDetached() override;
+
+        // 鼠标驱动的焦点与拖选
+        void OnPointerPressed(PointerArgs &args) override;
+        void OnPointerMoved(PointerArgs &args) override;
+        void OnPointerReleased(PointerArgs &args) override;
+        void OnPointerWheel(PointerWheelArgs &args) override;
+
+        // 键盘 / IME / 窗口焦点 —— 仅当控件是 UiHost 的键盘目标时才会收到
+        void OnKeyDown(UINT vk) override;
+        void OnChar(UINT code) override;
+        void OnImeStart() override;
+        void OnHostBlur() override;
+
+    private:
+        // ---- 文本布局 ----
+        // 按当前折行宽度重建 textLayout。
+        void BuildLayout();
+        // 折行宽度：autoSize 时不折行，否则按内容区宽度。布局还没跑过（宽度为 0）时也不折行，
+        // 等 layout() 拿到真实宽度再重建。
+        float WrapWidth() const;
+        // 垂直居中偏移量。开启且文本未溢出时返回居中偏移，否则 0。
+        float VCenterOffset() const;
+        // 内容区（padding 以内）的宽高，布局单位。
+        float ContentW() const;
+        float ContentH() const;
+        // textLayout 的总高度，布局单位。
+        float TextH() const;
+
+        // ---- 光标与选区 ----
+        void ResetCaretPos(int textIndex);
+        // 鼠标根坐标（客户区坐标）→ 文本位置。
+        int HitTextIndex(Point pointInRoot) const;
+        void MoveCaret(int index, bool extendSel);
+        int SelStart() const;
+        int SelEnd() const;
+        bool HasSelection() const;
+        bool DelSelection();
+        void InsertText(const std::wstring& val);
+
+        // ---- 滚动 ----
+        float MaxScrollY() const;
+        void SetScrollY(float val);
+        void ScrollCaretIntoView();
+        bool NeedScrollBar() const;
+        bool IsPosInScrollBar(Point pointInRoot) const;
+        bool IsPosInThumb(Point pointInRoot) const;
+        float ThumbH() const;
+        float ThumbY() const;
+
+        // ---- 光标闪烁 ----
+        static constexpr UINT32 CaretBlinkMs = 500;
+        static constexpr float CaretW = 1.0f;
+        static constexpr float ScrollBarW = 6.0f;
+        static constexpr float ScrollThumbMinH = 20.0f;
+        static constexpr float ScrollEps = 0.5f;
+        static constexpr int TabSpaces = 4;
+
+    private:
+        winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
+
+        Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
+        Microsoft::WRL::ComPtr<IDWriteTextLayout> m_placeholderLayout;
+        std::wstring m_text;
+        std::wstring m_placeholder;
+        std::wstring m_fontFamily;
+        float m_fontSize{ 16.0f };
+        gui::FontWeight m_fontWeight{ gui::FontWeight::Normal };
+
+        Color m_color{ 0xE4, 0x00, 0x00, 0x00 };
+        Color m_caretColor{ 0xE4, 0x00, 0x00, 0x00 };
+        Color m_selectionBgColor{ 0x99, 0xC9, 0xEF, 0x99 };
+        Color m_placeholderColor{ 0xAA, 0xAA, 0xAA, 0xFF };
+
+        int m_caretIndex{ 0 };
+        int m_selAnchor{ 0 };
+        D2D1_POINT_2F m_caretPos{ 0.f, 0.f };
+        float m_caretHeight{ 0.f };
+        bool m_caretVisible{ false };
+
+        float m_scrollY{ 0.f };
+        float m_lastLayoutW{ -1.f };
+
+        bool m_focused{ false };
+        bool m_hover{ false };
+        bool m_dragging{ false };
+        bool m_hoverScrollBar{ false };
+        bool m_scrollBarDragging{ false };
+        float m_dragStartY{ 0.f };
+        float m_dragStartScrollY{ 0.f };
+
+        uintptr_t m_caretTimer{ 0 };
+    };
+} // namespace gui

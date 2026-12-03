@@ -1,11 +1,13 @@
 #pragma once
 
 #include "Types.h"
+#include "Style.h"
 
 #include <winrt/Windows.UI.Composition.h>
 #include "UiHost.h"
 #include <memory>
 #include <limits>
+#include <optional>
 
 namespace gui
 {
@@ -110,6 +112,43 @@ namespace gui
         void IsHitTestVisible(bool value);
         bool IsHitTestVisible() const noexcept { return m_hitTestVisible; }
 
+        //==================== 伪类与样式 ====================
+
+        /// 当前伪类状态集合（PointerOver / Pressed / Disabled 的组合）
+        PseudoClass PseudoClasses() const noexcept { return m_pseudoClasses; }
+
+        /// 是否处于指定伪类
+        bool HasPseudoClass(PseudoClass value) const noexcept
+        {
+            return PseudoClassContains(m_pseudoClasses, value);
+        }
+
+        /// 应用四态样式表。
+        /// 只覆盖样式中显式声明过的项；其余回退到 Normal 或应用样式时的基线。
+        /// 之后显式调用 Background / BorderColor / BorderThickness / CornerRadius / Opacity
+        /// 会覆盖对应项（例如自定义底色的控件自行派生悬停 / 按下色）。
+        void Style(ControlStyle style);
+
+        /// 是否已应用样式表
+        bool HasStyle() const noexcept { return m_hasStyle; }
+
+        //==================== 动效 ====================
+
+        /// 悬停时弹簧缩放到 factor（例如 1.03）；<= 0 表示关闭，默认关闭。
+        /// 动画只改合成层的 Scale，不触发 D2D 重绘。
+        void HoverScale(float factor);
+        float HoverScale() const noexcept { return m_hoverScale; }
+
+        /// 投影：模糊半径 / 不透明度 / Y 偏移（像素）。blurRadius <= 0 关闭投影。
+        void Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f);
+        void ClearShadow();
+
+        /// 毛玻璃：用系统 HostBackdrop 模糊窗口背后的内容，强度由系统决定；radius <= 0 关闭。
+        /// 需要 Background 半透明才能看到模糊层，例如 Color{0x59, 0xFF, 0xFF, 0xFF}。
+        void BackdropBlur(float radius);
+        float BackdropBlur() const noexcept { return m_backdropBlur; }
+        void ClearBackdropBlur();
+
         //==================== 标识与内边距 ====================
 
         /// 控件名称（供父容器按名查找），默认空
@@ -134,6 +173,9 @@ namespace gui
         double ActualHeight() const noexcept { return m_bounds.Height; }
         /// 已排列的实际位置（相对父容器，最近一次 Arrange 的结果），只读
         Point ActualOffset() const noexcept { return Point{m_bounds.X, m_bounds.Y}; }
+
+        /// 本控件左上角在根坐标系中的绝对位置（命中测试 / 转本地坐标用），只读
+        Point RootOrigin() const noexcept { return m_rootOrigin; }
 
         /// 控件在屏幕上的位置（左上角 + 实际尺寸）。
         /// 已挂到窗口宿主时返回屏幕坐标；未挂载（无宿主）时返回根坐标系（客户区）中的绝对位置。
@@ -200,11 +242,27 @@ namespace gui
         void RaisePointerPressed(PointerArgs& args);
         void RaisePointerMoved(PointerArgs& args);
         void RaisePointerReleased(PointerArgs& args);
+        void RaisePointerWheel(PointerWheelArgs& args);
 
         const winrt::Windows::UI::Composition::ContainerVisual GetVisual() const
         {
             return m_visual;
         }
+
+        //==================== 样式解析 ====================
+
+        /// 设置 / 清除一个伪类，自动重新解析样式并请求重绘。
+        /// IsEnabled(false) 会自动维护 Disabled；PointerOver / Pressed 由具体控件维护。
+        void SetPseudoClass(PseudoClass value, bool on);
+
+        /// 当前命中状态下样式声明的前景色；样式没有声明前景时返回 nullopt
+        std::optional<Color> StyledForeground() const noexcept { return m_styledForeground; }
+
+        /// 背景是否被显式设置过（此时控件应自行派生悬停 / 按下色，避免被样式覆盖）
+        bool IsBackgroundOverridden() const noexcept { return m_backgroundOverridden; }
+
+        /// 样式解析完成后的扩展点（例如 Button 在自定义背景时同步派生色到画刷）
+        virtual void OnStyleApplied() {}
 
         //---------------- 子类实现 ----------------
 
@@ -227,19 +285,51 @@ namespace gui
         virtual void OnDetached() {}
 
         virtual void OnPointerPressed(PointerArgs &args) { (void)args; }
-        virtual void OnPointerMoved(PointerArgs &args) { (void)args; }
+        /// 默认按本地坐标维护 PointerOver 伪类（容器可覆盖，但建议调用基类实现）
+        virtual void OnPointerMoved(PointerArgs &args);
         virtual void OnPointerReleased(PointerArgs &args) { (void)args; }
+        virtual void OnPointerWheel(PointerWheelArgs &args) { (void)args; }
+
+        //==================== 键盘 / IME / 窗口焦点 ====================
+        // 仅当控件通过 UiHost::SetKeyboardTarget 登记为键盘目标时才会收到这些回调；
+        // TextBox 等输入控件在 focus() 里登记、blur() 里解除。
+        virtual void OnKeyDown(UINT vk) { (void)vk; }
+        virtual void OnChar(UINT code) { (void)code; }
+        virtual void OnImeStart() {}
+        /// 宿主窗口失焦时键盘目标一并失焦；控件自己要清掉选区、关光标闪烁。
+        virtual void OnHostBlur() {}
 
     private:
         void EnsureVisual();
         void SyncVisual();
-        /// 把 Background / BorderColor / BorderThickness / CornerRadius 同步到合成图元
+        /// 把解析后的背景 / 边框 / 圆角同步到合成图元
         void SyncChrome();
         void RaisePointer(PointerArgs &args, void (Control::*handler)(PointerArgs &));
+
+        /// 按 Disabled > Pressed > PointerOver > Normal 取当前命中的样式
+        const PseudoStyle &ActivePseudoStyle() const noexcept;
+
+        /// 解析最终生效的视觉值（显式属性 > 命中状态 > Normal > 基线）
+        Color ResolvedBackground() const noexcept;
+        Color ResolvedBorderColor() const noexcept;
+        Thickness ResolvedBorderThickness() const noexcept;
+        float ResolvedCornerRadius() const noexcept;
+        float ResolvedOpacity() const noexcept;
+
+        /// 重新解析样式并同步到合成图元
+        void ApplyStyle();
+
+        /// 按 PointerOver 启动 / 回弹悬停缩放
+        void UpdateHoverAnimation();
+        /// 把投影配置同步到合成视觉
+        void ApplyShadow();
+        /// 创建 / 更新毛玻璃效果
+        void ApplyBackdropBlur();
 
     protected:
 
         friend class Panel;  // Panel 需要通过 child.m_parent = this 设置父指针，让冒泡链路通
+        friend class ScrollView; // 单内容容器：同样需要给内容子元素设置父指针
         friend class Window;
         friend class Dialog; // Dialog 与 Window 对齐，需要 Attach / MarkMeasureDirty / IsMeasureDirty 等受保护成员
         friend class CompositionHost; // Window / Dialog 共享的渲染宿主，需要 Attach / IsMeasureDirty / IsArrangeDirty
@@ -286,6 +376,49 @@ namespace gui
         Thickness m_borderThickness{};
         float m_cornerRadius = 0.0f;
         float m_opacity = 1.0f;
+
+        // 伪类 / 样式
+        ControlStyle m_style{};
+        bool m_hasStyle = false;
+        PseudoClass m_pseudoClasses = PseudoClass::None;
+        std::optional<Color> m_styledForeground{};
+        // 应用样式时的基线（样式没声明、且属性也没显式覆盖时的兜底）
+        Color m_styleBaseBackground{};
+        Color m_styleBaseBorderColor{};
+        Thickness m_styleBaseBorderThickness{};
+        float m_styleBaseCornerRadius = 0.0f;
+        float m_styleBaseOpacity = 1.0f;
+        // 属性是否被显式设置过（显式设置优先于样式）
+        bool m_backgroundOverridden = false;
+        bool m_borderColorOverridden = false;
+        bool m_borderThicknessOverridden = false;
+        bool m_cornerRadiusOverridden = false;
+        bool m_opacityOverridden = false;
+
+        // 动效
+        float m_hoverScale = 0.0f; ///< <= 0 表示不启用悬停缩放
+        // ShapeVisual 没有 Shadow 属性：用独立的 SpriteVisual 承载投影，放在 chrome 下面，
+        // 圆角轮廓由一张 D2D 绘制的遮罩表面提供。不包裹内容，避免悬浮重绘时整层重新拍平。
+        winrt::Windows::UI::Composition::SpriteVisual m_shadowVisual{ nullptr };
+        winrt::Windows::UI::Composition::DropShadow m_dropShadow{ nullptr };
+        // 圆角遮罩：离屏 ShapeVisual -> CompositionVisualSurface -> SurfaceBrush -> DropShadow.Mask
+        winrt::Windows::UI::Composition::ShapeVisual m_shadowMaskVisual{ nullptr };
+        winrt::Windows::UI::Composition::CompositionSpriteShape m_shadowMaskShape{ nullptr };
+        winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry m_shadowMaskGeometry{ nullptr };
+        winrt::Windows::UI::Composition::CompositionVisualSurface m_shadowMaskSurface{ nullptr };
+        winrt::Windows::UI::Composition::CompositionSurfaceBrush m_shadowMaskBrush{ nullptr };
+        int32_t m_shadowMaskWidth = 0;
+        int32_t m_shadowMaskHeight = 0;
+        float m_shadowBlurRadius = 0.0f;
+        float m_shadowOpacity = 0.22f;
+        float m_shadowOffsetY = 4.0f;
+
+        // 毛玻璃：HostBackdropBrush 只能挂在 SpriteVisual 上，因此用独立视觉 + 圆角裁剪
+        float m_backdropBlur = 0.0f;
+        winrt::Windows::UI::Composition::SpriteVisual m_glassVisual{ nullptr };
+        winrt::Windows::UI::Composition::CompositionGeometricClip m_glassClip{ nullptr };
+        winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry m_glassClipGeometry{ nullptr };
+        winrt::Windows::UI::Composition::CompositionBrush m_glassBrush{ nullptr };
 
         // 标识
         std::wstring m_name{};

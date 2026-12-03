@@ -10,6 +10,8 @@
 #include <gui/Controls/Button.h>
 #include <gui/Dsl.h>
 #include <iostream>
+#include <winrt/Windows.Foundation.h>
+#include <chrono>
 
 // 自定义 streambuf，转发到 OutputDebugStringW
 class DebugOutBuf : public std::wstreambuf
@@ -88,6 +90,8 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	// 例如 CreateFontW(..., L"<字体内部名称>", ...) 绘制图标字形。
 
 	gui::Window wnd(L"my_gui WTL Demo - Close to exit");
+	//wnd.SetSize(600, 600);
+	wnd.SetCenter();
 	wnd.Show(nCmdShow);
 
 	/*wnd.RootPanel()->BorderThickness(gui::Thickness{ 2.0 });
@@ -181,8 +185,13 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 
 #endif
 	using namespace gui::ui;
+	using namespace winrt;
+	using namespace winrt::Windows::Foundation;
+	using namespace std::chrono_literals;
 
 	//wnd.RootPanel()->AddChild(Rect_());
+
+	wnd.Acrylic(false);
 
 	wnd.RootPanel()->AddChild(
 		Panel_(Stack_(gui::Orientation::Vertical, 10))
@@ -194,9 +203,13 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			Rect_().Size(60, 60).Center().Background("#FF8675"),
 			Rect_().Size(60, 60).Center().Background("#18FF72"),
 			Button_(L"button1")
-				.OnClick([] { std::wcout << L"button1 clicked\n"; }),
+				.OnClick([] -> IAsyncAction {
+					std::wcout << L"button1 clicked\n";
+					co_await 2s; // 内置字面量，等待2秒
+					std::wcout << L"111111111111111\n";
+					}),
 			Rect_().Size(60, 60).Center().Background("#FF46FF"),
-			Text_(L"hello from DSL").FontSize(20).Center().Foreground("#FF1470").Background("#91C3FF"),
+			Text_(L"ABC毕泽浩").FontSize(18).Center().Foreground("#FF1470").Background("#91C3FF"),
 			Clock_()
 				.Size(180, 180)
 				.Center()
@@ -206,8 +219,31 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 				.SecondHandColor("#E53935")
 				.ShowSecondHand(true)
 				.RefreshInterval(100),     // 毫秒
+			TextBox_(L"初始文本")
+				.Placeholder(L"请输入…")
+				.Size(240, 96)
+				.Padding(2)
+				.Background("#FFFFFFFF")
+				.Border(1, "#33000000")
+				.Corner(4)
+				.PlaceholderColor("#99000000")
+				.With([](gui::TextBox& tb) { tb.Focus(); }),
+			CheckBox_(L"记住我")
+				.IsChecked(true)
+				.OnCheckedChanged([](bool v) {
+					std::wcout << L"checkBox: " << (v ? L"on" : L"off") << L"\n";
+					}),
+			RadioButton_(L"选项 A").GroupName(L"demo").IsChecked(true),
+			RadioButton_(L"选项 B").GroupName(L"demo")
+				.OnCheckedChanged([](bool v) {
+					std::wcout << L"radio B: " << (v ? L"on" : L"off") << L"\n";
+					}),
+			CheckBox_(L"禁用复选框").IsChecked(true).Enabled(false),
+			RadioButton_(L"禁用单选框").GroupName(L"demo2").Enabled(false)
+
 			})
 	);
+
 
 
 

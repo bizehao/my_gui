@@ -101,6 +101,8 @@ namespace gui
             MESSAGE_HANDLER(WM_PAINT,       OnPaintMsg)
             MESSAGE_HANDLER(WM_TIMER,       OnTimerMsg)
             MESSAGE_HANDLER(WM_MOUSEMOVE,   OnMouseMoveMsg)
+            MESSAGE_HANDLER(WM_MOUSELEAVE,  OnMouseLeaveMsg)
+            MESSAGE_HANDLER(WM_CAPTURECHANGED, OnCaptureChangedMsg)
             MESSAGE_HANDLER(WM_LBUTTONDOWN, OnMouseDownMsg)
             MESSAGE_HANDLER(WM_RBUTTONDOWN, OnMouseDownMsg)
             MESSAGE_HANDLER(WM_LBUTTONUP,   OnMouseUpMsg)
@@ -115,6 +117,8 @@ namespace gui
         LRESULT OnPaintMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnTimerMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
         LRESULT OnMouseMoveMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
+        LRESULT OnMouseLeaveMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
+        LRESULT OnCaptureChangedMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnMouseDownMsg(UINT uMsg, WPARAM, LPARAM lParam, BOOL &bHandled);
         LRESULT OnMouseUpMsg(UINT uMsg, WPARAM, LPARAM lParam, BOOL &bHandled);
         LRESULT OnCloseMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
@@ -129,6 +133,8 @@ namespace gui
         int m_height;
         bool m_modal = false;    // 当前是否处于模态
         bool m_destroyed = false;
+        /// 已向系统注册 WM_MOUSELEAVE 跟踪（每次离开后需要重新注册）
+        bool m_trackingMouseLeave = false;
 
         /// 渲染 + 布局 + 指针输入的公共实现（与 Window 共享）
         CompositionHost m_host;

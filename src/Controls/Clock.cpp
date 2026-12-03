@@ -145,45 +145,27 @@ namespace gui
 
     void Clock::RenderOverride()
     {
-        const int pxW = static_cast<int>(ActualWidth());
-        const int pxH = static_cast<int>(ActualHeight());
-        if (pxW <= 0 || pxH <= 0)
+        const float widthDip = static_cast<float>(ActualWidth());
+        const float heightDip = static_cast<float>(ActualHeight());
+        if (widthDip <= 0.f || heightDip <= 0.f)
         {
             return;
         }
 
-        if (!m_surface)
+        // 创建 / 缩放绘制表面、BeginDraw / EndDraw、擦透明都由作用域统一处理
+        D2D::SurfaceDrawScope draw(m_surface, m_visual,
+            static_cast<int>(widthDip), static_cast<int>(heightDip));
+        if (!draw)
         {
-            auto d2d = D2D::Get();
-            m_surface = d2d.CreateDrawingSurface(m_visual.Compositor(),
-                                                  static_cast<float>(pxW), static_cast<float>(pxH));
-            auto brush = m_visual.Compositor().CreateSurfaceBrush(m_surface);
-            m_visual.Brush(brush);
+            return;
         }
-        else
-        {
-            auto sz = m_surface.SizeInt32();
-            if (sz.Width != pxW || sz.Height != pxH)
-            {
-                m_surface.Resize({ pxW, pxH });
-            }
-        }
+        ID2D1DeviceContext* ctx = draw.Context();
 
-        auto s = m_surface.as<ABI::Windows::UI::Composition::ICompositionDrawingSurfaceInterop>();
-        Microsoft::WRL::ComPtr<ID2D1DeviceContext> ctx;
-        POINT offset{};
-        s->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext),
-                     reinterpret_cast<void **>(ctx.GetAddressOf()), &offset);
-        ctx->SetTransform(D2D1::Matrix3x2F::Translation(static_cast<float>(offset.x),
-                                                         static_cast<float>(offset.y)));
-        ctx->Clear(0);  // 表盘只画表盘，窗口 / 容器的背景由外层负责
-
-        const float cx = static_cast<float>(pxW) * 0.5f;
-        const float cy = static_cast<float>(pxH) * 0.5f;
+        const float cx = widthDip * 0.5f;
+        const float cy = heightDip * 0.5f;
         const float r = std::min(cx, cy) - 2.0f;  // 留 2px 给外圈
         if (r <= 0.0f)
         {
-            s->EndDraw();
             return;
         }
 
@@ -248,8 +230,6 @@ namespace gui
             const float dot = std::max(1.5f, r * 0.022f);
             ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), dot, dot), brush.Get());
         }
-
-        s->EndDraw();
     }
 
 } // namespace gui

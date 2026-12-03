@@ -32,13 +32,24 @@ namespace
 			.Padding(14)
 			.Background("#FFFFFFFF")
 			.Corner(12)
-			.Border(1, "#14000000");
+			.Border(1, "#14000000")
+			.Shadow(18.0f, 0.22f, 6.0f);
 	}
 
 	/// 次要说明文字
 	TextBlockNode Caption(std::wstring text, float size = 12.0f)
 	{
 		return Text_(std::move(text)).FontSize(size).Foreground("#FF6B7280");
+	}
+
+	/// 标签按钮的四态样式：悬停 / 按下的配色交给样式层，不用逐个 setter
+	gui::ControlStyle TagStyle()
+	{
+		gui::ControlStyle style;
+		style.normal.Background(gui::Colors::FromHex(L"#FFE8EDFD")).Foreground(gui::Colors::FromHex(L"#FF3B4FD8"));
+		style.pointerOver.Background(gui::Colors::FromHex(L"#FFD8E0FB"));
+		style.pressed.Background(gui::Colors::FromHex(L"#FFC6D3FA")).Foreground(gui::Colors::FromHex(L"#FF2B3CA8"));
+		return style;
 	}
 
 	//====================================================================
@@ -51,7 +62,9 @@ namespace
 			.Children({
 				Rect_().Size(44, 44).Corner(12).Background("#FF4F6BED"),
 				Flex_(FlexDirection::Column, 2).Children({
-					Text_(L"FlexLayout 演示").FontSize(20).Foreground("#FF1B2333"),
+					Text_(L"FlexLayout 演示")
+						.TextStyle(gui::fluent::TextStyle::Subtitle)
+						.Foreground("#FF1B2333"),
 					Caption(L"grow / basis / gap / wrap / align-self"),
 				}),
 			});
@@ -59,9 +72,9 @@ namespace
 		auto actions = Flex_(FlexDirection::Row, 8)
 			.AlignItems(FlexAlign::Center)
 			.Children({
-				Button_(L"切换侧栏").OnClick(std::move(toggleSidebar)),
-				Button_(L"设置"),
-				Button_(L"帮助"),
+				Button_(L"切换侧栏").Accent().HoverScale(1.04f).OnClick(std::move(toggleSidebar)),
+				Button_(L"设置").HoverScale(1.04f),
+				Button_(L"帮助").HoverScale(1.04f),
 			});
 
 		return Flex_(FlexDirection::Row, 12)
@@ -79,7 +92,9 @@ namespace
 	//====================================================================
 	FlexNode MakeSidebar()
 	{
-		auto sidebar = Card(FlexDirection::Column, 10);
+		auto sidebar = Card(FlexDirection::Column, 10)
+			.Background("#D9FFFFFF")
+			.BackdropBlur(24.0f);
 
 		sidebar.Child(Caption(L"导航"));
 
@@ -187,8 +202,8 @@ namespace
 					.Height(32)
 					.Corner(16)
 					.FontSize(12)
-					.Background("#FFE8EDFD")
-					.Foreground("#FF3B4FD8"));
+					.HoverScale(1.06f)
+					.Style(TagStyle()));
 		}
 
 		return Card(FlexDirection::Column, 10).Children({
@@ -314,8 +329,8 @@ namespace
 		mid.Child(FlexItem(MakeChart()).Grow(2));
 
 		auto right = Flex_(FlexDirection::Column, 14);
-		right.Child(FlexItem(MakeTagCard()).Grow(1));  // 两张卡片各占右列一半高度
-		right.Child(FlexItem(MakeTaskCard()).Grow(1));
+		right.Child(FlexItem(MakeTagCard()).Grow(1).Basis(1));  // 两张卡片各占右列一半高度
+		right.Child(FlexItem(MakeTaskCard()).Grow(1).Basis(1));
 
 		mid.Child(FlexItem(right).Grow(1));
 
@@ -324,12 +339,11 @@ namespace
 
 		auto root = Flex_(FlexDirection::Column, 14)
 			.Padding(18)
-			.Background("#FFEEF2F7");
+			.Background("#99EEF2F7");
 
 		root.Child(header);
 		root.Child(FlexItem(body).Grow(1)); // 主体吃掉窗口剩余高度
 		root.Child(MakeFooter());
-
 		host.AddChild(root);
 	}
 } // namespace
@@ -343,6 +357,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	wnd.SetMinSize(900, 600);
 	wnd.SetSize(1240, 820);
 	wnd.SetCenter();
+	wnd.Acrylic(true);   // 根面板是半透明的，能看到窗口背后的亚克力模糊
 
 	BuildUi(*wnd.RootPanel());
 

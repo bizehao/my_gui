@@ -25,6 +25,10 @@ namespace gui
         void FontSize(float val);
         float FontSize() const noexcept;
 
+        /// 字重，默认 Normal
+        void FontWeight(gui::FontWeight value);
+        gui::FontWeight FontWeight() const noexcept;
+
         void FontFamily(const std::wstring& val);
         const std::wstring& FontFamily() const noexcept;
 
@@ -39,9 +43,10 @@ namespace gui
     private:
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
-        Color m_color{ 0xFF, 0x33, 0x33, 0x33 };  ///< A, R, G, B
+        Color m_color{ 0xE4, 0x00, 0x00, 0x00 };  ///< TextFillColorPrimary（Fluent 2 浅色）
         std::wstring m_text;
         std::wstring m_fontFamily;
         float m_fontSize{ 12.f };
+        gui::FontWeight m_fontWeight{ gui::FontWeight::Normal };
     };
 } // namespace gui

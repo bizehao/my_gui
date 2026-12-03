@@ -56,6 +56,15 @@ namespace gui
 
     Panel::~Panel()
     {
+        // 先摘下所有子元素。子元素可能被子类事件（例如事件回调里捕获的 lambda）
+        // 延长生命周期、晚于父视觉销毁；若那时再访问合成对象，父视觉已释放，
+        // Parent() 会抛 RO_E_CLOSED，而析构期抛异常会直接 terminate。
+        for (auto &c : m_children)
+        {
+            DetachChildVisual(*c);
+        }
+        m_children.clear();
+
         if (m_layout && m_context)
         {
             m_layout->UninitializeForContext(*m_context);

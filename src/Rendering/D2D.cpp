@@ -10,16 +10,17 @@ namespace gui {
 
     using namespace Microsoft::WRL;
     using namespace winrt::Windows::UI;
+    using namespace winrt::Windows::UI::Composition;
 
-	static std::unique_ptr<D2D> d2d;
-	std::vector<std::wstring> D2D::fontNames;
+    static std::unique_ptr<D2D> d2d;
+    std::vector<std::wstring> D2D::fontNames;
 
-	D2D::D2D()
-	{
-		InitDevice();
-		InitFont();
-		LoadFonts();
-	}
+    D2D::D2D()
+    {
+        InitDevice();
+        InitFont();
+        LoadFonts();
+    }
     D2D::~D2D()
     {
     }
@@ -35,40 +36,59 @@ namespace gui {
     }
 
 
-	void D2D::Dispose()
-	{
-		d2d.reset();
-	}
+    void D2D::Dispose()
+    {
+        d2d.reset();
+    }
 
-	void D2D::InitDevice()
-	{
-		D3D_FEATURE_LEVEL levels[]{ D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1 };
-		auto count = std::size(levels);
-		auto hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, count, D3D11_SDK_VERSION, d3dDevice.ReleaseAndGetAddressOf(), nullptr, nullptr);
-		if (FAILED(hr)) {
-			_ASSERT_EXPR(FALSE, L"D3D11CreateDevice，error");
-			return;
-		}
-		D2D1_FACTORY_OPTIONS options{};
-		hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, IID_ID2D1Factory1, &options, (void**)&d2dFactory);
-		if (FAILED(hr)) {
-			_ASSERT_EXPR(FALSE, L"D2D1CreateFactory，error");
-			return;
-		}
-		ComPtr<IDXGIDevice> dxgiDevice;
-		d3dDevice->QueryInterface(dxgiDevice.ReleaseAndGetAddressOf());
-		// 顺着 device -> adapter -> factory 拿到 IDXGIFactory2，CreateSwapChain 要用它
-		ComPtr<IDXGIAdapter> adapter;
-		if (SUCCEEDED(dxgiDevice->GetAdapter(adapter.GetAddressOf()))) {
-			adapter->GetParent(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(dxgiFactory.ReleaseAndGetAddressOf()));
-		}
-		hr = d2dFactory->CreateDevice(dxgiDevice.Get(), d2dDevice.ReleaseAndGetAddressOf());
-		if (FAILED(hr)) {
-			_ASSERT_EXPR(FALSE, L"D2D1CreateFactory CreateDevice，error");
-			return;
-		}
-		hr = d2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, deviceContext.ReleaseAndGetAddressOf());
-	}
+    //====================================================================
+    // 设备资源
+    //====================================================================
+
+    void D2D::InitDevice()
+    {
+        D3D_FEATURE_LEVEL levels[]{ D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1 };
+        auto count = std::size(levels);
+        // 顺带拿到 immediate context，与 FUI 的 DeviceResources 一致，
+        // 方便以后在整帧渲染里直接提交 GPU 命令
+        auto hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, count, D3D11_SDK_VERSION,
+            m_devices.d3dDevice.ReleaseAndGetAddressOf(), nullptr,
+            m_devices.d3dContext.ReleaseAndGetAddressOf());
+        if (FAILED(hr)) {
+            _ASSERT_EXPR(FALSE, L"D3D11CreateDevice，error");
+            return;
+        }
+        D2D1_FACTORY_OPTIONS options{};
+        hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, IID_ID2D1Factory1, &options,
+            reinterpret_cast<void**>(m_devices.d2dFactory.ReleaseAndGetAddressOf()));
+        if (FAILED(hr)) {
+            _ASSERT_EXPR(FALSE, L"D2D1CreateFactory，error");
+            return;
+        }
+        ComPtr<IDXGIDevice> dxgiDevice;
+        m_devices.d3dDevice->QueryInterface(dxgiDevice.ReleaseAndGetAddressOf());
+        // 顺着 device -> adapter -> factory 拿到 IDXGIFactory2，CreateSwapChain 要用它
+        ComPtr<IDXGIAdapter> adapter;
+        if (SUCCEEDED(dxgiDevice->GetAdapter(adapter.GetAddressOf()))) {
+            adapter->GetParent(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(m_devices.dxgiFactory.ReleaseAndGetAddressOf()));
+        }
+        hr = m_devices.d2dFactory->CreateDevice(dxgiDevice.Get(), m_devices.d2dDevice.ReleaseAndGetAddressOf());
+        if (FAILED(hr)) {
+            _ASSERT_EXPR(FALSE, L"D2D1CreateFactory CreateDevice，error");
+            return;
+        }
+        hr = m_devices.d2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+            m_devices.d2dContext.ReleaseAndGetAddressOf());
+        if (FAILED(hr)) {
+            _ASSERT_EXPR(FALSE, L"CreateDeviceContext，error");
+        }
+
+        //设置DPI（DIP模式）
+        //todo 从host拿
+        //m_devices.d2dContext->SetDpi((float)120, (float)120);
+    }
+
     // 1. 初始化：只建工厂和默认 TextFormat。
     // CreateTextFormat 的字体集合传 nullptr = 直接用 DWrite 的系统字体集合。
     // 早先的做法是把系统字体集经 FontSetBuilder 在进程内重建一份再绑上去，那份副本
@@ -177,58 +197,144 @@ namespace gui {
         return it == customFormats.end() ? baseTextFormat.Get() : it->second.Get();
     }
 
-	Composition::CompositionDrawingSurface D2D::CreateDrawingSurface(const Composition::Compositor& comp, float w, float h)
-	{
-		Composition::CompositionGraphicsDevice graphicsDevice{ nullptr };
-		auto interop = comp.as<ABI::Windows::UI::Composition::ICompositorInterop>();
-		interop->CreateGraphicsDevice(d2dDevice.Get(), reinterpret_cast<ABI::Windows::UI::Composition::ICompositionGraphicsDevice**>(winrt::put_abi(graphicsDevice)));
-		return graphicsDevice.CreateDrawingSurface(
-			winrt::Windows::Foundation::Size{ w, h },
-			winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
-			winrt::Windows::Graphics::DirectX::DirectXAlphaMode::Premultiplied
-		);
-	}
+    //====================================================================
+    // 合成表面
+    //====================================================================
 
-	ComPtr<IDXGISwapChain1> D2D::CreateSwapChain(UINT w, UINT h)
-	{
-		ComPtr<IDXGISwapChain1> swap;
-		if (!dxgiFactory || w == 0 || h == 0) return swap;
-		DXGI_SWAP_CHAIN_DESC1 scd{
-			.Width{ w },
-			.Height{ h },
-			.Format{ DXGI_FORMAT_B8G8R8A8_UNORM },
-			.SampleDesc{ .Count{ 1 } },
-			.BufferUsage{ DXGI_USAGE_RENDER_TARGET_OUTPUT },
-			// 双缓冲：一张给合成器读，一张给我们画。Present 只是换指针，没有拷贝
-			.BufferCount{ 2 },
-			.Scaling{ DXGI_SCALING_STRETCH },
-			.SwapEffect{ DXGI_SWAP_EFFECT_FLIP_DISCARD },
-			// 窗口是 WS_EX_NOREDIRECTIONBITMAP 的分层窗口，得让 swap chain 也带 alpha
-			.AlphaMode{ DXGI_ALPHA_MODE_PREMULTIPLIED }
-		};
-		auto hr = dxgiFactory->CreateSwapChainForComposition(d3dDevice.Get(), &scd, nullptr, swap.ReleaseAndGetAddressOf());
-		if (FAILED(hr)) {
-			_ASSERT_EXPR(FALSE, L"CreateSwapChainForComposition，error");
-			swap.Reset();
-		}
-		return swap;
-	}
+    CompositionGraphicsDevice D2D::GetGraphicsDevice(const Composition::Compositor& comp)
+    {
+        if (!comp || !m_devices.d2dDevice) return nullptr;
 
-	Composition::ICompositionSurface D2D::CreateSurfaceForSwapChain(const Composition::Compositor& comp, IDXGISwapChain1* swap)
-	{
-		Composition::ICompositionSurface surface{ nullptr };
-		if (!swap) return surface;
-		auto interop = comp.as<ABI::Windows::UI::Composition::ICompositorInterop>();
-		interop->CreateCompositionSurfaceForSwapChain(swap, reinterpret_cast<ABI::Windows::UI::Composition::ICompositionSurface**>(winrt::put_abi(surface)));
-		return surface;
-	}
+        void* key = static_cast<void*>(winrt::get_abi(comp));
+        auto it = m_graphicsDevices.find(key);
+        if (it != m_graphicsDevices.end()) return it->second;
+
+        CompositionGraphicsDevice graphicsDevice{ nullptr };
+        auto interop = comp.as<ABI::Windows::UI::Composition::ICompositorInterop>();
+        auto hr = interop->CreateGraphicsDevice(
+            m_devices.d2dDevice.Get(),
+            reinterpret_cast<ABI::Windows::UI::Composition::ICompositionGraphicsDevice**>(winrt::put_abi(graphicsDevice)));
+        if (FAILED(hr)) {
+            _ASSERT_EXPR(FALSE, L"CreateGraphicsDevice，error");
+            return nullptr;
+        }
+        m_graphicsDevices.emplace(key, graphicsDevice);
+        return graphicsDevice;
+    }
+
+    Composition::CompositionDrawingSurface D2D::CreateDrawingSurface(const Composition::Compositor& comp, float w, float h)
+    {
+        auto graphicsDevice = GetGraphicsDevice(comp);
+        if (!graphicsDevice) return nullptr;
+        return graphicsDevice.CreateDrawingSurface(
+            winrt::Windows::Foundation::Size{ w, h },
+            winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
+            winrt::Windows::Graphics::DirectX::DirectXAlphaMode::Premultiplied
+        );
+    }
+
+    ComPtr<IDXGISwapChain1> D2D::CreateSwapChain(UINT w, UINT h)
+    {
+        ComPtr<IDXGISwapChain1> swap;
+        if (!m_devices.dxgiFactory || !m_devices.d3dDevice || w == 0 || h == 0) return swap;
+        DXGI_SWAP_CHAIN_DESC1 scd{
+            .Width{ w },
+            .Height{ h },
+            .Format{ DXGI_FORMAT_B8G8R8A8_UNORM },
+            .SampleDesc{ .Count{ 1 } },
+            .BufferUsage{ DXGI_USAGE_RENDER_TARGET_OUTPUT },
+            // 双缓冲：一张给合成器读，一张给我们画。Present 只是换指针，没有拷贝
+            .BufferCount{ 2 },
+            .Scaling{ DXGI_SCALING_STRETCH },
+            .SwapEffect{ DXGI_SWAP_EFFECT_FLIP_DISCARD },
+            // 窗口是 WS_EX_NOREDIRECTIONBITMAP 的分层窗口，得让 swap chain 也带 alpha
+            .AlphaMode{ DXGI_ALPHA_MODE_PREMULTIPLIED }
+        };
+        auto hr = m_devices.dxgiFactory->CreateSwapChainForComposition(m_devices.d3dDevice.Get(), &scd, nullptr, swap.ReleaseAndGetAddressOf());
+        if (FAILED(hr)) {
+            _ASSERT_EXPR(FALSE, L"CreateSwapChainForComposition，error");
+            swap.Reset();
+        }
+        return swap;
+    }
+
+    Composition::ICompositionSurface D2D::CreateSurfaceForSwapChain(const Composition::Compositor& comp, IDXGISwapChain1* swap)
+    {
+        Composition::ICompositionSurface surface{ nullptr };
+        if (!swap) return surface;
+        auto interop = comp.as<ABI::Windows::UI::Composition::ICompositorInterop>();
+        interop->CreateCompositionSurfaceForSwapChain(swap, reinterpret_cast<ABI::Windows::UI::Composition::ICompositionSurface**>(winrt::put_abi(surface)));
+        return surface;
+    }
+
+    //====================================================================
+    // SurfaceDrawScope：一次 BeginDraw / EndDraw 的 RAII 封装
+    //====================================================================
+
+    D2D::SurfaceDrawScope::SurfaceDrawScope(Composition::CompositionDrawingSurface& surface,
+        const Composition::SpriteVisual& visual,
+        int width, int height)
+        : m_surface(surface)
+    {
+        if (width <= 0 || height <= 0) return;
+
+        // 首次创建：顺带把 surface 设成 visual 的画刷；之后只按需 resize
+        if (!m_surface)
+        {
+            m_surface = D2D::Get().CreateDrawingSurface(visual.Compositor(),
+                static_cast<float>(width), static_cast<float>(height));
+            if (!m_surface) return;
+            auto brush = visual.Compositor().CreateSurfaceBrush(m_surface);
+            visual.Brush(brush);
+        }
+        else
+        {
+            const auto size = m_surface.SizeInt32();
+            if (size.Width != width || size.Height != height)
+            {
+                m_surface.Resize({ static_cast<int32_t>(width), static_cast<int32_t>(height) });
+            }
+        }
+
+        auto interop = m_surface.as<ABI::Windows::UI::Composition::ICompositionDrawingSurfaceInterop>();
+        POINT offset{};
+        if (FAILED(interop->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext),
+            reinterpret_cast<void**>(m_context.GetAddressOf()), &offset)))
+        {
+            m_context.Reset();
+            return;
+        }
+
+        // 变换平移到 surface 的实际内存位置（Composition 可能把它放在图集的偏移处）
+        m_context->SetTransform(D2D1::Matrix3x2F::Translation(
+            static_cast<float>(offset.x), static_cast<float>(offset.y)));
+        // surface 只画内容，背景由容器视觉负责
+        m_context->Clear(0);
+
+        m_size = D2D1::SizeU(static_cast<UINT32>(width), static_cast<UINT32>(height));
+    }
+
+    D2D::SurfaceDrawScope::~SurfaceDrawScope()
+    {
+        if (!m_context) return;
+        m_surface.as<ABI::Windows::UI::Composition::ICompositionDrawingSurfaceInterop>()->EndDraw();
+    }
+
+    //====================================================================
+    // 文本布局
+    //====================================================================
 
     ComPtr<IDWriteTextLayout> D2D::MakeTextLayout(const std::wstring& text, float fontSize, float w, float h)
     {
+        if (!d2d) return {};
+        return MakeTextLayout(text, d2d->baseTextFormat.Get(), w, h);
+    }
+
+    ComPtr<IDWriteTextLayout> D2D::MakeTextLayout(const std::wstring& text, IDWriteTextFormat* format, float w, float h)
+    {
         ComPtr<IDWriteTextLayout> layout;
-        d2d->dwriteFactory->CreateTextLayout(text.data(), (UINT32)text.length(), d2d->baseTextFormat.Get(), w, h, layout.GetAddressOf());
-        if (!layout) return layout;
-        layout->SetFontSize(fontSize, { 0,INT_MAX });
+        if (!d2d || !format) return layout;
+        d2d->dwriteFactory->CreateTextLayout(text.data(), (UINT32)text.length(), format, w, h, layout.GetAddressOf());
         return layout;
     }
 

@@ -20,6 +20,21 @@ namespace gui
         Collapsed,
     };
 
+    /// 字重，数值与 DWRITE_FONT_WEIGHT 一致（可直接 static_cast）
+    enum class FontWeight
+    {
+        Thin = 100,
+        ExtraLight = 200,
+        Light = 300,
+        SemiLight = 350,
+        Normal = 400,
+        Medium = 500,
+        SemiBold = 600,
+        Bold = 700,
+        ExtraBold = 800,
+        Black = 900,
+    };
+
     /// 水平对齐方式：控件在父容器分配的布局槽内如何水平放置
     enum class HorizontalAlignment
     {
@@ -41,14 +56,24 @@ namespace gui
     /// 内边距 外边距 边框厚度
     struct Thickness
     {
-        Thickness() = default;
-        Thickness(float v) : Left{ v }, Top{ v }, Right{ v }, Bottom{ v } {}
-        Thickness(float lr, float tb) : Left{ lr }, Top{ tb }, Right{ lr }, Bottom{ tb } {}
-        Thickness(float l, float t, float r, float b) : Left{ l }, Top{ t }, Right{ r }, Bottom{ b } {}
+        constexpr Thickness() = default;
+        constexpr Thickness(float v) : Left{ v }, Top{ v }, Right{ v }, Bottom{ v } {}
+        constexpr Thickness(float lr, float tb) : Left{ lr }, Top{ tb }, Right{ lr }, Bottom{ tb } {}
+        constexpr Thickness(float l, float t, float r, float b) : Left{ l }, Top{ t }, Right{ r }, Bottom{ b } {}
         float Top = 0.0f;
         float Left = 0.0f;
         float Bottom = 0.0f;
         float Right = 0.0f;
+    };
+
+    /// 滚轮事件参数。Position 是相对当前控件的本地坐标；Delta 以 120 为一格
+    struct PointerWheelArgs
+    {
+        Point Position{};
+        Point PositionInRoot{};
+        int Delta = 0;
+        /// 置为 true 表示事件已被处理
+        bool Handled = false;
     };
 
     /// 指针事件参数。Position 是相对当前控件的本地坐标

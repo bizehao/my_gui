@@ -54,8 +54,19 @@ namespace gui
 
 		void SetMinSize(float w, float h);
 
+		/// 开启 / 关闭窗口的 Acrylic（亚克力）背景。
+		///   * Win11 22H2+：交给 DWM 的系统背景（DWMSBT_TRANSIENTWINDOW），系统负责模糊 + 色调；
+		///   * 更早系统：退回 Composition 的 HostBackdropBrush（采样窗口背后的内容）+ 浅色色调层。
+		/// 开启后客户区必须保持半透明（根面板别铺不透明底色），否则看不到背后的模糊。
+		void Acrylic(bool enable = true);
+		bool IsAcrylic() const noexcept { return m_acrylic; }
+
 		/// 销毁窗口。消息循环退出时也会自动调到。
 		void Destroy();
+
+		UINT GetDpi();
+
+		double GetScale() const noexcept;
 
 		bool IsValid() const noexcept { return m_hWnd != nullptr; }
 		HWND Handle() const noexcept { return m_hWnd; }
@@ -150,6 +161,8 @@ namespace gui
 			MESSAGE_HANDLER(WM_ERASEBKGND, OnEraseBkGndMsg)
 			MESSAGE_HANDLER(WM_PAINT, OnPaintMsg)
 			MESSAGE_HANDLER(WM_MOUSEMOVE, OnMouseMoveMsg)
+			MESSAGE_HANDLER(WM_MOUSELEAVE, OnMouseLeaveMsg)
+			MESSAGE_HANDLER(WM_CAPTURECHANGED, OnCaptureChangedMsg)
 			MESSAGE_HANDLER(WM_LBUTTONDOWN, OnMouseDownMsg)
 			MESSAGE_HANDLER(WM_RBUTTONDOWN, OnMouseDownMsg)
 			MESSAGE_HANDLER(WM_LBUTTONUP, OnMouseUpMsg)
@@ -181,6 +194,8 @@ namespace gui
 		LRESULT OnEraseBkGndMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnPaintMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnMouseMoveMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+		LRESULT OnMouseLeaveMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+		LRESULT OnCaptureChangedMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnMouseDownMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnMouseUpMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnMouseWheelMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
@@ -198,8 +213,13 @@ namespace gui
 		std::wstring m_title;
 		DWORD m_style;
 		bool m_destroyed = false;
+		/// 已向系统注册 WM_MOUSELEAVE 跟踪（每次离开后需要重新注册）
+		bool m_trackingMouseLeave = false;
 
 		Size m_minSize{ 0.0f, 0.0f };      ///< setMinSize 记录的客户区最小尺寸（0 = 不限制）
+		bool m_acrylic = false;
+
+		UINT m_dpi = 96;
 
 		/// 渲染 + 布局 + 指针输入的公共实现（与 Dialog 共享）
 		CompositionHost m_host;

@@ -58,12 +58,20 @@ add_library(gui STATIC
     "src/Core/Layout.cpp"
     src/Layout/StackLayout.cpp
     src/Layout/FlexLayout.cpp
+    src/Layout/GridLayout.cpp
     # Rendering：渲染设备
     src/Rendering/D2D.cpp
     # Controls：具体控件与容器
     src/Controls/Button.cpp
+    src/Controls/Slider.cpp
+    src/Controls/ScrollView.cpp
+    src/Controls/VirtualListView.cpp
     "src/Core/Panel.cpp"
     src/Controls/TextBlock.cpp
+    src/Controls/TextBox.cpp
+    src/Controls/SelectableControl.cpp
+    src/Controls/CheckBox.cpp
+    src/Controls/RadioButton.cpp
     src/Controls/Clock.cpp
     # Shell：应用、窗口、对话框
     "src/Core/App.cpp"
@@ -92,7 +100,7 @@ target_compile_definitions(gui PUBLIC
     _UNICODE)
 
 target_link_libraries(gui PUBLIC
-    windowsapp user32 version yoga::yogacore)
+    windowsapp user32 version dwmapi yoga::yogacore Imm32)
 
 #================================ StackLayout headless 测试
 
@@ -110,6 +118,12 @@ endfunction()
 add_custom_test("test_window" WIN32 test/TestApp.cpp res/Resource.rct)
 add_custom_test("TestLayout" WIN32 test/TestLayout.cpp res/Resource.rct)
 add_custom_test("TestDsl" WIN32 test/TestDsl.cpp res/Resource.rct)
+add_custom_test("TestControl" WIN32 test/TestControl.cpp res/Resource.rct)
+add_custom_test("TestGrid" WIN32 test/TestGrid.cpp res/Resource.rct)
+add_custom_test("TestSlider" WIN32 test/TestSlider.cpp res/Resource.rct)
+add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
+add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
+add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
 
 
 
