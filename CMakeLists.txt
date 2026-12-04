@@ -126,6 +126,8 @@ add_custom_test("TestSlider" WIN32 test/TestSlider.cpp res/Resource.rct)
 add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
 add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
 add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
+add_custom_test("TestFont" WIN32 test/TestFont.cpp res/Resource.rct)
+
 
 
 

@@ -44,11 +44,12 @@ namespace gui {
 		///   if (!draw) return;
 		///   draw->DrawTextLayout(...);   // 已默认擦成透明，坐标是 DIP
 		///
-		/// 坐标系约定：布局统一 DIP（设备无关像素），位图按物理像素分配。
-		/// 传入 dipWidth/dipHeight 是布局用的 DIP 尺寸，dpiScale = dpi/96；
-		/// 内部把 surface 分配成 round(dip * scale) 物理像素，并用
-		/// SetTransform(Scale(scale) * Translation(atlasOffset)) 把 DIP 绘制坐标
-		/// 映射到位图的物理像素，控件绘制代码只需写 DIP。
+		/// 坐标系约定：布局统一 DIP（设备无关像素），视觉树与位图都是物理像素，根视觉不缩放。
+		/// surface 尺寸取内容视觉的实际物理尺寸，与视觉严格 1:1，合成器不做重采样；
+		/// 表达式尚未求值时才回退到传入的 dipWidth/dipHeight。
+		/// 绘制坐标仍是 DIP，由 D2D 按 SetDpi(96*scale) 换算成物理像素栅格化（单位换算而非视觉缩放），
+		/// 再用 Translation(atlasOffset / scale) 平移到 surface 在图集中的实际位置。
+		/// 控件绘制代码只需写 DIP。
 		///
 		/// 离场自动 EndDraw；surface 首次创建时还会把它设成 visual 的画刷。
 		class SurfaceDrawScope

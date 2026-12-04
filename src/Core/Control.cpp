@@ -24,6 +24,13 @@ namespace gui
 {
 	namespace
 	{
+		/// DIP → 物理像素。视觉树统一使用物理像素、根视觉不做缩放，
+		/// 取整让视觉落在整数像素上，合成器对 surface 才是 1:1 采样，文字不会被二次插值。
+		float Px(double dip, float scale) noexcept
+		{
+			return static_cast<float>(std::round(dip * static_cast<double>(scale)));
+		}
+
 		/// 在 [min, max] 内取值；min > max 时以 min 为准
 		float ClampSize(float value, double min, double max) noexcept
 		{
@@ -151,10 +158,11 @@ namespace gui
 		}
 
 		auto compositor = m_parentVisual.Compositor();
+		const float scale = DpiScale();
 
 		m_shapeVisual = compositor.CreateShapeVisual();
-		m_shapeVisual.Offset(float3{ m_bounds.X, m_bounds.Y, 0.0f });
-		m_shapeVisual.Size(float2{ m_bounds.Width, m_bounds.Height });
+		m_shapeVisual.Offset(float3{ Px(m_bounds.X, scale), Px(m_bounds.Y, scale), 0.0f });
+		m_shapeVisual.Size(float2{ Px(m_bounds.Width, scale), Px(m_bounds.Height, scale) });
 		m_shapeVisual.IsVisible(m_visibility == gui::Visibility::Visible);
 		m_shapeVisual.Opacity(ResolvedOpacity());
 
@@ -175,19 +183,19 @@ namespace gui
 		// 子视觉
 		m_visual = compositor.CreateSpriteVisual();
 
-		// 绑定 Size：父尺寸减去四边padding
-		auto sizeExpr = compositor.CreateExpressionAnimation(std::format(
-			L"parentVisual.Size - Vector2({}, {})",
-			m_padding.Left + m_padding.Right,
-			m_padding.Top + m_padding.Bottom
-		));
+		// 绑定 Size：父尺寸减去四边 padding。父视觉与 padding 参数都是物理像素。
+		auto sizeExpr = compositor.CreateExpressionAnimation(
+			L"parentVisual.Size - Vector2(padX, padY)");
 		sizeExpr.SetReferenceParameter(L"parentVisual", m_shapeVisual);
-		m_visual.StartAnimation(L"Size", sizeExpr);
+		m_contentSizeExpr = sizeExpr;
 
-		// 绑定 Offset：左上角padding
-		auto offsetExpr = compositor.CreateExpressionAnimation(std::format(
-			L"Vector3({}, {}, 0.0f)", m_padding.Left, m_padding.Top
-		));
+		// 绑定 Offset：左上角 padding（物理像素）
+		auto offsetExpr = compositor.CreateExpressionAnimation(L"Vector3(padL, padT, 0.0)");
+		m_contentOffsetExpr = offsetExpr;
+
+		// 先写好标量参数再启动动画，避免求值时参数尚未定义
+		SyncContentPadding();
+		m_visual.StartAnimation(L"Size", sizeExpr);
 		m_visual.StartAnimation(L"Offset", offsetExpr);
 
 		m_shapeVisual.Children().InsertAtTop(m_visual);
@@ -197,6 +205,30 @@ namespace gui
 		// 投影宿主需要真实的控件尺寸，等 Arrange 后由 SyncVisual 创建（见下）
 	}
 
+	void Control::SyncContentPadding()
+	{
+		const float scale = DpiScale();
+		if (m_contentSizeExpr)
+		{
+			m_contentSizeExpr.SetScalarParameter(L"padX", Px(m_padding.Left + m_padding.Right, scale));
+			m_contentSizeExpr.SetScalarParameter(L"padY", Px(m_padding.Top + m_padding.Bottom, scale));
+		}
+		if (m_contentOffsetExpr)
+		{
+			m_contentOffsetExpr.SetScalarParameter(L"padL", Px(m_padding.Left, scale));
+			m_contentOffsetExpr.SetScalarParameter(L"padT", Px(m_padding.Top, scale));
+		}
+	}
+
+	void Control::SyncVisualRecursive()
+	{
+		SyncVisual();
+		// 位图物理尺寸随 DPI 变化，必须重画
+		InvalidateRender();
+		// 与 InvalidateRenderSubtree 一样，通过 VisitChildren 遍历逻辑子控件
+		VisitChildren([](Control &child) { child.SyncVisualRecursive(); });
+	}
+
 	void Control::SyncVisual()
 	{
 		if (!m_shapeVisual)
@@ -204,13 +236,16 @@ namespace gui
 			return;
 		}
 
+		// 布局是 DIP，视觉树一律物理像素；根视觉不缩放，避免合成器对整棵树重采样
+		const float scale = DpiScale();
 		const float2 size{
-			std::max(0.0f, m_bounds.Width),
-			std::max(0.0f, m_bounds.Height) };
+			std::max(0.0f, Px(m_bounds.Width, scale)),
+			std::max(0.0f, Px(m_bounds.Height, scale)) };
+		const float2 pos{ Px(m_bounds.X, scale), Px(m_bounds.Y, scale) };
 		const float3 center{ size.x * 0.5f, size.y * 0.5f, 0.0f };
 
 		m_shapeVisual.Size(size);
-		m_shapeVisual.Offset(float3{ m_bounds.X, m_bounds.Y, 0.0f });
+		m_shapeVisual.Offset(float3{ pos.x, pos.y, 0.0f });
 		// 缩放 / 旋转以控件中心为原点（悬停弹簧依赖它）
 		m_shapeVisual.CenterPoint(center);
 		m_shapeVisual.IsVisible(m_visibility == gui::Visibility::Visible);
@@ -224,14 +259,14 @@ namespace gui
 		// 毛玻璃视觉与控件外框一致，并做同样的圆角裁剪
 		if (m_glassVisual)
 		{
-			m_glassVisual.Offset(float3{ m_bounds.X, m_bounds.Y, 0.0f });
+			m_glassVisual.Offset(float3{ pos.x, pos.y, 0.0f });
 			m_glassVisual.Size(size);
 			m_glassVisual.CenterPoint(center);
 			m_glassVisual.IsVisible(m_visibility == gui::Visibility::Visible);
 
 			if (m_glassClipGeometry)
 			{
-				const float gr = std::min(ResolvedCornerRadius(), std::min(size.x, size.y) * 0.5f);
+				const float gr = std::min(ResolvedCornerRadius() * scale, std::min(size.x, size.y) * 0.5f);
 				m_glassClipGeometry.Offset(float2{ 0.0f, 0.0f });
 				m_glassClipGeometry.Size(size);
 				m_glassClipGeometry.CornerRadius(float2{ std::max(0.0f, gr), std::max(0.0f, gr) });
@@ -240,13 +275,14 @@ namespace gui
 
 		if (m_clipToBounds)
 		{
-			m_shapeVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(0.0f, 0.0f, std::max(0.0f, m_bounds.Width), std::max(0.0f, m_bounds.Height)));
+			m_shapeVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(0.0f, 0.0f, size.x, size.y));
 		}
 		else
 		{
 			m_shapeVisual.Clip(nullptr);
 		}
 
+		SyncContentPadding();
 		SyncChrome();
 
 		// 投影宿主按需创建；Collapsed 时不建，避免为看不见的控件分配离屏遮罩
@@ -264,8 +300,10 @@ namespace gui
 			return;
 		}
 
-		const float w = std::max(0.0f, static_cast<float>(m_bounds.Width));
-		const float h = std::max(0.0f, static_cast<float>(m_bounds.Height));
+		// 几何在视觉坐标系里，与视觉一样用物理像素
+		const float scale = DpiScale();
+		const float w = std::max(0.0f, Px(m_bounds.Width, scale));
+		const float h = std::max(0.0f, Px(m_bounds.Height, scale));
 
 		const Thickness borderThickness = ResolvedBorderThickness();
 
@@ -273,7 +311,7 @@ namespace gui
 		const float t = std::max({ static_cast<float>(borderThickness.Top),
 								   static_cast<float>(borderThickness.Left),
 								   static_cast<float>(borderThickness.Bottom),
-								   static_cast<float>(borderThickness.Right) });
+								   static_cast<float>(borderThickness.Right) }) * scale;
 
 		// 描边以几何边界为中心，所以几何内缩半个线宽，让外沿正好落在控件边界上，避免被裁掉
 		const float inset = t * 0.5f;
@@ -281,7 +319,7 @@ namespace gui
 		m_chromeGeometry.Size(float2{ std::max(0.0f, w - t), std::max(0.0f, h - t) });
 
 		// 圆角不能超过短边一半，否则几何会退化成异常形状
-		const float r = std::min(ResolvedCornerRadius(), std::min(w, h) * 0.5f);
+		const float r = std::min(ResolvedCornerRadius() * scale, std::min(w, h) * 0.5f);
 		m_chromeGeometry.CornerRadius(float2{ std::max(0.0f, r), std::max(0.0f, r) });
 
 		m_chromeShape.StrokeThickness(t);
@@ -722,10 +760,12 @@ namespace gui
 		}
 
 		// 宿主要比控件大一圈，给模糊和偏移留出空间，否则阴影会被宿主边界裁掉
-		const float contentW = std::max(0.0f, m_bounds.Width);
-		const float contentH = std::max(0.0f, m_bounds.Height);
-		const float pad = m_shadowBlurRadius + std::max(0.0f, m_shadowOffsetY) + 4.0f;
-		const float radius = ResolvedCornerRadius();
+		// 阴影几何同样走物理像素：模糊半径、偏移、圆角都随 DPI 缩放
+		const float scale = DpiScale();
+		const float contentW = std::max(0.0f, Px(m_bounds.Width, scale));
+		const float contentH = std::max(0.0f, Px(m_bounds.Height, scale));
+		const float pad = Px(m_shadowBlurRadius + std::max(0.0f, m_shadowOffsetY) + 4.0f, scale);
+		const float radius = ResolvedCornerRadius() * scale;
 
 		const int32_t surfaceW = static_cast<int32_t>(std::ceil(contentW + pad * 2.0f));
 		const int32_t surfaceH = static_cast<int32_t>(std::ceil(contentH + pad * 2.0f));
@@ -763,14 +803,14 @@ namespace gui
 			m_shadowMaskGeometry.CornerRadius(float2{ radius, radius });
 		}
 
-		m_shadowVisual.Offset(float3{ m_bounds.X - pad, m_bounds.Y - pad, 0.0f });
+		m_shadowVisual.Offset(float3{ Px(m_bounds.X, scale) - pad, Px(m_bounds.Y, scale) - pad, 0.0f });
 		m_shadowVisual.Size(float2{ contentW + pad * 2.0f, contentH + pad * 2.0f });
 		m_shadowVisual.CenterPoint(float3{ pad + contentW * 0.5f, pad + contentH * 0.5f, 0.0f });
 		m_shadowVisual.IsVisible(m_visibility == gui::Visibility::Visible);
 
-		m_dropShadow.BlurRadius(m_shadowBlurRadius);
+		m_dropShadow.BlurRadius(m_shadowBlurRadius * scale);
 		m_dropShadow.Opacity(m_shadowOpacity);
-		m_dropShadow.Offset(float3{ 0.0f, m_shadowOffsetY, 0.0f });
+		m_dropShadow.Offset(float3{ 0.0f, m_shadowOffsetY * scale, 0.0f });
 		m_shadowVisual.Shadow(m_dropShadow);
 	}
 

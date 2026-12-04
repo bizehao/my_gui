@@ -130,7 +130,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			//		std::wcout << L"111111111111111\n";
 			//		}),
 			//Rect_().Size(60, 60).Center().Background("#FF46FF"),
-			Text_(L"初始文本字符数用鼠标拖动选中一段文字").Foreground("#FF000000").FontSize(13).Center().BorderColor("#E53935").BorderThickness(2),
+			//Text_(L"初始文本字符数用鼠标拖动选中一段文字").Foreground("#FF000000").FontSize(14).Center().BorderColor("#E53935").BorderThickness(2),
 			//Clock_()
 			//	.Size(180, 180)
 			//	.Center()
@@ -143,7 +143,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			TextBox_(L"字符数初始文本")
 				.Placeholder(L"字符数请输入…")
 				.Size(240, 96)
-				.FontSize(13)
+				.FontSize(14)
 				.Foreground("#FF000000")
 				.Background("#FFFFFFFF")
 				.Border(1, "#33000000")

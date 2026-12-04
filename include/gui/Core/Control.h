@@ -243,6 +243,12 @@ namespace gui
         /// DPI 变化时 DIP 布局尺寸不变，但位图物理像素尺寸 = DIP * scale 变了，必须整树重画。
         void InvalidateRenderSubtree();
 
+        /// 递归把整棵子树的视觉几何按当前 DPI 重新换算成物理像素，并标记重绘。
+        /// 视觉树一律物理像素、根视觉不缩放，所以 DPI 变化时即使 DIP 布局不变，
+        /// 每个视觉的 Offset/Size、padding 绑定、阴影与圆角也都必须重算。
+        /// 子树遍历与 InvalidateRenderSubtree 一样走 VisitChildren。
+        void SyncVisualRecursive();
+
         /// 当前宿主的 DPI 缩放系数（dpi/96）；未挂载返回 1。
         /// 布局统一 DIP，绘制位图按物理像素，控件 Render 时把它传给 SurfaceDrawScope。
         float DpiScale() const noexcept;
@@ -318,6 +324,8 @@ namespace gui
         void SyncVisual();
         /// 把解析后的背景 / 边框 / 圆角同步到合成图元
         void SyncChrome();
+        /// 刷新内容视觉的 padding 绑定（物理像素）；padding 或 DPI 变化时调用
+        void SyncContentPadding();
         void RaisePointer(PointerArgs &args, void (Control::*handler)(PointerArgs &));
 
         /// 按 Disabled > Pressed > PointerOver > Normal 取当前命中的样式
@@ -430,6 +438,11 @@ namespace gui
         winrt::Windows::UI::Composition::SpriteVisual m_glassVisual{ nullptr };
         winrt::Windows::UI::Composition::CompositionGeometricClip m_glassClip{ nullptr };
         winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry m_glassClipGeometry{ nullptr };
+
+        // 内容视觉的 padding 绑定。参数是物理像素，DPI 变化时用 SetScalarParameter 原地更新，
+        // 不必重建表达式动画。
+        winrt::Windows::UI::Composition::ExpressionAnimation m_contentSizeExpr{ nullptr };
+        winrt::Windows::UI::Composition::ExpressionAnimation m_contentOffsetExpr{ nullptr };
         winrt::Windows::UI::Composition::CompositionBrush m_glassBrush{ nullptr };
 
         // 标识

@@ -516,11 +516,12 @@ namespace gui
 	{
 		m_dpi = dpi;
 
-		// 位图物理尺寸 = DIP * scale 变了，整树按新物理尺寸重画；
+		// 视觉树是物理像素：DPI 变了，即使 DIP 布局尺寸不变，每个视觉的 Offset/Size、
+		// padding 绑定、阴影与圆角都要按新 scale 重算；SyncVisualRecursive 同时标记整树重绘。
 		// 客户区物理尺寸（WM_SIZE 已同步）÷ 新 scale 得到新的 DIP 布局尺寸，布局重跑。
 		if (m_panel)
 		{
-			m_panel->InvalidateRenderSubtree();
+			m_panel->SyncVisualRecursive();
 			m_panel->MarkMeasureDirty();
 		}
 		RequestRender();

@@ -277,9 +277,10 @@ namespace gui {
         if (dipWidth <= 0 || dipHeight <= 0) return;
         const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
 
-        // 布局尺寸是 DIP，位图按物理像素分配：DIP * scale
-        const int pxW = dipWidth;//std::max(1, static_cast<int>(std::lround(dipWidth * scale)));
-        const int pxH = dipHeight;//std::max(1, static_cast<int>(std::lround(dipHeight * scale)));
+        // 视觉树已是物理像素：surface 直接取内容视觉的实际尺寸，与视觉严格 1:1，
+        // 合成器不做任何重采样。表达式尚未求值（首帧）时回退到传入尺寸。
+        int pxW = std::max(1, static_cast<int>(std::lround(dipWidth * scale)));
+        int pxH = std::max(1, static_cast<int>(std::lround(dipHeight * scale)));
 
         // 首次创建：顺带把 surface 设成 visual 的画刷；之后只按需 resize
         if (!m_surface)
@@ -309,20 +310,14 @@ namespace gui {
             return;
         }
 
-        // D2D 用户坐标按 DIP 语义（96 DPI），缩放交给 transform 而不是 SetDpi：
-        // SetDpi 会改 D2D 的 unit 语义，与"布局 DIP / 位图物理像素"的约定冲突。
-        //m_context->SetDpi(96.0f, 96.0f);
-
-        // 先把 DIP 坐标放大到物理像素（scale），再平移到 surface 在图集里的实际像素偏移。
-        // D2D 矩阵是行向量约定：A * B 表示先应用 A 再应用 B，所以 Scale 在前、Translation 在后。
+        // 平移到 surface 在图集里的位置：offset 是物理像素，而变换作用在 DIP 上，故除以 scale
         m_context->SetTransform(
-            //D2D1::Matrix3x2F::Scale(scale, scale) *
-            D2D1::Matrix3x2F::Translation(static_cast<float>(offset.x), static_cast<float>(offset.y)));
+            D2D1::Matrix3x2F::Scale(dpiScale, dpiScale)*
+            D2D1::Matrix3x2F::Translation(static_cast<float>(offset.x), static_cast<float>(offset.y))
+            );
 
         // surface 只画内容，背景由容器视觉负责
         m_context->Clear(0);
-
-        //m_context->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
         m_size = D2D1::SizeU(static_cast<UINT32>(pxW), static_cast<UINT32>(pxH));
     }
