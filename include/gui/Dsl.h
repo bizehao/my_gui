@@ -135,30 +135,40 @@ namespace gui::ui
 
 		//==================== 样式 ====================
 
-		D& Background(gui::Color c) { get_self().self->Background(c); return get_self(); }
+		/// 单项外观快捷方式只编辑 Normal；状态样式未声明的项也会回退到这里。
+		template <class F>
+		D& UpdateNormalStyle(F&& update)
+		{
+			auto style = get_self().self->Style();
+			update(style.normal);
+			get_self().self->Style(std::move(style));
+			return get_self();
+		}
+
+		D& Background(gui::Color c) { return UpdateNormalStyle([c](gui::PseudoStyle& s) { s.Background(c); }); }
 		D& Background(std::wstring_view hex) { return Background(gui::Colors::FromHex(std::wstring(hex))); }
 		D& Background(std::string_view hex) { return Background(gui::Colors::FromHex(HexToWide(hex))); }
 
-		D& BorderColor(gui::Color c) { get_self().self->BorderColor(c); return get_self(); }
+		D& BorderColor(gui::Color c) { return UpdateNormalStyle([c](gui::PseudoStyle& s) { s.BorderColor(c); }); }
 		D& BorderColor(std::wstring_view hex) { return BorderColor(gui::Colors::FromHex(std::wstring(hex))); }
 		D& BorderColor(std::string_view hex) { return BorderColor(gui::Colors::FromHex(HexToWide(hex))); }
-		D& BorderThickness(gui::Thickness t) { get_self().self->BorderThickness(t); return get_self(); }
+		D& BorderThickness(gui::Thickness t) { return UpdateNormalStyle([t](gui::PseudoStyle& s) { s.BorderThickness(t); }); }
 		D& BorderThickness(float t) { return BorderThickness(gui::Thickness{ t }); }
 		/// 边框厚度 + 颜色一次设置
-		D& Border(gui::Thickness t, gui::Color c) { get_self().self->BorderThickness(t); get_self().self->BorderColor(c); return get_self(); }
+		D& Border(gui::Thickness t, gui::Color c) { return BorderThickness(t).BorderColor(c); }
 		D& Border(float t, gui::Color c) { return Border(gui::Thickness{ t }, c); }
 		D& Border(float t, std::wstring_view hex) { return Border(gui::Thickness{ t }, gui::Colors::FromHex(std::wstring(hex))); }
 		D& Border(float t, std::string_view hex) { return Border(gui::Thickness{ t }, gui::Colors::FromHex(HexToWide(hex))); }
 
-		D& Corner(float r) { get_self().self->CornerRadius(r); return get_self(); }
-		D& Opacity(float o) { get_self().self->Opacity(o); return get_self(); }
+		D& Corner(float r) { return UpdateNormalStyle([r](gui::PseudoStyle& s) { s.CornerRadius(r); }); }
+		D& Opacity(float o) { return UpdateNormalStyle([o](gui::PseudoStyle& s) { s.Opacity(o); }); }
 		D& Visible(bool v) { get_self().self->Visibility(v ? gui::Visibility::Visible : gui::Visibility::Collapsed); return get_self(); }
 		D& Enabled(bool e) { get_self().self->IsEnabled(e); return get_self(); }
 		D& HitTestVisible(bool v) { get_self().self->IsHitTestVisible(v); return get_self(); }
-		D& ClipToBounds(bool v) { get_self().self->ClipToBounds(v); return get_self(); }
+		D& ClipToBounds(bool v) { return UpdateNormalStyle([v](gui::PseudoStyle& s) { s.ClipToBounds(v); }); }
 		D& Name(std::wstring n) { get_self().self->Name(std::move(n)); return get_self(); }
 
-		/// 四态样式表（PointerOver / Pressed / Disabled / Normal）
+		/// 替换四态样式表；需要再改单项时，把 Background / Corner 等放在 Style 后面。
 		D& Style(gui::ControlStyle s) { get_self().self->Style(std::move(s)); return get_self(); }
 
 		//==================== 视觉效果 ====================
@@ -173,13 +183,13 @@ namespace gui::ui
 		/// 投影：模糊半径 / 不透明度 / Y 偏移
 		D& Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f)
 		{
-			get_self().self->Shadow(blurRadius, opacity, offsetY);
+			UpdateNormalStyle([=](gui::PseudoStyle& s) { s.Shadow(blurRadius, opacity, offsetY); });
 			return get_self();
 		}
-		D& ClearShadow() { get_self().self->ClearShadow(); return get_self(); }
+		D& ClearShadow() { UpdateNormalStyle([](gui::PseudoStyle& s) { s.Shadow(0.0f); }); return get_self(); }
 		/// 毛玻璃：模糊控件背后的内容（需配合半透明 Background）
-		D& BackdropBlur(float radius) { get_self().self->BackdropBlur(radius); return get_self(); }
-		D& ClearBackdropBlur() { get_self().self->ClearBackdropBlur(); return get_self(); }
+		D& BackdropBlur(float radius) { UpdateNormalStyle([radius](gui::PseudoStyle& s) { s.BackdropBlur(radius); }); return get_self(); }
+		D& ClearBackdropBlur() { UpdateNormalStyle([](gui::PseudoStyle& s) { s.BackdropBlur(0.0f); }); return get_self(); }
 
 		//==================== 逃生口 ====================
 

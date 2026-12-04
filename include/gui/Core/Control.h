@@ -82,29 +82,6 @@ namespace gui
         void Visibility(gui::Visibility value);
         gui::Visibility Visibility() const noexcept { return m_visibility; }
 
-        /// 背景色
-        void Background(Color value);
-        Color Background() const noexcept { return m_background; }
-
-        /// 边框颜色
-        void BorderColor(Color value);
-        Color BorderColor() const noexcept { return m_borderColor; }
-
-        /// 边框厚度
-        void BorderThickness(Thickness value);
-        Thickness BorderThickness() const noexcept { return m_borderThickness; }
-
-        /// 圆角半径，默认 0
-        void CornerRadius(float value);
-        float CornerRadius() const noexcept { return m_cornerRadius; }
-
-        /// 不透明度，取值 [0,1]，默认 1
-        void Opacity(float value);
-        float Opacity() const noexcept { return m_opacity; }
-
-        /// 是否裁剪到自身边界内，默认 false
-        void ClipToBounds(bool value);
-
         /// 是否启用；禁用后不响应指针输入，默认 true
         void IsEnabled(bool value);
         bool IsEnabled() const noexcept { return m_enabled; }
@@ -124,26 +101,13 @@ namespace gui
             return PseudoClassContains(m_pseudoClasses, value);
         }
 
-        /// 应用四态样式表。
-        /// 只覆盖样式中显式声明过的项；其余回退到 Normal 或应用样式时的基线。
-        /// 之后显式调用 Background / BorderColor / BorderThickness / CornerRadius / Opacity
-        /// 会覆盖对应项（例如自定义底色的控件自行派生悬停 / 按下色）。
+        /// 应用四态样式表。所有外观值只从样式解析：
+        /// 命中状态 > Normal > 类型默认值，不保留独立属性或历史基线。
         void Style(ControlStyle style);
+        const ControlStyle &Style() const noexcept { return m_style; }
 
         /// 是否已应用样式表
         bool HasStyle() const noexcept { return m_hasStyle; }
-
-        //==================== 视觉效果 ====================
-
-        /// 投影：模糊半径 / 不透明度 / Y 偏移（像素）。blurRadius <= 0 关闭投影。
-        void Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f);
-        void ClearShadow();
-
-        /// 毛玻璃：用系统 HostBackdrop 模糊窗口背后的内容，强度由系统决定；radius <= 0 关闭。
-        /// 需要 Background 半透明才能看到模糊层，例如 Color{0x59, 0xFF, 0xFF, 0xFF}。
-        void BackdropBlur(float radius);
-        float BackdropBlur() const noexcept { return m_backdropBlur; }
-        void ClearBackdropBlur();
 
         //==================== 标识与内边距 ====================
 
@@ -194,7 +158,7 @@ namespace gui
         /// 附加属性可以通过它拿到视觉做动画，无需访问 Control 私有成员。
         const winrt::Windows::UI::Composition::ContainerVisual GetVisual() const
         {
-            return m_visual;
+            return m_contentVisual;
         }
 
         /// 伪类变化观察者（供附加属性 / 行为监听，例如悬停缩放）。
@@ -275,14 +239,6 @@ namespace gui
         /// IsEnabled(false) 会自动维护 Disabled；PointerOver / Pressed 由具体控件维护。
         void SetPseudoClass(PseudoClass value, bool on);
 
-        /// 当前命中状态下样式声明的前景色；样式没有声明前景时返回 nullopt
-        std::optional<Color> StyledForeground() const noexcept { return m_styledForeground; }
-
-        /// 背景是否被显式设置过（此时控件应自行派生悬停 / 按下色，避免被样式覆盖）
-        bool IsBackgroundOverridden() const noexcept { return m_backgroundOverridden; }
-
-        /// 样式解析完成后的扩展点（例如 Button 在自定义背景时同步派生色到画刷）
-        virtual void OnStyleApplied() {}
 
         //---------------- 子类实现 ----------------
 
@@ -331,13 +287,26 @@ namespace gui
         /// 按 Disabled > Pressed > PointerOver > Normal 取当前命中的样式
         const PseudoStyle &ActivePseudoStyle() const noexcept;
 
-        /// 解析最终生效的视觉值（显式属性 > 命中状态 > Normal > 基线）
-        Color ResolvedBackground() const noexcept;
-        Color ResolvedBorderColor() const noexcept;
-        Thickness ResolvedBorderThickness() const noexcept;
-        float ResolvedCornerRadius() const noexcept;
-        float ResolvedOpacity() const noexcept;
+    protected:
+        /// 样式属性统一解析：命中状态 > Normal > 类型默认值。
+        template <typename T>
+        T ResolveStyleProperty(std::optional<T> PseudoStyle::* property, T defaultValue) const noexcept
+        {
+            if (m_hasStyle)
+            {
+                if (const auto &value = ActivePseudoStyle().*property)
+                {
+                    return *value;
+                }
+                if (const auto &value = m_style.normal.*property)
+                {
+                    return *value;
+                }
+            }
+            return defaultValue;
+        }
 
+    private:
         /// 重新解析样式并同步到合成图元
         void ApplyStyle();
 
@@ -359,12 +328,12 @@ namespace gui
         // 改颜色只改画刷，不需要重绘位图。
         winrt::Windows::UI::Composition::ContainerVisual m_parentVisual{nullptr};
 
-        winrt::Windows::UI::Composition::ShapeVisual m_shapeVisual{nullptr};
+        winrt::Windows::UI::Composition::ShapeVisual m_elementVisual{nullptr};
         winrt::Windows::UI::Composition::CompositionSpriteShape m_chromeShape{nullptr};
         winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry m_chromeGeometry{nullptr};
         winrt::Windows::UI::Composition::CompositionColorBrush m_backgroundBrush{nullptr};
         winrt::Windows::UI::Composition::CompositionColorBrush m_borderBrush{nullptr};
-        winrt::Windows::UI::Composition::SpriteVisual m_visual{ nullptr };
+        winrt::Windows::UI::Composition::SpriteVisual m_contentVisual{ nullptr };
 
         // 尺寸约束
         double m_preferredWidth{NaN};
@@ -390,32 +359,12 @@ namespace gui
         bool m_hasMeasured = false;
         Control *m_parent = nullptr;
 
-        // 视觉样式
-        Color m_background{0, 0, 0, 0};
-        Color m_borderColor{0, 0, 0, 0};
-        Thickness m_borderThickness{};
-        float m_cornerRadius = 0.0f;
-        float m_opacity = 1.0f;
-
         // 伪类 / 样式
         ControlStyle m_style{};
         bool m_hasStyle = false;
         PseudoClass m_pseudoClasses = PseudoClass::None;
         /// 伪类变化观察者（附加行为使用，默认空）
         std::function<void(Control &, PseudoClass, bool)> m_pseudoClassObserver{};
-        std::optional<Color> m_styledForeground{};
-        // 应用样式时的基线（样式没声明、且属性也没显式覆盖时的兜底）
-        Color m_styleBaseBackground{};
-        Color m_styleBaseBorderColor{};
-        Thickness m_styleBaseBorderThickness{};
-        float m_styleBaseCornerRadius = 0.0f;
-        float m_styleBaseOpacity = 1.0f;
-        // 属性是否被显式设置过（显式设置优先于样式）
-        bool m_backgroundOverridden = false;
-        bool m_borderColorOverridden = false;
-        bool m_borderThicknessOverridden = false;
-        bool m_cornerRadiusOverridden = false;
-        bool m_opacityOverridden = false;
 
         // ShapeVisual 没有 Shadow 属性：用独立的 SpriteVisual 承载投影，放在 chrome 下面，
         // 圆角轮廓由一张 D2D 绘制的遮罩表面提供。不包裹内容，避免悬浮重绘时整层重新拍平。
@@ -429,12 +378,8 @@ namespace gui
         winrt::Windows::UI::Composition::CompositionSurfaceBrush m_shadowMaskBrush{ nullptr };
         int32_t m_shadowMaskWidth = 0;
         int32_t m_shadowMaskHeight = 0;
-        float m_shadowBlurRadius = 0.0f;
-        float m_shadowOpacity = 0.22f;
-        float m_shadowOffsetY = 4.0f;
 
         // 毛玻璃：HostBackdropBrush 只能挂在 SpriteVisual 上，因此用独立视觉 + 圆角裁剪
-        float m_backdropBlur = 0.0f;
         winrt::Windows::UI::Composition::SpriteVisual m_glassVisual{ nullptr };
         winrt::Windows::UI::Composition::CompositionGeometricClip m_glassClip{ nullptr };
         winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry m_glassClipGeometry{ nullptr };
@@ -452,7 +397,6 @@ namespace gui
         gui::Visibility m_visibility = gui::Visibility::Visible;
         bool m_enabled = true;
         bool m_hitTestVisible = true;
-        bool m_clipToBounds = false;
 
         // Dirty 标志（剪枝用）
         bool m_measureDirty = true;   // 构造后首次布局必须 Measure

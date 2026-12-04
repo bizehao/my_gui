@@ -75,7 +75,9 @@ namespace
 ScrollView::ScrollView()
 {
     // 内容超出视口的部分必须裁掉
-    ClipToBounds(true);
+    ControlStyle style;
+    style.normal.ClipToBounds(true);
+    Style(std::move(style));
 }
 
 ScrollView::~ScrollView()

@@ -233,7 +233,7 @@ namespace gui
         }
         else
         {
-            fg = StyledForeground().value_or(m_foreground);
+            fg = ResolveStyleProperty(&PseudoStyle::foreground, m_foreground);
         }
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
@@ -284,36 +284,6 @@ namespace gui
     {
         return pointLocal.X >= 0.0f && pointLocal.X <= static_cast<float>(ActualWidth())
             && pointLocal.Y >= 0.0f && pointLocal.Y <= static_cast<float>(ActualHeight());
-    }
-
-    Color Button::DerivedBackground() const noexcept
-    {
-        // 用户自定义过背景：退回明暗派生，保证任意底色都有合理的悬停 / 按下反馈
-        const Color base = Background();
-        if (!IsEnabled())
-        {
-            return Colors::Lerp(base, Colors::FromArgb(0x4D, 0xF9, 0xF9, 0xF9), 0.65f);
-        }
-        if (HasPseudoClass(PseudoClass::Pressed) && HasPseudoClass(PseudoClass::PointerOver))
-        {
-            return Colors::Darken(base, 0.18f);
-        }
-        if (HasPseudoClass(PseudoClass::PointerOver))
-        {
-            return Colors::Darken(base, 0.06f);
-        }
-        return base;
-    }
-
-    void Button::OnStyleApplied()
-    {
-        // 样式层负责默认 Fluent 背景；一旦用户自定义过背景，就由按钮自己派生状态色。
-        if (!IsBackgroundOverridden() || !m_backgroundBrush)
-        {
-            return;
-        }
-        // 只改合成画刷，不写 m_background：状态切换不污染属性，离开状态即恢复原色。
-        m_backgroundBrush.Color(DerivedBackground());
     }
 
 } // namespace gui

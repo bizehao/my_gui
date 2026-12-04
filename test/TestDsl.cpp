@@ -199,11 +199,10 @@ namespace
 		{
 			tags.Child(
 				Button_(name)
+					.Style(TagStyle())
 					.Height(32)
-					.Corner(16)
 					.FontSize(12)
-					
-					.Style(TagStyle()));
+					.Corner(16));
 		}
 
 		return Card(FlexDirection::Column, 10).Children({
