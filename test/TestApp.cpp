@@ -111,6 +111,13 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		.Center()
 		.Border(2, "#9649F2")
 		.Children({
+			Button_(L"button1")
+			.Accent(true)
+			.OnClick([] -> IAsyncAction {
+				std::wcout << L"button1 clicked\n";
+				co_await 2s; // 内置字面量，等待2秒
+				std::wcout << L"111111111111111\n";
+				}),
 			//CheckBox_(L"记住我")
 			//	.IsChecked(true)
 			//	.OnCheckedChanged([](bool v) {
@@ -123,12 +130,6 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			//		}),
 			//CheckBox_(L"禁用复选框").IsChecked(true).Enabled(false),
 			//RadioButton_(L"禁用单选框").GroupName(L"demo2").Enabled(false),
-			//Button_(L"button1")
-			//	.OnClick([] -> IAsyncAction {
-			//		std::wcout << L"button1 clicked\n";
-			//		co_await 2s; // 内置字面量，等待2秒
-			//		std::wcout << L"111111111111111\n";
-			//		}),
 			//Rect_().Size(60, 60).Center().Background("#FF46FF"),
 			//Text_(L"初始文本字符数用鼠标拖动选中一段文字").Foreground("#FF000000").FontSize(14).Center().BorderColor("#E53935").BorderThickness(2),
 			//Clock_()
@@ -140,7 +141,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			//	.SecondHandColor("#E53935")
 			//	.ShowSecondHand(true)
 			//	.RefreshInterval(100),     // 毫秒
-			TextBox_(L"字符数初始文本")
+			/*TextBox_(L"字符数初始文本")
 				.Placeholder(L"字符数请输入…")
 				.Size(240, 96)
 				.FontSize(14)
@@ -149,7 +150,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 				.Border(1, "#33000000")
 				.Corner(4)
 				.PlaceholderColor("#99000000")
-				.With([](gui::TextBox& tb) { tb.Focus(); })
+				.With([](gui::TextBox& tb) { tb.Focus(); })*/
 			})
 	);
 
