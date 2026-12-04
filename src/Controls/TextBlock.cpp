@@ -112,7 +112,7 @@ namespace gui
 		DWRITE_TEXT_METRICS m;
 		m_textLayout->GetMetrics(&m);
 		// DirectWrite 的文本尺寸与布局尺寸都使用 DIP，不再换算成物理像素
-		return { m.width, m.height };
+		return { m.width * DpiScale(), m.height * DpiScale() };
 	}
 
 	void TextBlock::RenderOverride()

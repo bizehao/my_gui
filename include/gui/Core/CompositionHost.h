@@ -111,7 +111,7 @@ namespace gui
 
         UINT LogicalToPhysicalMap(UINT value) const noexcept override;
 
-    private:
+    public:
         /// 标记脏并安排下一帧（通过 WM_PAINT）执行；已安排则不重复排队
         void ScheduleFrame();
         /// 执行一帧：同步根视觉尺寸，布局脏时跑 Measure/Arrange，渲染脏时画 D2D

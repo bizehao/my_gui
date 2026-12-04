@@ -12,6 +12,11 @@
 #include <iostream>
 #include <winrt/Windows.Foundation.h>
 #include <chrono>
+#include <gui/Rendering/D2D.h>
+
+#include <windows.ui.composition.interop.h>
+#include <winrt/windows.ui.composition.h>
+#include <winrt/Windows.UI.Composition.Desktop.h>
 
 // 自定义 streambuf，转发到 OutputDebugStringW
 class DebugOutBuf : public std::wstreambuf
@@ -100,7 +105,6 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	//wnd.Acrylic(true);
 	wnd.Show(nCmdShow);
 
-
 	wnd.RootPanel()->AddChild(
 		Panel_(Stack_(gui::Orientation::Vertical, 10))
 		.Padding(10)
@@ -126,7 +130,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			//		std::wcout << L"111111111111111\n";
 			//		}),
 			//Rect_().Size(60, 60).Center().Background("#FF46FF"),
-			Text_(L"初始文本字符数用鼠标拖动选中一段文字").Foreground("#FF000000").FontSize(16).Center().BorderColor("#E53935").BorderThickness(2),
+			Text_(L"初始文本字符数用鼠标拖动选中一段文字").Foreground("#FF000000").FontSize(13).Center().BorderColor("#E53935").BorderThickness(2),
 			//Clock_()
 			//	.Size(180, 180)
 			//	.Center()
@@ -139,7 +143,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			TextBox_(L"字符数初始文本")
 				.Placeholder(L"字符数请输入…")
 				.Size(240, 96)
-				.FontSize(16)
+				.FontSize(13)
 				.Foreground("#FF000000")
 				.Background("#FFFFFFFF")
 				.Border(1, "#33000000")
@@ -148,9 +152,6 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 				.With([](gui::TextBox& tb) { tb.Focus(); })
 			})
 	);
-
-
-
 
 	int exitCode = app.Run();
 

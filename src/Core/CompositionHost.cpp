@@ -80,13 +80,6 @@ namespace gui
 			m_dpi = GetDpiForWindow(m_hwnd);
 			break;
 		}
-
-		// DIP 布局 / 物理像素绘制：布局、视觉偏移与尺寸全部用 DIP，
-		// 根视觉按 dpi/96 缩放，由合成器把 DIP 映射成物理像素呈现。
-		// 控件自绘位图另按物理像素分配（见 SurfaceDrawScope），保证清晰。
-		const float scale = GetDpiScale();
-		m_visual_root.Scale(winrt::Windows::Foundation::Numerics::float3{ scale, scale, 1.0f });
-
 		RequestLayout();
 		RequestRender();
 	}
@@ -522,13 +515,6 @@ namespace gui
 	void CompositionHost::HandleDpiChanged(UINT dpi)
 	{
 		m_dpi = dpi;
-
-		// 根视觉按新缩放重设：DIP 布局尺寸不变，呈现由合成器映射到物理像素
-		const float scale = GetDpiScale();
-		if (m_visual_root)
-		{
-			m_visual_root.Scale(winrt::Windows::Foundation::Numerics::float3{ scale, scale, 1.0f });
-		}
 
 		// 位图物理尺寸 = DIP * scale 变了，整树按新物理尺寸重画；
 		// 客户区物理尺寸（WM_SIZE 已同步）÷ 新 scale 得到新的 DIP 布局尺寸，布局重跑。

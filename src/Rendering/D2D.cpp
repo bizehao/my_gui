@@ -221,12 +221,12 @@ namespace gui {
         return graphicsDevice;
     }
 
-    Composition::CompositionDrawingSurface D2D::CreateDrawingSurface(const Composition::Compositor& comp, float w, float h)
+    Composition::CompositionDrawingSurface D2D::CreateDrawingSurface(const Composition::Compositor& comp, int w, int h)
     {
         auto graphicsDevice = GetGraphicsDevice(comp);
         if (!graphicsDevice) return nullptr;
-        return graphicsDevice.CreateDrawingSurface(
-            winrt::Windows::Foundation::Size{ w, h },
+        return graphicsDevice.CreateDrawingSurface2(
+            winrt::Windows::Graphics::SizeInt32{ w, h },
             winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
             winrt::Windows::Graphics::DirectX::DirectXAlphaMode::Premultiplied
         );
@@ -272,14 +272,14 @@ namespace gui {
 
     D2D::SurfaceDrawScope::SurfaceDrawScope(Composition::CompositionDrawingSurface& surface,
         const Composition::SpriteVisual& visual,
-        float dipWidth, float dipHeight, float dpiScale) : m_surface(surface)
+        int dipWidth, int dipHeight, float dpiScale) : m_surface(surface)
     {
         if (dipWidth <= 0 || dipHeight <= 0) return;
         const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
 
         // 布局尺寸是 DIP，位图按物理像素分配：DIP * scale
-        const int pxW = std::max(1, static_cast<int>(std::lround(dipWidth * scale)));
-        const int pxH = std::max(1, static_cast<int>(std::lround(dipHeight * scale)));
+        const int pxW = dipWidth;//std::max(1, static_cast<int>(std::lround(dipWidth * scale)));
+        const int pxH = dipHeight;//std::max(1, static_cast<int>(std::lround(dipHeight * scale)));
 
         // 首次创建：顺带把 surface 设成 visual 的画刷；之后只按需 resize
         if (!m_surface)
@@ -288,6 +288,7 @@ namespace gui {
                 static_cast<float>(pxW), static_cast<float>(pxH));
             if (!m_surface) return;
             auto brush = visual.Compositor().CreateSurfaceBrush(m_surface);
+            brush.Stretch(CompositionStretch::None);
             visual.Brush(brush);
         }
         else
@@ -310,16 +311,18 @@ namespace gui {
 
         // D2D 用户坐标按 DIP 语义（96 DPI），缩放交给 transform 而不是 SetDpi：
         // SetDpi 会改 D2D 的 unit 语义，与"布局 DIP / 位图物理像素"的约定冲突。
-        m_context->SetDpi(96.0f, 96.0f);
+        //m_context->SetDpi(96.0f, 96.0f);
 
         // 先把 DIP 坐标放大到物理像素（scale），再平移到 surface 在图集里的实际像素偏移。
         // D2D 矩阵是行向量约定：A * B 表示先应用 A 再应用 B，所以 Scale 在前、Translation 在后。
         m_context->SetTransform(
-            D2D1::Matrix3x2F::Scale(scale, scale) *
+            //D2D1::Matrix3x2F::Scale(scale, scale) *
             D2D1::Matrix3x2F::Translation(static_cast<float>(offset.x), static_cast<float>(offset.y)));
 
         // surface 只画内容，背景由容器视觉负责
         m_context->Clear(0);
+
+        //m_context->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
         m_size = D2D1::SizeU(static_cast<UINT32>(pxW), static_cast<UINT32>(pxH));
     }

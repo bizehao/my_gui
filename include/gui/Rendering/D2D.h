@@ -56,7 +56,7 @@ namespace gui {
 		public:
 			SurfaceDrawScope(winrt::Windows::UI::Composition::CompositionDrawingSurface &surface,
 				const winrt::Windows::UI::Composition::SpriteVisual &visual,
-				float dipWidth, float dipHeight, float dpiScale = 1.0f);
+				int dipWidth, int dipHeight, float dpiScale = 1.0f);
 			~SurfaceDrawScope();
 
 			SurfaceDrawScope(const SurfaceDrawScope &) = delete;
@@ -102,7 +102,7 @@ namespace gui {
 
 		/// 创建绘制表面；同一 Compositor 复用缓存的 CompositionGraphicsDevice。
 		winrt::Windows::UI::Composition::CompositionDrawingSurface CreateDrawingSurface(
-			const winrt::Windows::UI::Composition::Compositor &comp, float w = 0, float h = 0);
+			const winrt::Windows::UI::Composition::Compositor &comp, int w, int h);
 
 		/// 创建一条用于合成的 swap chain（双缓冲 + FLIP_DISCARD）。
 		/// CompositionDrawingSurface 是单缓冲的：BeginDraw 拿到的就是合成器正在读的那张纹理，

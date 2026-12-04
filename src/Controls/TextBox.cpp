@@ -272,7 +272,7 @@ namespace gui
     Size TextBox::MeasureOverride(Size availableSize)
     {
         // 控件高度固定按 Yoga 给的约束；宽度也是；Measure 返回可用尺寸（足够容纳控件）
-        return availableSize;
+        return {availableSize.Width * DpiScale(), availableSize.Height * DpiScale()};
     }
 
     Size TextBox::ArrangeOverride(Size finalSize, Point rootOrigin)

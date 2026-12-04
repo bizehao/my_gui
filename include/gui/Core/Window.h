@@ -32,6 +32,11 @@ namespace gui
 		Window(const Window&) = delete;
 		Window& operator=(const Window&) = delete;
 
+		winrt::Windows::UI::Composition::SpriteVisual GetRootVisual() const
+		{
+			return m_host.m_visual_root;
+		}
+
 		/// 显示（默认 SW_SHOW）。必须 Create 成功后调用。
 		void Show(int nCmdShow = SW_SHOW);
 
