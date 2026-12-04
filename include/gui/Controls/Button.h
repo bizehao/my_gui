@@ -26,8 +26,7 @@ namespace gui
     ///   * IsEnabled = false 时不响应任何指针事件，且文案变灰
     ///
     /// 默认外观对齐 WinUI 3（Fluent 2 浅色）：四态配色来自 fluent::ButtonStyle()，
-    /// 由 Control 的样式层按伪类切换；只改合成画刷、不写属性，因此用户设定的原色不会丢失。
-    /// 用户显式设置 Background 后，退回明暗派生悬停 / 按下 / 禁用色。
+    /// 背景、边框、圆角和状态切换全部由 ControlStyle 驱动。
     class Button : public Control
     {
     public:
@@ -60,8 +59,7 @@ namespace gui
 
         //==================== 强调样式 ====================
 
-        /// 强调样式：常态颜色切到系统强调色（对应 WinUI 的 AccentButtonStyle）。
-        /// 只改一次颜色属性，之后仍可被 Background / Foreground / BorderColor 覆盖。
+        /// 强调样式：切换到系统强调色的四态样式（对应 WinUI 的 AccentButtonStyle）。
         void Accent(bool value);
         bool IsAccent() const noexcept { return m_accent; }
 
@@ -80,16 +78,11 @@ namespace gui
         void OnPointerMoved(PointerArgs &args) override;
         void OnPointerReleased(PointerArgs &args) override;
 
-        /// 样式解析完成后同步画刷：自定义背景时用明暗派生覆盖 Fluent 状态色
-        void OnStyleApplied() override;
-
     private:
         /// 本地坐标 point 是否在按钮 bounds 内
         bool IsInBounds(Point pointLocal) const;
         /// 重新套用当前 Accent 对应的 Fluent 四态样式
         void ApplyFluentStyle();
-        /// 自定义背景时，按 PointerOver / Pressed / Disabled 派生背景色
-        Color DerivedBackground() const noexcept;
 
         // 事件源
         winrt::event<winrt::delegate<>> m_clickEvent;

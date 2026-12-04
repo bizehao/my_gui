@@ -36,7 +36,9 @@ namespace
 VirtualListView::VirtualListView()
 {
     MinHeight(100.0f);
-    ClipToBounds(true);
+    ControlStyle style;
+    style.normal.ClipToBounds(true);
+    Style(std::move(style));
 }
 
 VirtualListView::~VirtualListView()
