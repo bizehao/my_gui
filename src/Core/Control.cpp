@@ -74,9 +74,6 @@ namespace gui
 		// 当前elementVisual挂在到父Visual
 		m_parentVisual.Children().InsertAtTop(m_elementVisual);
 
-		// 当前elementVisual挂在到父Visual
-		m_parentVisual.Children().InsertAtTop(m_elementVisual);
-
 		// 子视觉
 		m_contentVisual = compositor.CreateSpriteVisual();
 
@@ -160,31 +157,9 @@ namespace gui
 		m_elementVisual.Size(size);
 		m_elementVisual.Offset(float3{ pos.x, pos.y, 0.0f });
 		// 缩放 / 旋转以控件中心为原点（悬停弹簧依赖它）
-		m_shapeVisual.CenterPoint(center);
-		m_shapeVisual.IsVisible(m_visibility == gui::Visibility::Visible);
-
-		// 投影宿主的几何（含模糊边距）由 ApplyShadow 统一维护
-		if (m_shadowVisual)
-		{
-			m_shadowVisual.IsVisible(m_visibility == gui::Visibility::Visible);
-		}
-
-		// 毛玻璃视觉与控件外框一致，并做同样的圆角裁剪
-		if (m_glassVisual)
-		{
-			m_glassVisual.Offset(float3{ pos.x, pos.y, 0.0f });
-			m_glassVisual.Size(size);
-			m_glassVisual.CenterPoint(center);
-			m_glassVisual.IsVisible(m_visibility == gui::Visibility::Visible);
-
-			if (m_glassClipGeometry)
-			{
-				const float gr = std::min(ResolvedCornerRadius() * scale, std::min(size.x, size.y) * 0.5f);
-				m_glassClipGeometry.Offset(float2{ 0.0f, 0.0f });
-				m_glassClipGeometry.Size(size);
-				m_glassClipGeometry.CornerRadius(float2{ std::max(0.0f, gr), std::max(0.0f, gr) });
-			}
-		}
+		m_elementVisual.CenterPoint(center);
+		m_elementVisual.IsVisible(m_visibility == gui::Visibility::Visible);
+		m_elementVisual.Opacity(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity));
 
 		if (ResolveStyleProperty(&PseudoStyle::clipToBounds, DefaultClipToBounds))
 		{
@@ -198,12 +173,8 @@ namespace gui
 		SyncContentPadding();
 		SyncChrome();
 
-		// 投影宿主按需创建；Collapsed 时不建，避免为看不见的控件分配离屏遮罩
-		if (m_shadowBlurRadius > 0.0f && size.x > 0.0f && size.y > 0.0f &&
-			m_visibility == gui::Visibility::Visible)
-		{
-			ApplyShadow();
-		}
+		// 子类追加的合成特效（Card 的投影 / 毛玻璃）
+		SyncEffects();
 	}
 
 	void Control::SyncChrome()
@@ -415,76 +386,6 @@ namespace gui
 	{
 		if (!m_hasStyle)
 		{
-			m_styledForeground.reset();
-			return;
-		}
-
-		const PseudoStyle& active = ActivePseudoStyle();
-		if (active.foreground)
-		{
-			m_styledForeground = *active.foreground;
-		}
-		else if (m_style.normal.foreground)
-		{
-			m_styledForeground = *m_style.normal.foreground;
-		}
-		else
-		{
-			m_styledForeground.reset();
-		}
-
-		if (m_shapeVisual)
-		{
-			m_shapeVisual.Opacity(ResolvedOpacity());
-		}
-		SyncChrome();
-
-		OnStyleApplied();
-	}
-
-	//====================================================================
-	// 投影 + 毛玻璃
-	//====================================================================
-
-	void Control::Shadow(float blurRadius, float opacity, float offsetY)
-	{
-		m_shadowBlurRadius = std::max(0.0f, blurRadius);
-		m_shadowOpacity = std::clamp(opacity, 0.0f, 1.0f);
-		m_shadowOffsetY = offsetY;
-		ApplyShadow();
-	}
-
-	void Control::ClearShadow()
-	{
-		m_shadowBlurRadius = 0.0f;
-		ApplyShadow();
-	}
-
-	void Control::ApplyShadow()
-	{
-		if (!m_shapeVisual || !m_parentVisual)
-		{
-			return; // 尚未挂载：配置先存着，首次布局后的 SyncVisual 会创建
-		}
-
-		if (m_shadowBlurRadius <= 0.0f)
-		{
-			if (m_shadowVisual)
-			{
-				if (const Visual parent = m_shadowVisual.Parent())
-				{
-					parent.as<ContainerVisual>().Children().Remove(m_shadowVisual);
-				}
-				m_shadowVisual = nullptr;
-				m_dropShadow = nullptr;
-				m_shadowMaskBrush = nullptr;
-				m_shadowMaskSurface = nullptr;
-				m_shadowMaskVisual = nullptr;
-				m_shadowMaskShape = nullptr;
-				m_shadowMaskGeometry = nullptr;
-				m_shadowMaskWidth = 0;
-				m_shadowMaskHeight = 0;
-			}
 			return;
 		}
 
@@ -761,9 +662,9 @@ namespace gui
 
 	void Control::Render()
 	{
-		// Arrange 期间的 SyncChrome 会用“属性值”重置画刷；重绘前再解析一次样式，
-		// 保证当前伪类状态对应的颜色一定生效（自定义背景的派生色也在这里写回）。
-		if (m_hasStyle)
+		const bool drawSelf = m_renderDirty;
+		const bool renderChildren = m_renderSubtreeDirty;
+		if (!drawSelf && !renderChildren)
 		{
 			return;
 		}
