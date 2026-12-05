@@ -77,7 +77,9 @@ namespace gui
         std::optional<Thickness> borderThickness;
         std::optional<float> cornerRadius;
         std::optional<float> opacity;
-        std::optional<bool> clipToBounds;
+        std::optional<Color> foreground;
+        std::optional<ShadowStyle> shadow;
+        std::optional<float> backdropBlur;
 
         PseudoStyle &Background(Color value) { background = value; return *this; }
         PseudoStyle &BorderColor(Color value) { borderColor = value; return *this; }
@@ -85,7 +87,14 @@ namespace gui
         PseudoStyle &BorderThickness(float value) { borderThickness = Thickness{ value }; return *this; }
         PseudoStyle &CornerRadius(float value) { cornerRadius = value; return *this; }
         PseudoStyle &Opacity(float value) { opacity = value; return *this; }
-        PseudoStyle &ClipToBounds(bool value) { clipToBounds = value; return *this; }
+        PseudoStyle &Foreground(Color value) { foreground = value; return *this; }
+        PseudoStyle &Shadow(ShadowStyle value) { shadow = value; return *this; }
+        PseudoStyle &Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f)
+        {
+            shadow = ShadowStyle{ blurRadius, opacity, offsetY };
+            return *this;
+        }
+        PseudoStyle &BackdropBlur(float value) { backdropBlur = value; return *this; }
     };
 
     /// 四态样式表。
