@@ -110,19 +110,11 @@ namespace gui
         return Control::HitTest(pointInRoot);
     }
 
-    void Card::RenderChildren()
+    void Card::RenderChildrenOverride()
     {
         if (m_content)
         {
             m_content->Render();
-        }
-    }
-
-    void Card::VisitChildren(const std::function<void(Control &)> &visitor)
-    {
-        if (m_content)
-        {
-            visitor(*m_content);
         }
     }
 

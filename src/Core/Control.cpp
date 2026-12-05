@@ -130,15 +130,6 @@ namespace gui
 		m_contentOffsetExpr.SetScalarParameter(L"padT", DipToPx(m_padding.Top, scale));
 	}
 
-	void Control::SyncVisualRecursive()
-	{
-		SyncVisual();
-		// 位图物理尺寸随 DPI 变化，必须重画
-		InvalidateRender();
-		//通过 VisitChildren 遍历逻辑子控件
-		VisitChildren([](Control &child) { child.SyncVisualRecursive(); });
-	}
-
 	void Control::SyncVisual()
 	{
 		if (!m_elementVisual)
@@ -431,17 +422,9 @@ namespace gui
 		}
 	}
 
-	void Control::InvalidateRenderSubtree()
+	void Control::Visit(const std::function<void(Control &)> &visitor)
 	{
-		InvalidateRender();
-		VisitChildren([](Control &child) {
-			child.InvalidateRenderSubtree();
-		});
-	}
-
-	void Control::VisitChildren(const std::function<void(Control &)> &visitor)
-	{
-		(void)visitor;
+		visitor(*this);
 	}
 
 	float Control::DpiScale() const noexcept
@@ -679,7 +662,7 @@ namespace gui
 		}
 		if (renderChildren)
 		{
-			RenderChildren();     // 容器遍历脏子元素
+			RenderChildrenOverride();     // 容器遍历脏子元素
 		}
 	}
 

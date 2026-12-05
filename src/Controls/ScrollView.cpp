@@ -902,19 +902,11 @@ void ScrollView::SetBarsVisible(bool visible)
     fade(m_hBarVisual, m_hBarVisibility == ScrollBarVisibility::Visible);
 }
 
-void ScrollView::RenderChildren()
+void ScrollView::RenderChildrenOverride()
 {
     if (m_content)
     {
         m_content->Render();
-    }
-}
-
-void ScrollView::VisitChildren(const std::function<void(Control &)> &visitor)
-{
-    if (m_content)
-    {
-        visitor(*m_content);
     }
 }
 
