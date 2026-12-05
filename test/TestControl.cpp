@@ -25,12 +25,12 @@ namespace
 	}
 
 	/// 一张玻璃卡片：半透明底色 + HostBackdrop 模糊 + 投影
-	FlexNode GlassCard(const wchar_t *title, const char *tint, const wchar_t *note, bool lightText = false)
+	CardNode GlassCard(const wchar_t *title, const char *tint, const wchar_t *note, bool lightText = false)
 	{
 		const char *titleColor = lightText ? "#FFF9FAFB" : "#FF1B2333";
 		const char *noteColor = lightText ? "#FFD1D5DB" : "#FF6B7280";
 
-		return Flex_(FlexDirection::Column, 10)
+		return Card_(FlexDirection::Column, 10)
 			.Padding(18)
 			.Background(tint)
 			.Corner(16)
@@ -81,7 +81,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	cards.Child(FlexItem(GlassCard(L"Tint 92%", "#EBFFFFFF", L"接近普通卡片，只保留轻微通透")).Grow(1));
 
 	// 玻璃工具栏：胶囊圆角 + 模糊
-	auto toolbar = Flex_(FlexDirection::Row, 10)
+	auto toolbar = Card_(FlexDirection::Row, 10)
 		.AlignItems(FlexAlign::Center)
 		.Padding(10)
 		.Background("#B3FFFFFF")

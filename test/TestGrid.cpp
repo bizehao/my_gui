@@ -20,9 +20,9 @@ namespace
 		return Text_(std::move(text)).FontSize(12).Foreground("#FF6B7280");
 	}
 
-	FlexNode Card(gui::FlexDirection direction, float gap)
+	CardNode Card(gui::FlexDirection direction, float gap)
 	{
-		return Flex_(direction, gap)
+		return Card_(direction, gap)
 			.Background("#FFFFFFFF")
 			.Corner(12)
 			.Border(1, "#FFE5E7EB")
@@ -30,9 +30,9 @@ namespace
 			.Shadow(14.0f, 0.10f, 4.0f);
 	}
 
-	FlexNode Header()
+	CardNode Header()
 	{
-		return Flex_(gui::FlexDirection::Row, 12)
+		return Card_(gui::FlexDirection::Row, 12)
 			.AlignItems(gui::FlexAlign::Center)
 			.Background("#FFFFFFFF")
 			.Corner(12)
@@ -51,7 +51,7 @@ namespace
 			});
 	}
 
-	FlexNode Sidebar()
+	CardNode Sidebar()
 	{
 		return Card(gui::FlexDirection::Column, 8)
 			.Children({
@@ -63,7 +63,7 @@ namespace
 			});
 	}
 
-	FlexNode ChartCard()
+	CardNode ChartCard()
 	{
 		auto bars = Flex_(gui::FlexDirection::Row, 10)
 			.AlignItems(gui::FlexAlign::End)
@@ -84,7 +84,7 @@ namespace
 			});
 	}
 
-	FlexNode StatCard(const wchar_t *title, const wchar_t *value, const char *accent)
+	CardNode StatCard(const wchar_t *title, const wchar_t *value, const char *accent)
 	{
 		return Card(gui::FlexDirection::Column, 6)
 			.Children({

@@ -4,6 +4,7 @@
 #include <winrt/Windows.UI.h>
 
 #include <cstdint>
+#include <cmath>
 #include <string>
 
 namespace gui
@@ -12,6 +13,13 @@ namespace gui
     using winrt::Windows::Foundation::Rect;
     using winrt::Windows::Foundation::Size;
     using winrt::Windows::UI::Color;
+
+    /// DIP → 物理像素。布局统一 DIP，视觉树统一物理像素、根视觉不缩放；
+    /// 取整让视觉落在整数像素上，合成器对 surface 才是 1:1 采样，文字不会被二次插值。
+    inline float DipToPx(double dip, float scale) noexcept
+    {
+        return static_cast<float>(std::round(dip * static_cast<double>(scale)));
+    }
 
     /// 与 WinUI3 一致：Collapsed 不参与布局也不命中测试
     enum class Visibility

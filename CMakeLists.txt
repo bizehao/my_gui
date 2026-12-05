@@ -51,6 +51,7 @@ set_source_files_properties(res/Resource.rct PROPERTIES LANGUAGE RC)
 add_library(gui STATIC
     # Core：无依赖的基础类型与控件基类
     src/Core/Control.cpp
+    src/Core/ContentControl.cpp
     # Window / Dialog 共享的 Composition 渲染宿主（管线 + 帧循环 + 指针分发）
     src/Core/CompositionHost.cpp
     # Layout：布局基类与具体布局
@@ -65,6 +66,7 @@ add_library(gui STATIC
     src/Animation/HoverAnimation.cpp
     # Controls：具体控件与容器
     src/Controls/Button.cpp
+    src/Controls/Card.cpp
     src/Controls/Slider.cpp
     src/Controls/ScrollView.cpp
     src/Controls/VirtualListView.cpp

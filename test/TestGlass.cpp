@@ -98,7 +98,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 					.Foreground("#99000000"),
 
 				//==================== 卡片一：设置 ====================
-				GlassCard(Flex_(FlexDirection::Column, 14, 0))
+				GlassCard(Card_(FlexDirection::Column, 14, 0))
 					.Children({
 						Text_(L"外观")
 							.FontSize(17)
@@ -135,7 +135,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 					}),
 
 				//==================== 卡片二：时钟 + 操作 ====================
-				GlassCard(Flex_(FlexDirection::Row, 0, 24))
+				GlassCard(Card_(FlexDirection::Row, 0, 24))
 					.Children({
 						Clock_()
 							.Size(150, 150)
@@ -166,7 +166,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 					}),
 
 				//==================== 卡片三：材质色板 ====================
-				GlassCard(Flex_(FlexDirection::Column, 12, 0))
+				GlassCard(Card_(FlexDirection::Column, 12, 0))
 					.Children({
 						Text_(L"材质")
 							.FontSize(17)

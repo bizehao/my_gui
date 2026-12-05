@@ -34,7 +34,7 @@ namespace gui
 
 		winrt::Windows::UI::Composition::SpriteVisual GetRootVisual() const
 		{
-			return m_host.m_visual_root;
+			return m_host.m_rootVisual;
 		}
 
 		/// 显示（默认 SW_SHOW）。必须 Create 成功后调用。

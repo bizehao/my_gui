@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gui/Core/Control.h"
+#include "gui/Core/ContentControl.h"
 
 #include <cstdint>
 #include <memory>
@@ -33,7 +33,7 @@ namespace gui
     ///   * ScrollTo / ScrollBy / HorizontalOffset / ViewChanged 等对外 API。
     ///
     /// 暂不支持：惯性、缩放（ZoomMode）、触摸平移、RTL。
-    class ScrollView : public Control
+    class ScrollView : public ContentControl
     {
     public:
         ScrollView();
@@ -97,7 +97,7 @@ namespace gui
         Size MeasureOverride(Size availableSize) override;
         Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
         Control *HitTest(Point pointInRoot) override;
-        void RenderOverride() override;
+        void RenderChildren() override;
 
         void OnPointerPressed(PointerArgs &args) override;
         void OnPointerMoved(PointerArgs &args) override;

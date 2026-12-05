@@ -25,10 +25,10 @@ namespace
 	// 小工具
 	//====================================================================
 
-	/// 白底圆角卡片（Flex 容器 + 统一的内边距 / 描边）
-	FlexNode Card(FlexDirection direction = FlexDirection::Column, float gap = 0.0f)
+	/// 白底圆角卡片（Card 容器 + 统一的内边距 / 描边 / 投影）
+	CardNode Card(FlexDirection direction = FlexDirection::Column, float gap = 0.0f)
 	{
-		return Flex_(direction, gap)
+		return Card_(direction, gap)
 			.Padding(14)
 			.Background("#FFFFFFFF")
 			.Corner(12)
@@ -42,13 +42,13 @@ namespace
 		return Text_(std::move(text)).FontSize(size).Foreground("#FF6B7280");
 	}
 
-	/// 标签按钮的四态样式：悬停 / 按下的配色交给样式层，不用逐个 setter
+	/// 标签按钮的四态样式：悬停 / 按下的背景交给样式层，文字颜色是控件自身属性
 	gui::ControlStyle TagStyle()
 	{
 		gui::ControlStyle style;
-		style.normal.Background(gui::Colors::FromHex(L"#FFE8EDFD")).Foreground(gui::Colors::FromHex(L"#FF3B4FD8"));
+		style.normal.Background(gui::Colors::FromHex(L"#FFE8EDFD"));
 		style.pointerOver.Background(gui::Colors::FromHex(L"#FFD8E0FB"));
-		style.pressed.Background(gui::Colors::FromHex(L"#FFC6D3FA")).Foreground(gui::Colors::FromHex(L"#FF2B3CA8"));
+		style.pressed.Background(gui::Colors::FromHex(L"#FFC6D3FA"));
 		return style;
 	}
 
@@ -90,7 +90,7 @@ namespace
 	//====================================================================
 	// 侧栏：Column 方向，底部用 grow 占位把版本号压到最下方
 	//====================================================================
-	FlexNode MakeSidebar()
+	CardNode MakeSidebar()
 	{
 		auto sidebar = Card(FlexDirection::Column, 10)
 			.Background("#D9FFFFFF")
@@ -158,7 +158,7 @@ namespace
 	//====================================================================
 	// 柱状图卡片：柱子高度固定，容器 AlignItems = End 让它们贴底
 	//====================================================================
-	FlexNode MakeChart()
+	CardNode MakeChart()
 	{
 		auto bars = Flex_(FlexDirection::Row, 14)
 			.AlignItems(FlexAlign::End)
@@ -184,7 +184,7 @@ namespace
 	//====================================================================
 	// 标签云：Wrap 换行 + AlignContent 控制行的分布
 	//====================================================================
-	FlexNode MakeTagCard()
+	CardNode MakeTagCard()
 	{
 		auto tags = Flex_(FlexDirection::Row, 8)
 			.Wrap(FlexWrap::Wrap)
@@ -200,6 +200,7 @@ namespace
 			tags.Child(
 				Button_(name)
 					.Style(TagStyle())
+					.Foreground("#FF3B4FD8")
 					.Height(32)
 					.FontSize(12)
 					.Corner(16));
@@ -214,7 +215,7 @@ namespace
 	//====================================================================
 	// 任务进度：进度条内部用 basis 固定填充段，grow 吃掉剩余部分
 	//====================================================================
-	FlexNode MakeTaskCard()
+	CardNode MakeTaskCard()
 	{
 		auto card = Card(FlexDirection::Column, 12);
 		card.Child(Text_(L"任务进度").FontSize(14).Foreground("#FF1B2333"));
@@ -266,7 +267,7 @@ namespace
 	//====================================================================
 	// align-self 演示：容器 AlignItems = Center，三个色块各自覆写
 	//====================================================================
-	FlexNode MakeAlignSelfStrip()
+	CardNode MakeAlignSelfStrip()
 	{
 		return Card(FlexDirection::Row, 16)
 			.AlignItems(FlexAlign::Center)

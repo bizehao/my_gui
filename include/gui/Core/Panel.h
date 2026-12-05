@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gui/Core/Control.h"
+#include "gui/Core/ContentControl.h"
 #include "gui/Core/Layout.h"
 
 #include <cstddef>
@@ -21,7 +21,7 @@ namespace gui
     /// 必须在 UI 线程使用。
     ///
     /// 本头文件只声明接口；实现见 src/Panel.cpp。
-    class Panel : public Control
+    class Panel final : public ContentControl
     {
     public:
         Panel();
@@ -54,7 +54,7 @@ namespace gui
         void VisitChildren(const std::function<void(Control &)> &visitor) override;
         Size MeasureOverride(Size availableSize) override;
         Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
-        void RenderOverride() override;
+        void RenderChildren() override;
 
         void OnAttached() override;
         void OnDetached() override;
@@ -62,8 +62,6 @@ namespace gui
     private:
         class Context; ///< 私有布局上下文（实现 LayoutContext），定义见 Panel.cpp
 
-        void AttachChildVisual(Control &child);
-        void DetachChildVisual(Control &child);
         /// 供内部 Context 在 Layout 失效时调用，请求宿主下一帧重新布局
         void InvalidateMeasureFromContext();
 

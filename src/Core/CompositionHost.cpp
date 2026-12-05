@@ -37,35 +37,6 @@ namespace gui
 			m_compositor = winrt::Windows::UI::Composition::Compositor();
 		}
 
-		auto interop = m_compositor.as<ABI::Windows::UI::Composition::Desktop::ICompositorDesktopInterop>();
-		auto r = reinterpret_cast<ABI::Windows::UI::Composition::Desktop::IDesktopWindowTarget**>(
-			winrt::put_abi(m_winTarget));
-		interop->CreateDesktopWindowTarget(hwnd, false, r);
-
-		RECT rc{};
-		::GetClientRect(hwnd, &rc);
-		m_clientSize = Size{ static_cast<float>(rc.right - rc.left),
-							 static_cast<float>(rc.bottom - rc.top) };
-
-		m_visual_root = m_compositor.CreateSpriteVisual();
-		m_visual_root.RelativeSizeAdjustment({ 1.0f, 1.0f });
-		m_visual_root.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0xFF, 0xFF, 0xFF, 0xFF }));
-		m_winTarget.Root(m_visual_root);
-
-		// 背景层：默认铺不透明白，垫在根 Panel 之下（无 Acrylic 时的窗口底色）。
-		// 开启 Acrylic 后由 SetBackdrop 换成 HostBackdropBrush + 色调，或保持透明交给 DWM。
-		m_backdropTint = m_compositor.CreateSpriteVisual();
-		m_backdropTint.RelativeSizeAdjustment({ 1.0f, 1.0f });
-		m_backdropTint.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0xCC, 0xF3, 0xF3, 0xF3 }));
-		m_backdropTint.IsVisible(false);
-		// 先插色调、再插底色：InsertAtBottom 插到索引 0，最终顺序为 [底色, 色调, 内容...]
-		m_visual_root.Children().InsertAtBottom(m_backdropTint);
-
-		m_panel = std::make_shared<Panel>();
-		m_panel->Name(L"RootPanel");
-		m_panel->Layout(std::make_shared<FrameLayout>());
-		m_panel->Attach(this, m_visual_root); // 把本 host（UiHost）传给 Panel，子元素沿 Panel 拿到同一 host
-
 		// Determine the DPI to use, according to the DPI awareness mode
 		DPI_AWARENESS dpiAwareness = GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext());
 		switch (dpiAwareness)
@@ -80,13 +51,43 @@ namespace gui
 			m_dpi = GetDpiForWindow(m_hwnd);
 			break;
 		}
+
+		auto interop = m_compositor.as<ABI::Windows::UI::Composition::Desktop::ICompositorDesktopInterop>();
+		auto r = reinterpret_cast<ABI::Windows::UI::Composition::Desktop::IDesktopWindowTarget**>(
+			winrt::put_abi(m_winTarget));
+		interop->CreateDesktopWindowTarget(hwnd, false, r);
+
+		RECT rc{};
+		::GetClientRect(hwnd, &rc);
+		m_clientSize = Size{ static_cast<float>(rc.right - rc.left),
+							 static_cast<float>(rc.bottom - rc.top) };
+
+		m_rootVisual = m_compositor.CreateSpriteVisual();
+		m_rootVisual.RelativeSizeAdjustment({ 1.0f, 1.0f });
+		m_rootVisual.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0xFF, 0xFF, 0xFF, 0xFF }));
+		m_winTarget.Root(m_rootVisual);
+
+		// 背景层：默认铺不透明白，垫在根 Panel 之下（无 Acrylic 时的窗口底色）。
+		// 开启 Acrylic 后由 SetBackdrop 换成 HostBackdropBrush + 色调，或保持透明交给 DWM。
+		m_backdropTint = m_compositor.CreateSpriteVisual();
+		m_backdropTint.RelativeSizeAdjustment({ 1.0f, 1.0f });
+		m_backdropTint.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0xCC, 0xF3, 0xF3, 0xF3 }));
+		m_backdropTint.IsVisible(false);
+		// 先插色调、再插底色：InsertAtBottom 插到索引 0，最终顺序为 [底色, 色调, 内容...]
+		m_rootVisual.Children().InsertAtBottom(m_backdropTint);
+
+		m_panel = std::make_shared<Panel>();
+		m_panel->Name(L"RootPanel");
+		m_panel->Layout(std::make_shared<FrameLayout>());
+		m_panel->Attach(this, m_rootVisual); // 把本 host（UiHost）传给 Panel，子元素沿 Panel 拿到同一 host
+
 		RequestLayout();
 		RequestRender();
 	}
 
 	void CompositionHost::SetBackdrop(bool acrylic, bool systemAcrylic)
 	{
-		if (!m_visual_root)
+		if (!m_rootVisual)
 		{
 			return;
 		}
@@ -96,7 +97,7 @@ namespace gui
 		if (!acrylic)
 		{
 			// 恢复默认的不透明白底
-			m_visual_root.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0xFF, 0xFF, 0xFF, 0xFF }));
+			m_rootVisual.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0xFF, 0xFF, 0xFF, 0xFF }));
 			m_backdropTint.IsVisible(false);
 			return;
 		}
@@ -104,13 +105,13 @@ namespace gui
 		if (systemAcrylic)
 		{
 			// DWM 系统背景已经在窗口后面做模糊和色调，这层保持透明避免叠两层
-			m_visual_root.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0x00, 0x00, 0x00, 0x00 }));
+			m_rootVisual.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0x00, 0x00, 0x00, 0x00 }));
 			m_backdropTint.IsVisible(false);
 			return;
 		}
 
 		// Win10 回退：HostBackdropBrush 采样窗口背后的内容做模糊，再盖一层浅色色调
-		m_visual_root.Brush(m_compositor.CreateHostBackdropBrush());
+		m_rootVisual.Brush(m_compositor.CreateHostBackdropBrush());
 		m_backdropTint.IsVisible(true);
 	}
 
@@ -225,7 +226,7 @@ namespace gui
 
 	void CompositionHost::RunFrame()
 	{
-		if (!m_panel || !m_visual_root)
+		if (!m_panel || !m_rootVisual)
 		{
 			return;
 		}
@@ -522,9 +523,7 @@ namespace gui
 		if (m_panel)
 		{
 			m_panel->SyncVisualRecursive();
-			m_panel->MarkMeasureDirty();
 		}
-		RequestRender();
 	}
 
 	float CompositionHost::GetDpiScale() const noexcept

@@ -61,7 +61,7 @@ namespace gui
         // Parent() 会抛 RO_E_CLOSED，而析构期抛异常会直接 terminate。
         for (auto &c : m_children)
         {
-            DetachChildVisual(*c);
+            DetachChild(*c);
         }
         m_children.clear();
 
@@ -92,7 +92,7 @@ namespace gui
         Control &added = *m_children.back();
         if (IsAttached())
         {
-            AttachChildVisual(added);
+            AttachChild(added);
         }
         Control::InvalidateMeasure();
     }
@@ -107,7 +107,7 @@ namespace gui
         {
             if (it->get() == child)
             {
-                DetachChildVisual(**it);
+                DetachChild(**it);
                 m_children.erase(it);
                 Control::InvalidateMeasure();
                 return;
@@ -123,7 +123,7 @@ namespace gui
         }
         for (auto &c : m_children)
         {
-            DetachChildVisual(*c);
+            DetachChild(*c);
         }
         m_children.clear();
         Control::InvalidateMeasure();
@@ -218,7 +218,7 @@ namespace gui
         }
     }
 
-    void Panel::RenderOverride()
+    void Panel::RenderChildren()
     {
         // 逐个子元素 Render。每个子元素内部 Render 会自己判断 IsRenderDirty + 递归
         for (auto &c : m_children)
@@ -242,7 +242,7 @@ namespace gui
     {
         for (auto &c : m_children)
         {
-            AttachChildVisual(*c);
+            AttachChild(*c);
         }
     }
 
@@ -250,34 +250,7 @@ namespace gui
     {
         for (auto &c : m_children)
         {
-            DetachChildVisual(*c);
-        }
-    }
-
-    //====================================================================
-    // 视觉挂载（组合树父子关系）
-    //====================================================================
-
-    void Panel::AttachChildVisual(Control &child)
-    {
-        if (!IsAttached())
-        {
-            return;
-        }
-        // 设置父指针，让子元素能冒泡 dirty 标志到根
-        child.m_parent = this;
-        // 子元素必须拿到同一个 UiHost，才能在改样式 / AddChild 时冒泡 RequestLayout/RequestRender。
-        child.Attach(m_uiHost, m_visual);
-    }
-
-    void Panel::DetachChildVisual(Control &child)
-    {
-        // 断开父指针，并让子控件真正从视觉树上摘下（移除的是它挂在 Panel 上的
-        // m_shapeVisual，而不是内部那个 SpriteVisual），同时清空它持有的宿主指针
-        child.m_parent = nullptr;
-        if (child.IsAttached())
-        {
-            child.Detach();
+            DetachChild(*c);
         }
     }
 } // namespace gui

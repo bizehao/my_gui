@@ -71,6 +71,8 @@ namespace gui
         void OnAttached() override;
         void OnDetached() override;
 
+        void OnPseudoClassChanged(PseudoClass value, bool on) override;
+
         void OnPointerPressed(PointerArgs &args) override;
         void OnPointerMoved(PointerArgs &args) override;
         void OnPointerReleased(PointerArgs &args) override;

@@ -59,7 +59,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 				: std::format(L"已选择第 {} 行", index + 1));
 		});
 
-	auto card = Flex_(gui::FlexDirection::Column, 0)
+	auto card = Card_(gui::FlexDirection::Column, 0)
 		.Background("#FFFFFFFF")
 		.Corner(12)
 		.Border(1, "#FFE5E7EB")

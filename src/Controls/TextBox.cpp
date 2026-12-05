@@ -757,7 +757,7 @@ namespace gui
         const float h = static_cast<float>(ActualHeight());
         if (w <= 0.0f || h <= 0.0f) return;
 
-        D2D::SurfaceDrawScope draw(m_surface, m_visual, w, h, DpiScale());
+        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, w, h, DpiScale());
         if (!draw) return;
 
         auto pad = Padding();

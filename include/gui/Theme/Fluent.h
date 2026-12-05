@@ -115,7 +115,8 @@ namespace gui::fluent
     }
 
     /// 生成按钮的四态样式表：普通 / 悬停 / 按下 / 禁用，全部取自 Fluent 资源。
-    /// Button 默认外观由它驱动，不再逐项写 Background / BorderColor / Foreground。
+    /// 只包含合成层可表达的外观（背景 / 描边）；前景色属于文案自绘内容，
+    /// 由 Button 自己按 ButtonStateColors() 的状态取色。
     inline ControlStyle ButtonStyle(bool accent)
     {
         ControlStyle style;
@@ -123,24 +124,20 @@ namespace gui::fluent
         style.normal
             .Background(accent ? AccentButtonNormal.background : ButtonNormal.background)
             .BorderColor(accent ? AccentButtonNormal.border : ButtonNormal.border)
-            .Foreground(accent ? AccentButtonNormal.foreground : ButtonNormal.foreground)
             .BorderThickness(ControlBorderThickness)
             .CornerRadius(ControlCornerRadius);
 
         style.pointerOver
             .Background(accent ? AccentButtonPointerOver.background : ButtonPointerOver.background)
-            .BorderColor(accent ? AccentButtonPointerOver.border : ButtonPointerOver.border)
-            .Foreground(accent ? AccentButtonPointerOver.foreground : ButtonPointerOver.foreground);
+            .BorderColor(accent ? AccentButtonPointerOver.border : ButtonPointerOver.border);
 
         style.pressed
             .Background(accent ? AccentButtonPressed.background : ButtonPressed.background)
-            .BorderColor(accent ? AccentButtonPressed.border : ButtonPressed.border)
-            .Foreground(accent ? AccentButtonPressed.foreground : ButtonPressed.foreground);
+            .BorderColor(accent ? AccentButtonPressed.border : ButtonPressed.border);
 
         style.disabled
             .Background(accent ? AccentButtonDisabled.background : ButtonDisabled.background)
-            .BorderColor(accent ? AccentButtonDisabled.border : ButtonDisabled.border)
-            .Foreground(accent ? AccentButtonDisabled.foreground : ButtonDisabled.foreground);
+            .BorderColor(accent ? AccentButtonDisabled.border : ButtonDisabled.border);
 
         return style;
     }

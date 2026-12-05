@@ -28,6 +28,35 @@ namespace gui
         // 应用新样式时重置前景覆盖标记：Accent 切换应能看到对应的状态前景色
         m_foregroundOverridden = false;
         Style(fluent::ButtonStyle(m_accent));
+        // 前景色属于自绘内容，强调色切换后必须重画文案
+        InvalidateRender();
+    }
+
+    Color Button::CurrentForeground() const
+    {
+        // 禁用态优先：无论是否覆盖过前景色，都使用 Fluent 禁用色
+        if (!IsEnabled())
+        {
+            return fluent::ButtonStateColors(m_accent, false, false, false).foreground;
+        }
+        if (m_foregroundOverridden)
+        {
+            return m_foreground;
+        }
+        return fluent::ButtonStateColors(m_accent, true,
+            HasPseudoClass(PseudoClass::Pressed),
+            HasPseudoClass(PseudoClass::PointerOver)).foreground;
+    }
+
+    void Button::OnPseudoClassChanged(PseudoClass value, bool on)
+    {
+        (void)value;
+        (void)on;
+        // 只有文案颜色真的变化时才重画；背景 / 描边由样式层直接同步到合成视觉。
+        if (!m_hasDrawnForeground || !fluent::SameColor(CurrentForeground(), m_lastDrawnForeground))
+        {
+            InvalidateRender();
+        }
     }
 
     Button::~Button() = default;
@@ -208,7 +237,7 @@ namespace gui
         }
 
         // 创建 / 缩放绘制表面、BeginDraw / EndDraw、擦透明都由作用域统一处理
-        D2D::SurfaceDrawScope draw(m_surface, m_visual, contentW, contentH, DpiScale());
+        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, contentW, contentH, DpiScale());
         if (!draw)
         {
             return;
@@ -220,21 +249,10 @@ namespace gui
         const float x = (contentW - tm.width) * 0.5f;
         const float y = (contentH - tm.height) * 0.5f;
 
-        // 前景：禁用固定用 Fluent 禁用色；用户显式设过前景时用用户色；
-        // 否则取当前伪类状态在样式表中声明的前景色
-        Color fg;
-        if (!IsEnabled())
-        {
-            fg = fluent::TextFillColorDisabled;
-        }
-        else if (m_foregroundOverridden)
-        {
-            fg = m_foreground;
-        }
-        else
-        {
-            fg = ResolveStyleProperty(&PseudoStyle::foreground, m_foreground);
-        }
+        // 前景：启用状态 / 用户覆盖 / 伪类状态共同决定，由控件自己解析
+        const Color fg = CurrentForeground();
+        m_lastDrawnForeground = fg;
+        m_hasDrawnForeground = true;
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
         draw->CreateSolidColorBrush(Colors::ToD2DColor(fg), brush.GetAddressOf());

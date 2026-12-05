@@ -60,22 +60,14 @@ namespace gui
         return v != 0 && (static_cast<uint32_t>(set) & v) == v;
     }
 
-    struct ShadowStyle
-    {
-        float blurRadius = 0.0f;
-        float opacity = 0.22f;
-        float offsetY = 4.0f;
-    };
-
-    /// 各视觉属性未在任何样式中声明时的默认值；前景色默认值由具体控件提供。
+    /// 各视觉属性未在任何样式中声明时的默认值。
+    /// 前景色属于控件自绘内容，由具体控件自己提供，不进入样式层。
     inline constexpr Color DefaultBackgroundColor{ 0, 0, 0, 0 };
     inline constexpr Color DefaultBorderColor{ 0, 0, 0, 0 };
     inline constexpr Thickness DefaultBorderThickness{};
     inline constexpr float DefaultCornerRadius = 0.0f;
     inline constexpr float DefaultOpacity = 1.0f;
     inline constexpr bool DefaultClipToBounds = false;
-    inline constexpr ShadowStyle DefaultShadow{};
-    inline constexpr float DefaultBackdropBlur = 0.0f;
 
     /// 单个伪类状态下要覆盖的视觉属性。全部可选：未设置的项不参与覆盖。
     struct PseudoStyle
@@ -86,9 +78,6 @@ namespace gui
         std::optional<float> cornerRadius;
         std::optional<float> opacity;
         std::optional<bool> clipToBounds;
-        std::optional<Color> foreground;
-        std::optional<ShadowStyle> shadow;
-        std::optional<float> backdropBlur;
 
         PseudoStyle &Background(Color value) { background = value; return *this; }
         PseudoStyle &BorderColor(Color value) { borderColor = value; return *this; }
@@ -97,22 +86,14 @@ namespace gui
         PseudoStyle &CornerRadius(float value) { cornerRadius = value; return *this; }
         PseudoStyle &Opacity(float value) { opacity = value; return *this; }
         PseudoStyle &ClipToBounds(bool value) { clipToBounds = value; return *this; }
-        PseudoStyle &Foreground(Color value) { foreground = value; return *this; }
-        PseudoStyle &Shadow(ShadowStyle value) { shadow = value; return *this; }
-        PseudoStyle &Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f)
-        {
-            shadow = ShadowStyle{ blurRadius, opacity, offsetY };
-            return *this;
-        }
-        PseudoStyle &BackdropBlur(float value) { backdropBlur = value; return *this; }
     };
 
     /// 四态样式表。
     ///
     ///   ControlStyle s;
-    ///   s.normal.Background(...).Foreground(...);
+    ///   s.normal.Background(...);
     ///   s.pointerOver.Background(...);
-    ///   control.Style(s);
+    ///   control.Style(s);          // 前景色等自绘属性走控件自身 setter
     struct ControlStyle
     {
         PseudoStyle normal;

@@ -126,7 +126,7 @@ namespace gui
         HWND m_hwnd = nullptr;
         winrt::Windows::UI::Composition::Desktop::DesktopWindowTarget m_winTarget{ nullptr };
         winrt::Windows::UI::Composition::Compositor m_compositor{ nullptr };
-        winrt::Windows::UI::Composition::SpriteVisual m_visual_root{ nullptr };
+        winrt::Windows::UI::Composition::SpriteVisual m_rootVisual{ nullptr };
         /// 背景层：默认不透明；Acrylic 时换成 HostBackdropBrush（下方）
         /// 并在其上叠一层色调（m_backdropTint）。
         winrt::Windows::UI::Composition::SpriteVisual m_backdropTint{ nullptr };

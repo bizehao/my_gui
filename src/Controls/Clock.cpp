@@ -153,7 +153,7 @@ namespace gui
         }
 
         // 创建 / 缩放绘制表面、BeginDraw / EndDraw、擦透明都由作用域统一处理
-        D2D::SurfaceDrawScope draw(m_surface, m_visual, widthDip, heightDip, DpiScale());
+        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, widthDip, heightDip, DpiScale());
         if (!draw)
         {
             return;

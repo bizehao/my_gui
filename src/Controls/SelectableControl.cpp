@@ -232,7 +232,7 @@ namespace gui
             return;
         }
 
-        D2D::SurfaceDrawScope draw(m_surface, m_visual, contentW, contentH, DpiScale());
+        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, contentW, contentH, DpiScale());
         if (!draw)
         {
             return;
@@ -261,6 +261,14 @@ namespace gui
         draw->DrawTextLayout({ tx, ty }, m_textLayout.Get(), brush.Get());
     }
 
+    void SelectableControl::OnPseudoClassChanged(PseudoClass value, bool on)
+    {
+        (void)value;
+        (void)on;
+        // 选择标记和禁用文案都由 D2D 自绘，颜色随悬停 / 按下 / 禁用变化。
+        InvalidateRender();
+    }
+
     //====================================================================
     // 指针 / 键盘
     //====================================================================
@@ -270,13 +278,11 @@ namespace gui
         (void)args;
         SetPseudoClass(PseudoClass::Pressed, true);
         EnsureKeyboardFocus();
-        InvalidateRender();
     }
 
     void SelectableControl::OnPointerMoved(PointerArgs &args)
     {
-        Control::OnPointerMoved(args); // 维护 PointerOver
-        InvalidateRender();            // 标记是 D2D 自绘，悬停态需要重画
+        Control::OnPointerMoved(args); // 维护 PointerOver（变化时会触发重绘钩子）
     }
 
     void SelectableControl::OnPointerReleased(PointerArgs &args)
@@ -286,7 +292,6 @@ namespace gui
 
         SetPseudoClass(PseudoClass::Pressed, false);
         SetPseudoClass(PseudoClass::PointerOver, releasedInside);
-        InvalidateRender();
 
         if (wasPressed && releasedInside)
         {

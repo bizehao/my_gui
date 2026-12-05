@@ -40,6 +40,7 @@
 #include "gui/Core/Types.h"
 #include "gui/Animation/HoverAnimation.h"
 #include "gui/Controls/Button.h"
+#include "gui/Controls/Card.h"
 #include "gui/Controls/Clock.h"
 #include "gui/Controls/ScrollView.h"
 #include "gui/Controls/Slider.h"
@@ -179,17 +180,6 @@ namespace gui::ui
 			gui::HoverAnimation::SetScale(*get_self().self, factor);
 			return get_self();
 		}
-
-		/// 投影：模糊半径 / 不透明度 / Y 偏移
-		D& Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f)
-		{
-			UpdateNormalStyle([=](gui::PseudoStyle& s) { s.Shadow(blurRadius, opacity, offsetY); });
-			return get_self();
-		}
-		D& ClearShadow() { UpdateNormalStyle([](gui::PseudoStyle& s) { s.Shadow(0.0f); }); return get_self(); }
-		/// 毛玻璃：模糊控件背后的内容（需配合半透明 Background）
-		D& BackdropBlur(float radius) { UpdateNormalStyle([radius](gui::PseudoStyle& s) { s.BackdropBlur(radius); }); return get_self(); }
-		D& ClearBackdropBlur() { UpdateNormalStyle([](gui::PseudoStyle& s) { s.BackdropBlur(0.0f); }); return get_self(); }
 
 		//==================== 逃生口 ====================
 
@@ -601,6 +591,69 @@ namespace gui::ui
 	};
 
 	//==================================================================
+	// Card 专用节点（单内容容器；内容默认用 FlexLayout 承载，叠加投影 / 毛玻璃）
+	//==================================================================
+
+	/// 卡片容器节点：底层是单内容容器 gui::Card，内容是一个 FlexLayout 的 Panel，
+	/// 因此对使用者而言仍可像 FlexNode 一样挂多个子项。
+	struct CardNode : public Node<CardNode>
+	{
+		std::shared_ptr<gui::Card> self = std::make_shared<gui::Card>();
+		std::shared_ptr<gui::Panel> content = std::make_shared<gui::Panel>();
+		std::shared_ptr<gui::FlexLayout> layout = std::make_shared<gui::FlexLayout>();
+
+		CardNode(gui::FlexDirection direction = gui::FlexDirection::Row,
+			float rowGap = 0.0f, float columnGap = 0.0f)
+		{
+			layout->Direction(direction);
+			layout->RowGap(rowGap);
+			layout->ColumnGap(columnGap);
+			content->Layout(layout);
+			self->Content(content);
+		}
+
+		//==================== 容器属性 ====================
+
+		CardNode &Direction(FlexDirection value) { layout->Direction(value); return *this; }
+		CardNode &Wrap(FlexWrap value) { layout->Wrap(value); return *this; }
+		CardNode &JustifyContent(FlexJustify value) { layout->JustifyContent(value); return *this; }
+		CardNode &AlignItems(FlexAlign value) { layout->AlignItems(value); return *this; }
+		CardNode &AlignContent(FlexAlign value) { layout->AlignContent(value); return *this; }
+		CardNode &RowGap(float value) { layout->RowGap(value); return *this; }
+		CardNode &ColumnGap(float value) { layout->ColumnGap(value); return *this; }
+		/// 行间距与列间距一起设置
+		CardNode &Gap(float value) { layout->RowGap(value); layout->ColumnGap(value); return *this; }
+
+		//==================== 子项 ====================
+
+		CardNode &Child(const FlexItem &item)
+		{
+			item.AttachTo(*layout);
+			if (item.control) content->AddChild(item.control);
+			return *this;
+		}
+
+		CardNode &Children(std::initializer_list<FlexItem> items)
+		{
+			for (const FlexItem &item : items) Child(item);
+			return *this;
+		}
+
+		//==================== 合成特效 ====================
+
+		/// 投影：模糊半径 / 不透明度 / Y 偏移
+		CardNode &Shadow(float blurRadius, float opacity = 0.22f, float offsetY = 4.0f)
+		{
+			self->Shadow(blurRadius, opacity, offsetY);
+			return *this;
+		}
+		CardNode &ClearShadow() { self->Shadow(gui::ShadowStyle{}); return *this; }
+		/// 毛玻璃：模糊控件背后的内容（需配合半透明 Background）
+		CardNode &BackdropBlur(float radius) { self->BackdropBlur(radius); return *this; }
+		CardNode &ClearBackdropBlur() { self->BackdropBlur(0.0f); return *this; }
+	};
+
+	//==================================================================
 	// Grid 专用节点
 	//==================================================================
 
@@ -779,6 +832,18 @@ namespace gui::ui
 	inline FlexNode Flex_(gui::FlexDirection direction, float rowGap, float columnGap)
 	{
 		return FlexNode(direction, rowGap, columnGap);
+	}
+
+	/// 卡片容器节点：默认 FlexLayout；gap 同时作为行间距与列间距
+	inline CardNode Card_(gui::FlexDirection direction = gui::FlexDirection::Row, float gap = 0.0f)
+	{
+		return CardNode(direction, gap, gap);
+	}
+
+	/// 卡片容器节点：分别指定行间距与列间距
+	inline CardNode Card_(gui::FlexDirection direction, float rowGap, float columnGap)
+	{
+		return CardNode(direction, rowGap, columnGap);
 	}
 
 	/// Grid 容器节点（WinUI 语义：显式行列 + Auto/Pixel/Star）

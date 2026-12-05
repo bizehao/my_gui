@@ -115,13 +115,12 @@ Control *ScrollView::Content() const noexcept
 
 void ScrollView::AttachContentVisual()
 {
-    if (!m_content || !IsAttached())
+    if (!m_content)
     {
         return;
     }
-    // 与 Panel 一致：先建立父指针（dirty 冒泡），再把子视觉挂到本控件的视觉下
-    m_content->m_parent = this;
-    m_content->Attach(m_uiHost, m_visual);
+    // 与 Panel 一致：先建立父指针（dirty 冒泡），再把子视觉挂到本控件的内容视觉下
+    AttachChild(*m_content);
 }
 
 void ScrollView::DetachContentVisual()
@@ -130,11 +129,7 @@ void ScrollView::DetachContentVisual()
     {
         return;
     }
-    m_content->m_parent = nullptr;
-    if (m_content->IsAttached())
-    {
-        m_content->Detach();
-    }
+    DetachChild(*m_content);
 }
 
 //====================================================================
@@ -710,12 +705,12 @@ ScrollView::BarMetrics ScrollView::HorizontalBarMetrics() const
 
 void ScrollView::EnsureBarVisuals()
 {
-    if (m_vBarVisual || !m_shapeVisual)
+    if (m_vBarVisual || !m_elementVisual)
     {
         return;
     }
 
-    auto compositor = m_shapeVisual.Compositor();
+    auto compositor = m_elementVisual.Compositor();
     // WinUI3 亮色主题：半透明黑滑块，静止细线、悬停变粗变深
     const Color thumbColor{ 0x73, 0x00, 0x00, 0x00 };
 
@@ -737,9 +732,9 @@ void ScrollView::EnsureBarVisuals()
         m_hBarVisual.Shapes().Append(shape);
     }
 
-    // 滚动条必须盖在内容之上：内容是 m_visual 的子视觉，这里插入到 m_shapeVisual 顶层
-    m_shapeVisual.Children().InsertAtTop(m_vBarVisual);
-    m_shapeVisual.Children().InsertAtTop(m_hBarVisual);
+    // 滚动条必须盖在内容之上：内容是 m_contentVisual 的子视觉，这里插入到 m_elementVisual 顶层
+    m_elementVisual.Children().InsertAtTop(m_vBarVisual);
+    m_elementVisual.Children().InsertAtTop(m_hBarVisual);
 
     // WinUI3 默认不显示滚动条：滚动 / 悬停时才淡入；显式 Visible 模式常驻
     m_vBarVisual.Opacity(
@@ -785,7 +780,7 @@ void ScrollView::UpdateBars()
         m_appliedBarThickness > 0.0f ? m_appliedBarThickness : thickness;
     const bool animate = std::abs(fromThickness - thickness) > 0.01f;
     m_appliedBarThickness = thickness;
-    const Compositor compositor = m_shapeVisual.Compositor();
+    const Compositor compositor = m_elementVisual.Compositor();
 
     const BarMetrics v = VerticalBarMetrics();
     m_vBarVisual.IsVisible(v.visible);
@@ -882,7 +877,7 @@ void ScrollView::SetBarsVisible(bool visible)
     }
 
     const float target = visible ? 1.0f : 0.0f;
-    const Compositor compositor = m_shapeVisual.Compositor();
+    const Compositor compositor = m_elementVisual.Compositor();
     auto fade = [&compositor, visible](const auto &visual, bool alwaysVisible)
     {
         if (!visual)
@@ -907,7 +902,7 @@ void ScrollView::SetBarsVisible(bool visible)
     fade(m_hBarVisual, m_hBarVisibility == ScrollBarVisibility::Visible);
 }
 
-void ScrollView::RenderOverride()
+void ScrollView::RenderChildren()
 {
     if (m_content)
     {
@@ -939,7 +934,7 @@ void ScrollView::OnDetached()
     m_barsVisible = false;
     m_appliedBarThickness = 0.0f;
 
-    // 滚动条图元随 m_shapeVisual 一起销毁，这里清引用以便换宿主后重建
+    // 滚动条图元随 m_elementVisual 一起销毁，这里清引用以便换宿主后重建
     m_vBarVisual = nullptr;
     m_hBarVisual = nullptr;
     m_vBarGeometry = nullptr;

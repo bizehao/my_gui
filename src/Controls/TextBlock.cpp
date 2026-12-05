@@ -122,7 +122,7 @@ namespace gui
 		const float height = static_cast<float>(ActualHeight());
 		if (width <= 0.0f || height <= 0.0f) return;
 
-		D2D::SurfaceDrawScope draw(m_surface, m_visual, width, height, DpiScale());
+		D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, width, height, DpiScale());
 		if (!draw) return;
 
 		Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;

@@ -163,7 +163,7 @@ namespace gui
             return;
         }
 
-        D2D::SurfaceDrawScope draw(m_surface, m_visual, contentW, contentH, DpiScale());
+        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, contentW, contentH, DpiScale());
         if (!draw)
         {
             return;
@@ -229,6 +229,14 @@ namespace gui
         draw->DrawEllipse(thumb, thumbBorderBrush.Get(), 2.0f);
     }
 
+    void Slider::OnPseudoClassChanged(PseudoClass value, bool on)
+    {
+        (void)value;
+        (void)on;
+        // 滑块颜色随悬停 / 按下 / 禁用变化，属于 D2D 自绘内容。
+        InvalidateRender();
+    }
+
     //====================================================================
     // 指针
     //====================================================================
@@ -238,18 +246,17 @@ namespace gui
         m_dragging = true;
         SetPseudoClass(PseudoClass::Pressed, true);
         ApplyValue(ValueFromPosition(args.Position.X), true, true);
-        InvalidateRender();
+        InvalidateRender(); // 拖动中滑块半径变化，即使数值没变也要重画
     }
 
     void Slider::OnPointerMoved(PointerArgs &args)
     {
-        Control::OnPointerMoved(args); // 维护 PointerOver
+        Control::OnPointerMoved(args); // 维护 PointerOver（变化时会触发重绘钩子）
 
         if (m_dragging)
         {
             ApplyValue(ValueFromPosition(args.Position.X), true, true);
         }
-        InvalidateRender();
     }
 
     void Slider::OnPointerReleased(PointerArgs &args)
@@ -262,7 +269,7 @@ namespace gui
         m_dragging = false;
         SetPseudoClass(PseudoClass::Pressed, false);
         Control::OnPointerMoved(args);
-        InvalidateRender();
+        InvalidateRender(); // 退出拖动后滑块半径恢复
     }
 
 } // namespace gui

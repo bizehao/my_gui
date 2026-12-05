@@ -24,13 +24,6 @@ namespace gui
 {
 	namespace
 	{
-		/// DIP → 物理像素。视觉树统一使用物理像素、根视觉不做缩放，
-		/// 取整让视觉落在整数像素上，合成器对 surface 才是 1:1 采样，文字不会被二次插值。
-		float Px(double dip, float scale) noexcept
-		{
-			return static_cast<float>(std::round(dip * static_cast<double>(scale)));
-		}
-
 		/// 在 [min, max] 内取值；min > max 时以 min 为准
 		float ClampSize(float value, double min, double max) noexcept
 		{
@@ -56,129 +49,30 @@ namespace gui
 			{
 				parent.as<ContainerVisual>().Children().Remove(m_elementVisual);
 			}
-			m_elementVisual = nullptr;
 		}
-		if (m_shadowVisual)
-		{
-			if (const Visual parent = m_shadowVisual.Parent())
-			{
-				parent.as<ContainerVisual>().Children().Remove(m_shadowVisual);
-			}
-			m_shadowVisual = nullptr;
-		}
-		m_dropShadow = nullptr;
-		m_shadowMaskBrush = nullptr;
-		m_shadowMaskSurface = nullptr;
-		m_shadowMaskVisual = nullptr;
-		m_shadowMaskShape = nullptr;
-		m_shadowMaskGeometry = nullptr;
-		if (m_glassVisual)
-		{
-			if (const Visual parent = m_glassVisual.Parent())
-			{
-				parent.as<ContainerVisual>().Children().Remove(m_glassVisual);
-			}
-			m_glassVisual = nullptr;
-		}
-		m_glassBrush = nullptr;
-		m_glassClip = nullptr;
-		m_glassClipGeometry = nullptr;
-
 	}
 
 	void Control::Attach(UiHost* host, winrt::Windows::UI::Composition::ContainerVisual visual)
 	{
 		m_uiHost = host;
 		m_parentVisual = visual;
-		EnsureVisual();
-
-		OnAttached();
-		InvalidateMeasure();
-		InvalidateRender();
-	}
-
-	void Control::Detach()
-	{
-		// 先让子类/容器清理（Panel 会递归摘下自己的子元素）
-		OnDetached();
-
-		if (m_elementVisual)
-		{
-			if (const Visual parent = m_elementVisual.Parent())
-			{
-				parent.as<ContainerVisual>().Children().Remove(m_elementVisual);
-			}
-			m_elementVisual = nullptr;
-		}
-
-		// 投影视觉（若启用）也要从父视觉上摘下
-		if (m_shadowVisual)
-		{
-			if (const Visual parent = m_shadowVisual.Parent())
-			{
-				parent.as<ContainerVisual>().Children().Remove(m_shadowVisual);
-			}
-			m_shadowVisual = nullptr;
-		}
-		m_shadowMaskBrush = nullptr;
-		m_shadowMaskSurface = nullptr;
-		m_shadowMaskVisual = nullptr;
-		m_shadowMaskShape = nullptr;
-		m_shadowMaskGeometry = nullptr;
-		m_shadowMaskWidth = 0;
-		m_shadowMaskHeight = 0;
-		if (m_glassVisual)
-		{
-			if (const Visual parent = m_glassVisual.Parent())
-			{
-				parent.as<ContainerVisual>().Children().Remove(m_glassVisual);
-			}
-			m_glassVisual = nullptr;
-		}
-		m_glassBrush = nullptr;
-		m_glassClip = nullptr;
-		m_glassClipGeometry = nullptr;
-
-		// 清空所有与宿主相关的引用，避免脱离后仍持有悬空指针
-		m_contentVisual = nullptr;
-		m_chromeShape = nullptr;
-		m_chromeGeometry = nullptr;
-		m_backgroundBrush = nullptr;
-		m_borderBrush = nullptr;
-		m_dropShadow = nullptr;
-		m_uiHost = nullptr;
-		m_parentVisual = nullptr;
-	}
-
-	void Control::EnsureVisual()
-	{
-		if (m_elementVisual)
-		{
-			return;
-		}
-
+		
+		//创建 visual
 		auto compositor = m_parentVisual.Compositor();
-		const float scale = DpiScale();
 
 		m_elementVisual = compositor.CreateShapeVisual();
-		m_elementVisual.Offset(float3{ Px(m_bounds.X, scale), Px(m_bounds.Y, scale), 0.0f });
-		m_elementVisual.Size(float2{ Px(m_bounds.Width, scale), Px(m_bounds.Height, scale) });
-		m_elementVisual.IsVisible(m_visibility == gui::Visibility::Visible);
-		m_elementVisual.Opacity(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity));
 
 		// 底色 + 边框共用一个圆角矩形几何：填充走 FillBrush，描边走 StrokeBrush
 		m_chromeGeometry = compositor.CreateRoundedRectangleGeometry();
 		m_chromeShape = compositor.CreateSpriteShape(m_chromeGeometry);
-		m_backgroundBrush = compositor.CreateColorBrush(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor));
-		m_borderBrush = compositor.CreateColorBrush(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor));
+		m_backgroundBrush = compositor.CreateColorBrush();
+		m_borderBrush = compositor.CreateColorBrush();
 		m_chromeShape.FillBrush(m_backgroundBrush);
 		m_chromeShape.StrokeBrush(m_borderBrush);
-		auto shapes = m_elementVisual.Shapes();
-		shapes.Append(m_chromeShape);
+		m_elementVisual.Shapes().Append(m_chromeShape);
 
-		// 当前没有父容器概念，顶层控件直接挂到宿主根视觉
+		// 当前elementVisual挂在到父Visual
 		m_parentVisual.Children().InsertAtTop(m_elementVisual);
-
 
 		// 子视觉
 		m_contentVisual = compositor.CreateSpriteVisual();
@@ -200,24 +94,40 @@ namespace gui
 
 		m_elementVisual.Children().InsertAtTop(m_contentVisual);
 
-		ApplyBackdropBlur();
-		SyncVisual();
-		// 投影宿主需要真实的控件尺寸，等 Arrange 后由 SyncVisual 创建（见下）
+		OnAttached();
+	}
+
+	void Control::Detach()
+	{
+		// 先让子类/容器清理（Panel 会递归摘下自己的子元素）
+		OnDetached();
+
+		if (m_elementVisual)
+		{
+			if (const Visual parent = m_elementVisual.Parent())
+			{
+				parent.as<ContainerVisual>().Children().Remove(m_elementVisual);
+			}
+			m_elementVisual = nullptr;
+		}
+
+		// 清空所有与宿主相关的引用，避免脱离后仍持有悬空指针
+		m_contentVisual = nullptr;
+		m_chromeShape = nullptr;
+		m_chromeGeometry = nullptr;
+		m_backgroundBrush = nullptr;
+		m_borderBrush = nullptr;
+		m_uiHost = nullptr;
+		m_parentVisual = nullptr;
 	}
 
 	void Control::SyncContentPadding()
 	{
 		const float scale = DpiScale();
-		if (m_contentSizeExpr)
-		{
-			m_contentSizeExpr.SetScalarParameter(L"padX", Px(m_padding.Left + m_padding.Right, scale));
-			m_contentSizeExpr.SetScalarParameter(L"padY", Px(m_padding.Top + m_padding.Bottom, scale));
-		}
-		if (m_contentOffsetExpr)
-		{
-			m_contentOffsetExpr.SetScalarParameter(L"padL", Px(m_padding.Left, scale));
-			m_contentOffsetExpr.SetScalarParameter(L"padT", Px(m_padding.Top, scale));
-		}
+		m_contentSizeExpr.SetScalarParameter(L"padX", DipToPx(m_padding.Left + m_padding.Right, scale));
+		m_contentSizeExpr.SetScalarParameter(L"padY", DipToPx(m_padding.Top + m_padding.Bottom, scale));
+		m_contentOffsetExpr.SetScalarParameter(L"padL", DipToPx(m_padding.Left, scale));
+		m_contentOffsetExpr.SetScalarParameter(L"padT", DipToPx(m_padding.Top, scale));
 	}
 
 	void Control::SyncVisualRecursive()
@@ -225,7 +135,7 @@ namespace gui
 		SyncVisual();
 		// 位图物理尺寸随 DPI 变化，必须重画
 		InvalidateRender();
-		// 与 InvalidateRenderSubtree 一样，通过 VisitChildren 遍历逻辑子控件
+		//通过 VisitChildren 遍历逻辑子控件
 		VisitChildren([](Control &child) { child.SyncVisualRecursive(); });
 	}
 
@@ -239,9 +149,9 @@ namespace gui
 		// 布局是 DIP，视觉树一律物理像素；根视觉不缩放，避免合成器对整棵树重采样
 		const float scale = DpiScale();
 		const float2 size{
-			std::max(0.0f, Px(m_bounds.Width, scale)),
-			std::max(0.0f, Px(m_bounds.Height, scale)) };
-		const float2 pos{ Px(m_bounds.X, scale), Px(m_bounds.Y, scale) };
+			std::max(0.0f, DipToPx(m_bounds.Width, scale)),
+			std::max(0.0f, DipToPx(m_bounds.Height, scale)) };
+		const float2 pos{ DipToPx(m_bounds.X, scale), DipToPx(m_bounds.Y, scale) };
 		const float3 center{ size.x * 0.5f, size.y * 0.5f, 0.0f };
 
 		m_elementVisual.Size(size);
@@ -250,29 +160,6 @@ namespace gui
 		m_elementVisual.CenterPoint(center);
 		m_elementVisual.IsVisible(m_visibility == gui::Visibility::Visible);
 		m_elementVisual.Opacity(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity));
-
-		// 投影宿主的几何（含模糊边距）由 ApplyShadow 统一维护
-		if (m_shadowVisual)
-		{
-			m_shadowVisual.IsVisible(m_visibility == gui::Visibility::Visible);
-		}
-
-		// 毛玻璃视觉与控件外框一致，并做同样的圆角裁剪
-		if (m_glassVisual)
-		{
-			m_glassVisual.Offset(float3{ pos.x, pos.y, 0.0f });
-			m_glassVisual.Size(size);
-			m_glassVisual.CenterPoint(center);
-			m_glassVisual.IsVisible(m_visibility == gui::Visibility::Visible);
-
-			if (m_glassClipGeometry)
-			{
-				const float gr = std::min(ResolveStyleProperty(&PseudoStyle::cornerRadius, DefaultCornerRadius) * scale, std::min(size.x, size.y) * 0.5f);
-				m_glassClipGeometry.Offset(float2{ 0.0f, 0.0f });
-				m_glassClipGeometry.Size(size);
-				m_glassClipGeometry.CornerRadius(float2{ std::max(0.0f, gr), std::max(0.0f, gr) });
-			}
-		}
 
 		if (ResolveStyleProperty(&PseudoStyle::clipToBounds, DefaultClipToBounds))
 		{
@@ -286,14 +173,8 @@ namespace gui
 		SyncContentPadding();
 		SyncChrome();
 
-		// 投影宿主按需创建；Collapsed 时不建，避免为看不见的控件分配离屏遮罩。
-		// 已有宿主时始终刷新，确保样式关闭阴影后能够立即释放。
-		const ShadowStyle shadow = ResolveStyleProperty(&PseudoStyle::shadow, DefaultShadow);
-		if (m_shadowVisual || (shadow.blurRadius > 0.0f && size.x > 0.0f && size.y > 0.0f &&
-			m_visibility == gui::Visibility::Visible))
-		{
-			ApplyShadow();
-		}
+		// 子类追加的合成特效（Card 的投影 / 毛玻璃）
+		SyncEffects();
 	}
 
 	void Control::SyncChrome()
@@ -305,8 +186,8 @@ namespace gui
 
 		// 几何在视觉坐标系里，与视觉一样用物理像素
 		const float scale = DpiScale();
-		const float w = std::max(0.0f, Px(m_bounds.Width, scale));
-		const float h = std::max(0.0f, Px(m_bounds.Height, scale));
+		const float w = std::max(0.0f, DipToPx(m_bounds.Width, scale));
+		const float h = std::max(0.0f, DipToPx(m_bounds.Height, scale));
 
 		const Thickness borderThickness = ResolveStyleProperty(&PseudoStyle::borderThickness, DefaultBorderThickness);
 
@@ -409,10 +290,6 @@ namespace gui
 		{
 			m_elementVisual.IsVisible(value == gui::Visibility::Visible);
 		}
-		if (m_shadowVisual)
-		{
-			m_shadowVisual.IsVisible(value == gui::Visibility::Visible);
-		}
 
 		InvalidateMeasure();
 		InvalidateRender();
@@ -434,9 +311,9 @@ namespace gui
 			SetPseudoClass(PseudoClass::Pressed, false);
 		}
 
-		// Disabled 是样式层的一部分：禁用时让样式的 disabled 态接管
+		// Disabled 是样式层的一部分：禁用时让样式的 disabled 态接管。
+		// 自绘内容的颜色变化由 OnPseudoClassChanged 钩子决定是否重画。
 		SetPseudoClass(PseudoClass::Disabled, !value);
-		InvalidateRender();
 	}
 
 	void Control::IsHitTestVisible(bool value)
@@ -452,8 +329,8 @@ namespace gui
 	{
 		m_style = std::move(style);
 		m_hasStyle = true;
+		// 样式只影响合成层属性，SyncVisual 即时生效，无需进入 Render。
 		ApplyStyle();
-		InvalidateRender();
 	}
 
 	void Control::SetPseudoClass(PseudoClass value, bool on)
@@ -473,13 +350,14 @@ namespace gui
 			m_pseudoClasses &= ~value;
 		}
 
+		// 合成层外观在这里同步完成；自绘内容是否要重画由子类钩子决定。
 		ApplyStyle();
 		// 通知附加行为（如悬停动画）；Control 不关心谁在监听
 		if (m_pseudoClassObserver)
 		{
 			m_pseudoClassObserver(*this, value, on);
 		}
-		InvalidateRender();
+		OnPseudoClassChanged(value, on);
 	}
 
 	void Control::SetPseudoClassObserver(std::function<void(Control &, PseudoClass, bool)> observer)
@@ -512,159 +390,7 @@ namespace gui
 		}
 
 		// 几何、裁剪、透明度和视觉效果都由同一份样式驱动。
-		ApplyBackdropBlur();
 		SyncVisual();
-	}
-
-	//====================================================================
-	// 投影 + 毛玻璃
-	//====================================================================
-
-	void Control::ApplyShadow()
-	{
-		if (!m_elementVisual || !m_parentVisual)
-		{
-			return; // 尚未挂载：配置先存着，首次布局后的 SyncVisual 会创建
-		}
-
-		const ShadowStyle shadow = ResolveStyleProperty(&PseudoStyle::shadow, DefaultShadow);
-		const float blurRadius = std::max(0.0f, shadow.blurRadius);
-		const float shadowOpacity = std::clamp(shadow.opacity, 0.0f, 1.0f);
-
-		if (blurRadius <= 0.0f)
-		{
-			if (m_shadowVisual)
-			{
-				if (const Visual parent = m_shadowVisual.Parent())
-				{
-					parent.as<ContainerVisual>().Children().Remove(m_shadowVisual);
-				}
-				m_shadowVisual = nullptr;
-				m_dropShadow = nullptr;
-				m_shadowMaskBrush = nullptr;
-				m_shadowMaskSurface = nullptr;
-				m_shadowMaskVisual = nullptr;
-				m_shadowMaskShape = nullptr;
-				m_shadowMaskGeometry = nullptr;
-				m_shadowMaskWidth = 0;
-				m_shadowMaskHeight = 0;
-			}
-			return;
-		}
-
-		auto compositor = m_elementVisual.Compositor();
-
-		if (!m_shadowVisual)
-		{
-			m_shadowVisual = compositor.CreateSpriteVisual();
-			m_dropShadow = compositor.CreateDropShadow();
-			// 宿主本身不可见，轮廓完全由 Mask 决定
-			m_shadowVisual.Brush(compositor.CreateColorBrush(Color{ 0, 0, 0, 0 }));
-
-			// 插到 chrome 视觉的正下方
-			m_parentVisual.Children().InsertBelow(m_shadowVisual, m_elementVisual);
-		}
-
-		// 宿主要比控件大一圈，给模糊和偏移留出空间，否则阴影会被宿主边界裁掉
-		// 阴影几何同样走物理像素：模糊半径、偏移、圆角都随 DPI 缩放
-		const float scale = DpiScale();
-		const float contentW = std::max(0.0f, Px(m_bounds.Width, scale));
-		const float contentH = std::max(0.0f, Px(m_bounds.Height, scale));
-		const float pad = Px(blurRadius + std::max(0.0f, shadow.offsetY) + 4.0f, scale);
-		const float radius = ResolveStyleProperty(&PseudoStyle::cornerRadius, DefaultCornerRadius) * scale;
-
-		const int32_t surfaceW = static_cast<int32_t>(std::ceil(contentW + pad * 2.0f));
-		const int32_t surfaceH = static_cast<int32_t>(std::ceil(contentH + pad * 2.0f));
-
-		// 遮罩只随尺寸变化而重建；圆角变化只改几何
-		if (surfaceW > 0 && surfaceH > 0 &&
-			(!m_shadowMaskSurface || surfaceW != m_shadowMaskWidth || surfaceH != m_shadowMaskHeight))
-		{
-			if (!m_shadowMaskVisual)
-			{
-				m_shadowMaskVisual = compositor.CreateShapeVisual();
-				m_shadowMaskGeometry = compositor.CreateRoundedRectangleGeometry();
-				m_shadowMaskShape = compositor.CreateSpriteShape(m_shadowMaskGeometry);
-				m_shadowMaskShape.FillBrush(compositor.CreateColorBrush(Color{ 255, 255, 255, 255 }));
-				m_shadowMaskVisual.Shapes().Append(m_shadowMaskShape);
-
-				m_shadowMaskSurface = compositor.CreateVisualSurface();
-				m_shadowMaskSurface.SourceVisual(m_shadowMaskVisual);
-				m_shadowMaskBrush = compositor.CreateSurfaceBrush(m_shadowMaskSurface);
-				m_dropShadow.Mask(m_shadowMaskBrush);
-			}
-
-			m_shadowMaskWidth = surfaceW;
-			m_shadowMaskHeight = surfaceH;
-			m_shadowMaskVisual.Size(float2{
-				static_cast<float>(surfaceW), static_cast<float>(surfaceH) });
-			m_shadowMaskSurface.SourceSize(float2{
-				static_cast<float>(surfaceW), static_cast<float>(surfaceH) });
-		}
-
-		if (m_shadowMaskGeometry)
-		{
-			m_shadowMaskGeometry.Offset(float2{ pad, pad });
-			m_shadowMaskGeometry.Size(float2{ contentW, contentH });
-			m_shadowMaskGeometry.CornerRadius(float2{ radius, radius });
-		}
-
-		m_shadowVisual.Offset(float3{ Px(m_bounds.X, scale) - pad, Px(m_bounds.Y, scale) - pad, 0.0f });
-		m_shadowVisual.Size(float2{ contentW + pad * 2.0f, contentH + pad * 2.0f });
-		m_shadowVisual.CenterPoint(float3{ pad + contentW * 0.5f, pad + contentH * 0.5f, 0.0f });
-		m_shadowVisual.IsVisible(m_visibility == gui::Visibility::Visible);
-
-		m_dropShadow.BlurRadius(blurRadius * scale);
-		m_dropShadow.Opacity(shadowOpacity);
-		m_dropShadow.Offset(float3{ 0.0f, shadow.offsetY * scale, 0.0f });
-		m_shadowVisual.Shadow(m_dropShadow);
-	}
-
-	//====================================================================
-	// 毛玻璃
-	//====================================================================
-
-	void Control::ApplyBackdropBlur()
-	{
-		if (!m_elementVisual || !m_parentVisual)
-		{
-			return; // 未挂载：Attach 后 EnsureVisual 会再调用
-		}
-
-		const float radius = ResolveStyleProperty(&PseudoStyle::backdropBlur, DefaultBackdropBlur);
-		if (radius <= 0.0f)
-		{
-			if (m_glassVisual)
-			{
-				if (const Visual parent = m_glassVisual.Parent())
-				{
-					parent.as<ContainerVisual>().Children().Remove(m_glassVisual);
-				}
-				m_glassVisual = nullptr;
-				m_glassBrush = nullptr;
-				m_glassClip = nullptr;
-				m_glassClipGeometry = nullptr;
-			}
-			return;
-		}
-
-		auto compositor = m_elementVisual.Compositor();
-
-		if (!m_glassVisual)
-		{
-			m_glassVisual = compositor.CreateSpriteVisual();
-			// Windows.UI.Composition 没有内置高斯模糊；HostBackdropBrush 由系统提供窗口背后的模糊
-			m_glassBrush = compositor.CreateHostBackdropBrush();
-			m_glassVisual.Brush(m_glassBrush);
-
-			m_glassClipGeometry = compositor.CreateRoundedRectangleGeometry();
-			m_glassClip = compositor.CreateGeometricClip(m_glassClipGeometry);
-			m_glassVisual.Clip(m_glassClip);
-
-			// 垫在 chrome 视觉下面；chrome 的半透明底色叠在模糊层上
-			m_parentVisual.Children().InsertBelow(m_glassVisual, m_elementVisual);
-		}
-
 	}
 
 	//====================================================================
@@ -725,8 +451,7 @@ namespace gui
 
 	void Control::InvalidateMeasure()
 	{
-		MarkMeasureDirty();
-		MarkArrangeDirty();  // Measure 变了意味着 Arrange 结果也可能变
+		MarkMeasureDirty(); // Measure 变了意味着 Arrange 结果也可能变
 		InvalidateLayout();
 	}
 
@@ -772,16 +497,27 @@ namespace gui
 	{
 		if (m_renderDirty)
 		{
-			return;  // 已脏，祖先也已被标记过，避免重复冒泡
+			return;
 		}
 		m_renderDirty = true;
-		// 必须向父容器冒泡：Control::Render 只在自身 dirty 时才调 RenderOverride，
-		// 而 Panel::RenderOverride 正是靠递归子元素触达叶子。若不冒泡，祖先 Panel 保持
-		// clean，子控件（如定时刷新的 Clock）的 RenderOverride 永远不会再执行。
-		// 父脏不反向让子脏——子控件仍只在自身 dirty 时才真正重画 surface。
+		// 自身脏 → 祖先需要遍历到本控件，但祖先自己的 surface 不需要重画，
+		// 因此只冒泡「子树脏」标记。
 		if (m_parent)
 		{
-			m_parent->MarkRenderDirty();
+			m_parent->MarkRenderSubtreeDirty();
+		}
+	}
+
+	void Control::MarkRenderSubtreeDirty()
+	{
+		if (m_renderSubtreeDirty)
+		{
+			return;
+		}
+		m_renderSubtreeDirty = true;
+		if (m_parent)
+		{
+			m_parent->MarkRenderSubtreeDirty();
 		}
 	}
 
@@ -889,13 +625,12 @@ namespace gui
 		m_bounds.Width = ss.Width + m_padding.Left + m_padding.Right;
 		m_bounds.Height = ss.Height + m_padding.Top + m_padding.Bottom;
 
-		// 尺寸变了 → D2D 自绘内容（如 TextBlock 的 surface）需要按新尺寸重画
+		// 物理尺寸变了 → D2D 自绘内容 需要按新尺寸重画 和 Visual需要重新设置大小
 		if (oldWidth != m_bounds.Width || oldHeight != m_bounds.Height)
 		{
+			SyncVisual();
 			MarkRenderDirty();
 		}
-
-		SyncVisual();
 
 		// 本控件 Arrange 完成，清除自身 dirty
 		ClearArrangeDirty();
@@ -918,23 +653,33 @@ namespace gui
 	//====================================================================
 	// Render
 	//
-	// 剪枝策略：
-	//   * Render 不冒泡——父脏不等于子脏（每个控件独立追踪自己的 D2D surface）
-	//   * RenderOverride 一把梭：叶子控件画自己 + Panel 遍历子元素
+	// 两个独立标记：
+	//   * m_renderDirty：本控件自己的 surface 需要重画
+	//   * m_renderSubtreeDirty：后代有脏，需要遍历子元素
+	// 子控件脏只会让祖先的「子树脏」置位，不会把祖先自身也标成需要重画，
+	// 所以容器即使自己也有 surface 绘制，也能准确判断该不该执行 RenderOverride。
 	//====================================================================
 
 	void Control::Render()
 	{
-		// 重绘前按当前伪类重新同步样式，保证视觉属性与自绘内容使用同一状态。
-		if (m_hasStyle)
+		const bool drawSelf = m_renderDirty;
+		const bool renderChildren = m_renderSubtreeDirty;
+		if (!drawSelf && !renderChildren)
 		{
-			ApplyStyle();
+			return;
 		}
 
-		if (m_renderDirty)
+		// 先清脏再绘制：绘制过程中新产生的失效会重新冒泡，留到下一帧。
+		m_renderDirty = false;
+		m_renderSubtreeDirty = false;
+
+		if (drawSelf)
 		{
-			RenderOverride();     // 子类 override：叶子画自己 / Panel 遍历子元素
-			ClearRenderDirty();
+			RenderOverride();     // 只画自己
+		}
+		if (renderChildren)
+		{
+			RenderChildren();     // 容器遍历脏子元素
 		}
 	}
 

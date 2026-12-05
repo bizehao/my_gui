@@ -102,7 +102,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	gui::Window wnd(L"my_gui WTL Demo - Close to exit");
 	wnd.SetSize(600, 600);
 	wnd.SetCenter();
-	//wnd.Acrylic(true);
+	wnd.Acrylic(true);
 	wnd.Show(nCmdShow);
 
 	wnd.RootPanel()->AddChild(
@@ -111,13 +111,18 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		.Center()
 		.Border(2, "#9649F2")
 		.Children({
-			Button_(L"button1")
-			.Accent(true)
-			.OnClick([] -> IAsyncAction {
-				std::wcout << L"button1 clicked\n";
-				co_await 2s; // 内置字面量，等待2秒
-				std::wcout << L"111111111111111\n";
-				}),
+
+			Card_().Size(200, 200).Center().Background("#20F90000").BackdropBlur(24.0f),
+
+			//Button_(L"button1")
+			//.Accent(true)
+			//.OnClick([] -> IAsyncAction {
+			//	std::wcout << L"button1 clicked\n";
+			//	co_await 2s; // 内置字面量，等待2秒
+			//	std::wcout << L"111111111111111\n";
+			//	}),
+			// 
+			// 
 			//CheckBox_(L"记住我")
 			//	.IsChecked(true)
 			//	.OnCheckedChanged([](bool v) {

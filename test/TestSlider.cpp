@@ -12,9 +12,9 @@ namespace
 {
 	using namespace gui::ui;
 
-	FlexNode Card()
+	CardNode Card()
 	{
-		return Flex_(gui::FlexDirection::Column, 8)
+		return Card_(gui::FlexDirection::Column, 8)
 			.Background("#FFFFFFFF")
 			.Corner(12)
 			.Border(1, "#FFE5E7EB")

@@ -74,6 +74,8 @@ namespace gui
         Size MeasureOverride(Size availableSize) override;
         void RenderOverride() override;
 
+        void OnPseudoClassChanged(PseudoClass value, bool on) override;
+
         void OnPointerPressed(PointerArgs &args) override;
         void OnPointerMoved(PointerArgs &args) override;
         void OnPointerReleased(PointerArgs &args) override;
@@ -83,6 +85,8 @@ namespace gui
         bool IsInBounds(Point pointLocal) const;
         /// 重新套用当前 Accent 对应的 Fluent 四态样式
         void ApplyFluentStyle();
+        /// 按启用状态 / 用户覆盖 / 伪类状态解析当前文案颜色
+        Color CurrentForeground() const;
 
         // 事件源
         winrt::event<winrt::delegate<>> m_clickEvent;
@@ -95,7 +99,9 @@ namespace gui
         float m_fontSize = 14.0f;
         gui::FontWeight m_fontWeight = gui::FontWeight::Normal;
         bool m_accent = false;
-        bool m_foregroundOverridden = false; ///< 用户显式设置过前景色；为 true 时不再跟随样式状态色
+        bool m_foregroundOverridden = false; ///< 用户显式设置过前景色；为 true 时不再跟随状态色
         Color m_foreground{ 0xE4, 0x00, 0x00, 0x00 }; ///< TextFillColorPrimary（浅色）；禁用时在渲染期取禁用色，不覆盖此值
+        Color m_lastDrawnForeground{}; ///< 上次绘制文案用的颜色，用于判断状态变化是否需要重画
+        bool m_hasDrawnForeground = false;
     };
 } // namespace gui
