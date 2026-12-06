@@ -429,7 +429,7 @@ namespace gui
 		}
 	}
 
-	void Control::VisitTree(const std::function<void(Control&)>& visitor)
+	void Control::Visit(const std::function<void(Control &)> &visitor)
 	{
 		visitor(*this);
 	}
@@ -669,7 +669,7 @@ namespace gui
 		}
 		if (renderChildren)
 		{
-			RenderChildren();     // 容器遍历脏子元素
+			RenderChildrenOverride();     // 容器遍历脏子元素
 		}
 	}
 

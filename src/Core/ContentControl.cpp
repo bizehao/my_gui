@@ -15,6 +15,7 @@ namespace gui
         }
         child.m_parent = this;
         child.Attach(m_uiHost, m_contentVisual);
+		m_attachedChildren.insert(&child);
     }
 
     /// 从本控件摘下 child：断开父指针并释放其视觉。
@@ -28,6 +29,15 @@ namespace gui
         if (child.IsAttached())
         {
             child.Detach();
+			m_attachedChildren.erase(&child);
+        }
+    }
+    void ContentControl::Visit(const std::function<void(Control&)>& visitor)
+    {
+        visitor(*this);
+        for (auto& child : m_attachedChildren)
+        {
+            child->Visit(visitor);
         }
     }
 } // namespace gui

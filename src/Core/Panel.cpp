@@ -218,23 +218,12 @@ namespace gui
         }
     }
 
-    void Panel::RenderChildren()
+    void Panel::RenderChildrenOverride()
     {
         // 逐个子元素 Render。每个子元素内部 Render 会自己判断 IsRenderDirty + 递归
         for (auto &c : m_children)
         {
             c->Render();
-        }
-    }
-
-    void Panel::VisitChildren(const std::function<void(Control &)> &visitor)
-    {
-        for (auto &child : m_children)
-        {
-            if (child)
-            {
-                visitor(*child);
-            }
         }
     }
 

@@ -240,14 +240,13 @@ namespace gui
 		virtual Size ArrangeOverride(Size finalSize, Point rootOrigin);
 
 		/// 渲染扩展点：只画本控件自己的 D2D 自绘内容（容器通常没有自绘内容）。
-		///   * 叶子控件（TextBlock / Image 等）override 这里
 		///   * 基类默认空实现
 		virtual void RenderOverride() {}
 
 		/// 子元素渲染扩展点：容器 override 这里，遍历需要渲染的子元素。
 		/// 与 RenderOverride 分开，容器即使自己也有 surface 绘制，
 		/// 也能独立判断「自己要不要画」和「子孙要不要遍历」。
-		virtual void RenderChildren() {}
+		virtual void RenderChildrenOverride() {}
 
 
 		/// 递归操作整棵子树（Measure/Arrange/Render/InvalidateRenderSubtree），供宿主在 DPI 变化时调用。
@@ -310,6 +309,9 @@ namespace gui
 
 		/// 重新解析样式并同步到合成图元
 		void ApplyStyle();
+
+		/// 枚举参与渲染的逻辑子控件，供递归失效等基类行为遍历。
+		virtual void Visit(const std::function<void(Control&)>& visitor);
 
 	protected:
 
