@@ -196,9 +196,6 @@ namespace gui
 		/// 本控件或子树是否需要重新 Arrange
 		bool IsArrangeDirty() const noexcept { return m_arrangeDirty; }
 
-		/// 枚举参与渲染的逻辑子控件，供递归失效等基类行为遍历。
-		virtual void VisitChildren(const std::function<void(Control&)>& visitor);
-
 		//---------------- 失效 ----------------
 
 		/// 期望尺寸或布局相关属性变化，请求重新布局
@@ -207,15 +204,6 @@ namespace gui
 		void InvalidateLayout();
 		/// 仅请求重绘
 		void InvalidateRender();
-		/// 递归标记本控件及整棵子树需要重绘；容器通过 VisitChildren 提供逻辑子控件。
-		/// DPI 变化时 DIP 布局尺寸不变，但位图物理像素尺寸 = DIP * scale 变了，必须整树重画。
-		void InvalidateRenderSubtree();
-
-		/// 递归把整棵子树的视觉几何按当前 DPI 重新换算成物理像素，并标记重绘。
-		/// 视觉树一律物理像素、根视觉不缩放，所以 DPI 变化时即使 DIP 布局不变，
-		/// 每个视觉的 Offset/Size、padding 绑定、阴影与圆角也都必须重算。
-		/// 子树遍历与 InvalidateRenderSubtree 一样走 VisitChildren。
-		void SyncVisualRecursive();
 
 		/// 当前宿主的 DPI 缩放系数（dpi/96）；未挂载返回 1。
 		/// 布局统一 DIP，绘制位图按物理像素，控件 Render 时把它传给 SurfaceDrawScope。
@@ -240,7 +228,6 @@ namespace gui
 		/// IsEnabled(false) 会自动维护 Disabled；PointerOver / Pressed 由具体控件维护。
 		void SetPseudoClass(PseudoClass value, bool on);
 
-
 		//---------------- 子类实现 ----------------
 
 		/// 根据可用空间计算期望尺寸；父容器通过 Measure 调用
@@ -261,6 +248,10 @@ namespace gui
 		/// 与 RenderOverride 分开，容器即使自己也有 surface 绘制，
 		/// 也能独立判断「自己要不要画」和「子孙要不要遍历」。
 		virtual void RenderChildren() {}
+
+
+		/// 递归操作整棵子树（Measure/Arrange/Render/InvalidateRenderSubtree），供宿主在 DPI 变化时调用。
+		virtual void VisitTree(const std::function<void(Control&)>& visitor);
 
 		/// 合成特效扩展点：SyncVisual 末尾调用，供子类同步额外的合成视觉（如 Card 的投影 / 毛玻璃）。
 		virtual void SyncEffects() {}

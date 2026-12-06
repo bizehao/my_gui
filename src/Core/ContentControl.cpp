@@ -20,6 +20,10 @@ namespace gui
     /// 从本控件摘下 child：断开父指针并释放其视觉。
     void ContentControl::DetachChild(Control& child)
     {
+        if (!IsAttached())
+        {
+            return;
+        }
         child.m_parent = nullptr;
         if (child.IsAttached())
         {

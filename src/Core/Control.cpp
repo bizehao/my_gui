@@ -43,7 +43,7 @@ namespace gui
 	Control::~Control()
 	{
 		// 这里不走 Detach()，避免在析构期调用虚函数
-		if (m_elementVisual)
+		if (IsAttached())
 		{
 			if (const Visual parent = m_elementVisual.Parent())
 			{
@@ -54,6 +54,11 @@ namespace gui
 
 	void Control::Attach(UiHost* host, winrt::Windows::UI::Composition::ContainerVisual visual)
 	{
+		if (IsAttached())
+		{
+			return; // 已挂载过了
+		}
+
 		m_uiHost = host;
 		m_parentVisual = visual;
 		
@@ -99,17 +104,20 @@ namespace gui
 
 	void Control::Detach()
 	{
+		if (!IsAttached())
+		{
+			return; // 没有挂载过 直接返回
+		}
 		// 先让子类/容器清理（Panel 会递归摘下自己的子元素）
 		OnDetached();
 
-		if (m_elementVisual)
+		if (const Visual parent = m_elementVisual.Parent())
 		{
-			if (const Visual parent = m_elementVisual.Parent())
-			{
-				parent.as<ContainerVisual>().Children().Remove(m_elementVisual);
-			}
-			m_elementVisual = nullptr;
+			parent.as<ContainerVisual>().Children().Remove(m_elementVisual);
 		}
+
+		m_uiHost = nullptr;
+		m_elementVisual = nullptr;
 
 		// 清空所有与宿主相关的引用，避免脱离后仍持有悬空指针
 		m_contentVisual = nullptr;
@@ -117,7 +125,6 @@ namespace gui
 		m_chromeGeometry = nullptr;
 		m_backgroundBrush = nullptr;
 		m_borderBrush = nullptr;
-		m_uiHost = nullptr;
 		m_parentVisual = nullptr;
 	}
 
@@ -128,15 +135,6 @@ namespace gui
 		m_contentSizeExpr.SetScalarParameter(L"padY", DipToPx(m_padding.Top + m_padding.Bottom, scale));
 		m_contentOffsetExpr.SetScalarParameter(L"padL", DipToPx(m_padding.Left, scale));
 		m_contentOffsetExpr.SetScalarParameter(L"padT", DipToPx(m_padding.Top, scale));
-	}
-
-	void Control::SyncVisualRecursive()
-	{
-		SyncVisual();
-		// 位图物理尺寸随 DPI 变化，必须重画
-		InvalidateRender();
-		//通过 VisitChildren 遍历逻辑子控件
-		VisitChildren([](Control &child) { child.SyncVisualRecursive(); });
 	}
 
 	void Control::SyncVisual()
@@ -431,17 +429,9 @@ namespace gui
 		}
 	}
 
-	void Control::InvalidateRenderSubtree()
+	void Control::VisitTree(const std::function<void(Control&)>& visitor)
 	{
-		InvalidateRender();
-		VisitChildren([](Control &child) {
-			child.InvalidateRenderSubtree();
-		});
-	}
-
-	void Control::VisitChildren(const std::function<void(Control &)> &visitor)
-	{
-		(void)visitor;
+		visitor(*this);
 	}
 
 	float Control::DpiScale() const noexcept
