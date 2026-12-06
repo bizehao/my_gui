@@ -54,11 +54,10 @@ namespace gui
         Size MeasureOverride(Size availableSize) override;
         Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
         Control *HitTest(Point pointInRoot) override;
-        void RenderChildrenOverride() override;
 
         void OnAttached() override;
         void OnDetached() override;
-        void SyncEffects() override;
+        void SyncVisualEffectsOverride() override;
 
     private:
         /// 挂载 / 摘下唯一内容子元素的视觉（对齐 ScrollView 的职责）

@@ -241,19 +241,19 @@ namespace gui
 
 		/// 渲染扩展点：只画本控件自己的 D2D 自绘内容（容器通常没有自绘内容）。
 		///   * 基类默认空实现
-		virtual void RenderOverride() {}
+		virtual void RenderOverride();
 
 		/// 子元素渲染扩展点：容器 override 这里，遍历需要渲染的子元素。
 		/// 与 RenderOverride 分开，容器即使自己也有 surface 绘制，
 		/// 也能独立判断「自己要不要画」和「子孙要不要遍历」。
-		virtual void RenderChildrenOverride() {}
+		virtual void RenderChildrenOverride();
 
 
 		/// 递归操作整棵子树（Measure/Arrange/Render/InvalidateRenderSubtree），供宿主在 DPI 变化时调用。
 		virtual void VisitTree(const std::function<void(Control&)>& visitor);
 
 		/// 合成特效扩展点：SyncVisual 末尾调用，供子类同步额外的合成视觉（如 Card 的投影 / 毛玻璃）。
-		virtual void SyncEffects() {}
+		virtual void SyncVisualEffectsOverride() {}
 
 		virtual void OnAttached() {}
 		virtual void OnDetached() {}
@@ -298,9 +298,7 @@ namespace gui
 
 	private:
 		void SyncVisual();
-		/// 把解析后的背景 / 边框 / 圆角同步到合成图元
-		void SyncChrome();
-		/// 刷新内容视觉的 padding 绑定（物理像素）；padding 或 DPI 变化时调用
+
 		void SyncContentPadding();
 		void RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&));
 
@@ -309,9 +307,6 @@ namespace gui
 
 		/// 重新解析样式并同步到合成图元
 		void ApplyStyle();
-
-		/// 枚举参与渲染的逻辑子控件，供递归失效等基类行为遍历。
-		virtual void Visit(const std::function<void(Control&)>& visitor);
 
 	protected:
 

@@ -96,7 +96,6 @@ namespace gui
         Size MeasureOverride(Size availableSize) override;
         Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
         Control *HitTest(Point pointInRoot) override;
-        void RenderChildrenOverride() override;
 
         void OnPointerPressed(PointerArgs &args) override;
         void OnPointerMoved(PointerArgs &args) override;

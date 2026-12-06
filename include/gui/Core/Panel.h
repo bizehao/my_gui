@@ -53,7 +53,6 @@ namespace gui
     protected:
         Size MeasureOverride(Size availableSize) override;
         Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
-        void RenderChildrenOverride() override;
 
         void OnAttached() override;
         void OnDetached() override;

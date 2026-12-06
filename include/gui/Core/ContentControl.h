@@ -17,13 +17,15 @@ namespace gui
     {
     public:
         /// 枚举参与渲染的逻辑子控件，供递归失效等基类行为遍历。
-        void Visit(const std::function<void(Control&)>& visitor) override;
+        void VisitTree(const std::function<void(Control&)>& visitor) override;
     protected:
         /// 把 child 挂到本控件的内容视觉（m_contentVisual）下：建立父指针并创建其视觉。
         void AttachChild(Control& child);
 
         /// 从本控件摘下 child：断开父指针并释放其视觉。
         void DetachChild(Control& child);
+
+        void RenderChildrenOverride() override;
 
         std::unordered_set<Control*> m_attachedChildren;
     };

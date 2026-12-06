@@ -32,12 +32,20 @@ namespace gui
 			m_attachedChildren.erase(&child);
         }
     }
-    void ContentControl::Visit(const std::function<void(Control&)>& visitor)
+
+    void ContentControl::RenderChildrenOverride()
+    {
+        for (auto& child : m_attachedChildren)
+        {
+            child->Render();
+        }
+    }
+    void ContentControl::VisitTree(const std::function<void(Control&)>& visitor)
     {
         visitor(*this);
         for (auto& child : m_attachedChildren)
         {
-            child->Visit(visitor);
+            child->VisitTree(visitor);
         }
     }
 } // namespace gui

@@ -74,6 +74,15 @@ namespace gui
         float Right = 0.0f;
     };
 
+    constexpr bool operator==(const Thickness &a, const Thickness &b) noexcept
+    {
+        return a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
+    }
+    constexpr bool operator!=(const Thickness &a, const Thickness &b) noexcept
+    {
+        return !(a == b);
+    }
+
     /// 滚轮事件参数。Position 是相对当前控件的本地坐标；Delta 以 120 为一格
     struct PointerWheelArgs
     {

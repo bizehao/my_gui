@@ -218,15 +218,6 @@ namespace gui
         }
     }
 
-    void Panel::RenderChildrenOverride()
-    {
-        // 逐个子元素 Render。每个子元素内部 Render 会自己判断 IsRenderDirty + 递归
-        for (auto &c : m_children)
-        {
-            c->Render();
-        }
-    }
-
     void Panel::OnAttached()
     {
         for (auto &c : m_children)

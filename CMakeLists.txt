@@ -50,6 +50,7 @@ set_source_files_properties(res/Resource.rct PROPERTIES LANGUAGE RC)
 
 add_library(gui STATIC
     # Core：无依赖的基础类型与控件基类
+    src/Core/DependencyObject.cpp
     src/Core/Control.cpp
     src/Core/ContentControl.cpp
     # Window / Dialog 共享的 Composition 渲染宿主（管线 + 帧循环 + 指针分发）
@@ -129,6 +130,18 @@ add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
 add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
 add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
 add_custom_test("TestFont" WIN32 test/TestFont.cpp res/Resource.rct)
+
+# 依赖属性 / 依赖对象的控制台演示。
+# 独立编译运行：只引入 DP/DO 头文件，不链接 gui 库，
+# 这样在 gui 其它部分处于迁移中间态时也能直接验证依赖属性系统。
+add_executable(TestDependencyProperty
+    test/TestDependencyProperty.cpp
+    src/Core/DependencyObject.cpp)
+target_include_directories(TestDependencyProperty PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(TestDependencyProperty SYSTEM PRIVATE "${GUI_CPPWINRT_INCLUDE}")
+target_compile_definitions(TestDependencyProperty PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00 WINVER=0x0A00 UNICODE _UNICODE)
+target_compile_options(TestDependencyProperty PRIVATE /utf-8 /bigobj /Zc:__cplusplus)
 
 
 

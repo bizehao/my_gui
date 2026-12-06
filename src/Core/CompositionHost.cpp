@@ -520,7 +520,7 @@ namespace gui
 		// 刷新整个控件树的渲染：DPI 变了，所有 D2D surface 都要按新 DPI 重画
 		if (m_panel)
 		{
-			m_panel->Visit([](Control& control) {
+			m_panel->VisitTree([](Control& control) {
 				control.InvalidateRender();
 				});
 		}

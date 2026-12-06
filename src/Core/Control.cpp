@@ -139,21 +139,21 @@ namespace gui
 
 	void Control::SyncVisual()
 	{
-		if (!m_elementVisual)
+		if (!IsAttached())
 		{
 			return;
 		}
 
 		// 布局是 DIP，视觉树一律物理像素；根视觉不缩放，避免合成器对整棵树重采样
 		const float scale = DpiScale();
-		const float2 size{
+		const Size size{
 			std::max(0.0f, DipToPx(m_bounds.Width, scale)),
 			std::max(0.0f, DipToPx(m_bounds.Height, scale)) };
-		const float2 pos{ DipToPx(m_bounds.X, scale), DipToPx(m_bounds.Y, scale) };
-		const float3 center{ size.x * 0.5f, size.y * 0.5f, 0.0f };
+		const Point pos{ DipToPx(m_bounds.X, scale), DipToPx(m_bounds.Y, scale) };
+		const float3 center{ size.Width * 0.5f, size.Height * 0.5f, 0.0f };
 
 		m_elementVisual.Size(size);
-		m_elementVisual.Offset(float3{ pos.x, pos.y, 0.0f });
+		m_elementVisual.Offset(float3{ pos.X, pos.Y, 0.0f });
 		// 缩放 / 旋转以控件中心为原点（悬停弹簧依赖它）
 		m_elementVisual.CenterPoint(center);
 		m_elementVisual.IsVisible(m_visibility == gui::Visibility::Visible);
@@ -161,32 +161,20 @@ namespace gui
 
 		if (ResolveStyleProperty(&PseudoStyle::clipToBounds, DefaultClipToBounds))
 		{
-			m_elementVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(0.0f, 0.0f, size.x, size.y));
+			m_elementVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(0.0f, 0.0f, size.Width, size.Height));
 		}
 		else
 		{
 			m_elementVisual.Clip(nullptr);
 		}
-
+		
 		SyncContentPadding();
-		SyncChrome();
-
-		// 子类追加的合成特效（Card 的投影 / 毛玻璃）
-		SyncEffects();
-	}
-
-	void Control::SyncChrome()
-	{
 		if (!m_chromeGeometry || !m_chromeShape)
 		{
 			return;
 		}
 
 		// 几何在视觉坐标系里，与视觉一样用物理像素
-		const float scale = DpiScale();
-		const float w = std::max(0.0f, DipToPx(m_bounds.Width, scale));
-		const float h = std::max(0.0f, DipToPx(m_bounds.Height, scale));
-
 		const Thickness borderThickness = ResolveStyleProperty(&PseudoStyle::borderThickness, DefaultBorderThickness);
 
 		// 合成层的描边是等宽的，四边不同厚度时取最大值
@@ -198,15 +186,18 @@ namespace gui
 		// 描边以几何边界为中心，所以几何内缩半个线宽，让外沿正好落在控件边界上，避免被裁掉
 		const float inset = t * 0.5f;
 		m_chromeGeometry.Offset(float2{ inset, inset });
-		m_chromeGeometry.Size(float2{ std::max(0.0f, w - t), std::max(0.0f, h - t) });
+		m_chromeGeometry.Size(float2{ std::max(0.0f, size.Width - t), std::max(0.0f, size.Height - t) });
 
 		// 圆角不能超过短边一半，否则几何会退化成异常形状
-		const float r = std::min(ResolveStyleProperty(&PseudoStyle::cornerRadius, DefaultCornerRadius) * scale, std::min(w, h) * 0.5f);
+		const float r = std::min(ResolveStyleProperty(&PseudoStyle::cornerRadius, DefaultCornerRadius) * scale, std::min(size.Width, size.Height) * 0.5f);
 		m_chromeGeometry.CornerRadius(float2{ std::max(0.0f, r), std::max(0.0f, r) });
 
 		m_chromeShape.StrokeThickness(t);
 		m_backgroundBrush.Color(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor));
 		m_borderBrush.Color(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor));
+
+		// 子类追加的合成特效（Card 的投影 / 毛玻璃）
+		SyncVisualEffectsOverride();
 	}
 
 	//====================================================================
@@ -216,37 +207,57 @@ namespace gui
 	void Control::PreferredWidth(double value)
 	{
 		m_preferredWidth = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
+		
 	}
 
 	void Control::PreferredHeight(double value)
 	{
 		m_preferredHeight = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
+		
 	}
 
 	void Control::MinWidth(double value)
 	{
 		m_minWidth = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
 	}
 
 	void Control::MinHeight(double value)
 	{
 		m_minHeight = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
 	}
 
 	void Control::MaxWidth(double value)
 	{
 		m_maxWidth = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
 	}
 
 	void Control::MaxHeight(double value)
 	{
 		m_maxHeight = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
 	}
 
 	//====================================================================
@@ -256,19 +267,28 @@ namespace gui
 	void Control::HorizontalAlignment(gui::HorizontalAlignment value)
 	{
 		m_horizontalAlignment = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
 	}
 
 	void Control::VerticalAlignment(gui::VerticalAlignment value)
 	{
 		m_verticalAlignment = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
 	}
 
 	void Control::Margin(Thickness value)
 	{
 		m_margin = value;
-		InvalidateMeasure();
+		if (IsAttached())
+		{
+			InvalidateMeasure();
+		}
 	}
 
 	//====================================================================
@@ -284,13 +304,11 @@ namespace gui
 
 		m_visibility = value;
 
-		if (m_elementVisual)
+		if (IsAttached())
 		{
 			m_elementVisual.IsVisible(value == gui::Visibility::Visible);
+			InvalidateMeasure();
 		}
-
-		InvalidateMeasure();
-		InvalidateRender();
 	}
 
 	void Control::IsEnabled(bool value)
@@ -302,16 +320,9 @@ namespace gui
 
 		m_enabled = value;
 
-		// 禁用时清掉交互态：样式的 disabled 态接管，悬停缩放回弹到 1
-		if (!value)
-		{
-			SetPseudoClass(PseudoClass::PointerOver, false);
-			SetPseudoClass(PseudoClass::Pressed, false);
-		}
-
-		// Disabled 是样式层的一部分：禁用时让样式的 disabled 态接管。
-		// 自绘内容的颜色变化由 OnPseudoClassChanged 钩子决定是否重画。
 		SetPseudoClass(PseudoClass::Disabled, !value);
+		SetPseudoClass(PseudoClass::PointerOver, value);
+		SetPseudoClass(PseudoClass::Pressed, value);
 	}
 
 	void Control::IsHitTestVisible(bool value)
@@ -327,7 +338,7 @@ namespace gui
 	{
 		m_style = std::move(style);
 		m_hasStyle = true;
-		// 样式只影响合成层属性，SyncVisual 即时生效，无需进入 Render。
+		// 合成层外观在这里即时同步；padding 变了还要重布局。
 		ApplyStyle();
 	}
 
@@ -350,6 +361,7 @@ namespace gui
 
 		// 合成层外观在这里同步完成；自绘内容是否要重画由子类钩子决定。
 		ApplyStyle();
+
 		// 通知附加行为（如悬停动画）；Control 不关心谁在监听
 		if (m_pseudoClassObserver)
 		{
@@ -386,7 +398,6 @@ namespace gui
 		{
 			return;
 		}
-
 		// 几何、裁剪、透明度和视觉效果都由同一份样式驱动。
 		SyncVisual();
 	}
@@ -403,12 +414,24 @@ namespace gui
 	void Control::Padding(gui::Thickness value)
 	{
 		m_padding = value;
-		InvalidateMeasure();
+
+		if (IsAttached())
+		{
+			SyncContentPadding();
+			InvalidateMeasure();
+		}
+		
 	}
 
 	//====================================================================
 	// 失效
 	//====================================================================
+
+	void Control::InvalidateMeasure()
+	{
+		MarkMeasureDirty(); // Measure 变了意味着 Arrange 结果也可能变
+		InvalidateLayout();
+	}
 
 	void Control::InvalidateLayout()
 	{
@@ -429,7 +452,7 @@ namespace gui
 		}
 	}
 
-	void Control::Visit(const std::function<void(Control &)> &visitor)
+	void Control::VisitTree(const std::function<void(Control &)> &visitor)
 	{
 		visitor(*this);
 	}
@@ -437,12 +460,6 @@ namespace gui
 	float Control::DpiScale() const noexcept
 	{
 		return m_uiHost ? m_uiHost->GetDpiScale() : 1.0f;
-	}
-
-	void Control::InvalidateMeasure()
-	{
-		MarkMeasureDirty(); // Measure 变了意味着 Arrange 结果也可能变
-		InvalidateLayout();
 	}
 
 	//====================================================================
@@ -518,6 +535,21 @@ namespace gui
 	Size Control::MeasureOverride(Size availableSize)
 	{
 		return availableSize;
+	}
+
+
+	Size Control::ArrangeOverride(Size finalSize, Point rootOrigin)
+	{
+		(void)rootOrigin;
+		return finalSize;
+	}
+
+	void Control::RenderOverride()
+	{
+	}
+
+	void Control::RenderChildrenOverride()
+	{
 	}
 
 	Size Control::Measure(Size availableSize)
@@ -602,7 +634,6 @@ namespace gui
 		const double oldHeight = m_bounds.Height;
 
 		// 子元素在内容区里排列：内容区 = 槽位去掉 padding，
-		// 原点是内容区左上角在根坐标系中的绝对坐标（与 m_contentVisual 的 padding 内缩一致）
 		const float contentWidth = std::max(0.0f, finalRect.Width - (m_padding.Left + m_padding.Right));
 		const float contentHeight = std::max(0.0f, finalRect.Height - (m_padding.Top + m_padding.Bottom));
 		const Point contentOrigin{ m_rootOrigin.X + m_padding.Left, m_rootOrigin.Y + m_padding.Top };
@@ -671,12 +702,6 @@ namespace gui
 		{
 			RenderChildrenOverride();     // 容器遍历脏子元素
 		}
-	}
-
-	Size Control::ArrangeOverride(Size finalSize, Point rootOrigin)
-	{
-		(void)rootOrigin;
-		return finalSize;
 	}
 
 	//====================================================================

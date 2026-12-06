@@ -110,14 +110,6 @@ namespace gui
         return Control::HitTest(pointInRoot);
     }
 
-    void Card::RenderChildrenOverride()
-    {
-        if (m_content)
-        {
-            m_content->Render();
-        }
-    }
-
     void Card::OnAttached()
     {
         AttachContentVisual();
@@ -154,7 +146,7 @@ namespace gui
     // 合成特效同步
     //====================================================================
 
-    void Card::SyncEffects()
+    void Card::SyncVisualEffectsOverride()
     {
         ApplyShadow();
         ApplyGlass();
@@ -200,7 +192,7 @@ namespace gui
     {
         if (!m_elementVisual || !m_parentVisual)
         {
-            return; // 尚未挂载：首次布局后的 SyncEffects 会创建
+            return; // 尚未挂载：首次布局后的 SyncVisualEffectsOverride 会创建
         }
 
         const float blurRadius = std::max(0.0f, m_shadow.blurRadius);
@@ -312,7 +304,7 @@ namespace gui
     {
         if (!m_elementVisual || !m_parentVisual)
         {
-            return; // 尚未挂载：首次布局后的 SyncEffects 会创建
+            return; // 尚未挂载：首次布局后的 SyncVisualEffectsOverride 会创建
         }
 
         if (m_backdropBlur <= 0.0f)
