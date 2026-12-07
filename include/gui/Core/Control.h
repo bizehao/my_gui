@@ -185,6 +185,16 @@ namespace gui
 		/// 单槽位：后设置会覆盖前一个；传 nullptr 清除。
 		void SetPseudoClassObserver(std::function<void(Control&, PseudoClass, bool)> observer);
 
+		/// 内容区尺寸（DIP）：控件尺寸扣除 border 与 padding，与 contentVisual 一致。
+		/// 自绘控件画到 contentVisual 时，坐标原点 (0,0) 即内容区左上角，直接用它做尺寸。
+		Size ContentSize() const noexcept
+		{
+			const float border2 = m_borderThickness * 2.0f;
+			return Size{
+				std::max(0.0f, m_bounds.Width - border2 - m_padding.Left - m_padding.Right),
+				std::max(0.0f, m_bounds.Height - border2 - m_padding.Top - m_padding.Bottom) };
+		}
+
 	protected:
 
 		//==================== 挂载 ====================

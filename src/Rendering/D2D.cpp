@@ -310,6 +310,7 @@ namespace gui {
             return;
         }
 
+        m_context->SetDpi(96, 96);
         // 平移到 surface 在图集里的位置：offset 是物理像素，而变换作用在 DIP 上，故除以 scale
         m_context->SetTransform(
             D2D1::Matrix3x2F::Scale(dpiScale, dpiScale)*

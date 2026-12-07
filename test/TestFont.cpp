@@ -114,31 +114,30 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		root_visual.Children().InsertAtTop(visual);
 
 
-		visual.Scale({ dpiScale, dpiScale, 1.0f });
+		//visual.Scale({ dpiScale, dpiScale, 1.0f });
 
 		//visual.Brush(root_visual.Compositor().CreateColorBrush(winrt::Windows::UI::Color{ 0xFF, 0xFF, 0x97, 0x86 }));
 
 		auto d2d = gui::D2D::Get();
 		auto format = d2d.GetTextFormat(L"");
 		auto m_textLayout = gui::D2D::MakeTextLayout(L"初始文本字符数用鼠标拖动选中一段文字", format);
-		m_textLayout->SetFontSize(16, { 0, INT_MAX });
+		m_textLayout->SetFontSize(20, { 0, INT_MAX });
 		m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(gui::FontWeight::Normal), { 0, INT_MAX });
 
 
 		DWRITE_TEXT_METRICS m;
 		m_textLayout->GetMetrics(&m);
-		visual.Size({ std::ceil(m.width), std::ceil(m.height) });
-
+		
 		auto width = static_cast<float>(std::ceil(m.width) * dpiScale);
 		auto height = static_cast<float>(std::ceil(m.height) * dpiScale);
 
-
+		visual.Size({ width, height });
 
 		winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
 
-		m_surface = gui::D2D::Get().CreateDrawingSurface(visual.Compositor(), width, height);
+		m_surface = gui::D2D::Get().CreateDrawingSurface(visual.Compositor(), std::round(width), std::round(height));
 		auto visualBrush = visual.Compositor().CreateSurfaceBrush(m_surface);
-		//visualBrush.Stretch(winrt::Windows::UI::Composition::CompositionStretch::None);
+		visualBrush.Stretch(winrt::Windows::UI::Composition::CompositionStretch::None);
 		visual.Brush(visualBrush);
 		auto interop = m_surface.as<ABI::Windows::UI::Composition::ICompositionDrawingSurfaceInterop>();
 		POINT offset{};
@@ -146,7 +145,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		interop->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext),
 			reinterpret_cast<void**>(m_context.GetAddressOf()), &offset);
 
-		m_context->SetDpi(96, 96);
+		//m_context->SetDpi(96, 96);
 		m_context->SetTransform(
 			D2D1::Matrix3x2F::Scale(dpiScale, dpiScale) *
 			D2D1::Matrix3x2F::Translation(static_cast<float>(offset.x), static_cast<float>(offset.y)));

@@ -85,14 +85,15 @@ namespace gui
 		// 子视觉
 		m_contentVisual = compositor.CreateSpriteVisual();
 
-		// 绑定 Size：父尺寸减去四边 padding。父视觉与 padding 参数都是物理像素。
+		// 绑定 Size：父尺寸减去四边的「border + padding」内缩量（物理像素）。
+		// insetX / insetY 由 SyncContentInsets 写入，已含两倍 border。
 		auto sizeExpr = compositor.CreateExpressionAnimation(
-			L"parentVisual.Size - Vector2(padX, padY)");
+			L"parentVisual.Size - Vector2(insetX, insetY)");
 		sizeExpr.SetReferenceParameter(L"parentVisual", m_elementVisual);
 		m_contentSizeExpr = sizeExpr;
 
-		// 绑定 Offset：左上角 padding（物理像素）
-		auto offsetExpr = compositor.CreateExpressionAnimation(L"Vector3(padL, padT, 0.0)");
+		// 绑定 Offset：左上角的「border + padding」内缩量（物理像素）
+		auto offsetExpr = compositor.CreateExpressionAnimation(L"Vector3(insetL, insetT, 0.0)");
 		m_contentOffsetExpr = offsetExpr;
 
 		// 先写好标量参数再启动动画，避免求值时参数尚未定义
@@ -145,15 +146,16 @@ namespace gui
 	void Control::SyncContentInsets()
 	{
 		// contentVisual 起始于 border 内边缘，再扣 padding。
+		// 所以内缩量 = border + padding，Size 表达式减去的是左右/上下两边的和。
 		const float scale = DpiScale();
-		const float padL = DipToPx(m_borderThickness + static_cast<float>(m_padding.Left), scale);
-		const float padT = DipToPx(m_borderThickness + static_cast<float>(m_padding.Top), scale);
-		const float padR = DipToPx(m_borderThickness + static_cast<float>(m_padding.Right), scale);
-		const float padB = DipToPx(m_borderThickness + static_cast<float>(m_padding.Bottom), scale);
-		m_contentSizeExpr.SetScalarParameter(L"padX", padL + padR);
-		m_contentSizeExpr.SetScalarParameter(L"padY", padT + padB);
-		m_contentOffsetExpr.SetScalarParameter(L"padL", padL);
-		m_contentOffsetExpr.SetScalarParameter(L"padT", padT);
+		const float insetL = DipToPx(m_borderThickness + static_cast<float>(m_padding.Left), scale);
+		const float insetT = DipToPx(m_borderThickness + static_cast<float>(m_padding.Top), scale);
+		const float insetR = DipToPx(m_borderThickness + static_cast<float>(m_padding.Right), scale);
+		const float insetB = DipToPx(m_borderThickness + static_cast<float>(m_padding.Bottom), scale);
+		m_contentSizeExpr.SetScalarParameter(L"insetX", insetL + insetR);
+		m_contentSizeExpr.SetScalarParameter(L"insetY", insetT + insetB);
+		m_contentOffsetExpr.SetScalarParameter(L"insetL", insetL);
+		m_contentOffsetExpr.SetScalarParameter(L"insetT", insetT);
 	}
 
 	//====================================================================
@@ -276,9 +278,12 @@ namespace gui
 
 		m_enabled = value;
 
-		SetPseudoClass(PseudoClass::Disabled, !value);
-		SetPseudoClass(PseudoClass::PointerOver, value);
-		SetPseudoClass(PseudoClass::Pressed, value);
+		if (IsAttached())
+		{
+			SetPseudoClass(PseudoClass::Disabled, !value);
+			SetPseudoClass(PseudoClass::PointerOver, value);
+			SetPseudoClass(PseudoClass::Pressed, value);
+		}
 	}
 
 	void Control::IsHitTestVisible(bool value)
@@ -721,13 +726,15 @@ namespace gui
 		Point origin = local;
 		for (const Control* c = this; c != nullptr; c = c->m_parent)
 		{
+			// 本控件相对父内容区的偏移
 			origin.X += static_cast<float>(c->m_bounds.X);
 			origin.Y += static_cast<float>(c->m_bounds.Y);
-			// 本控件挂在父控件的内容视觉下，该视觉自身偏移了父控件的 padding
+
+			// 本控件挂在父控件的内容视觉下，该视觉自身偏移了父控件的 border + padding
 			if (c->m_parent)
 			{
-				origin.X += c->m_parent->m_bounds.X;
-				origin.Y += c->m_parent->m_bounds.Y;
+				origin.X += c->m_parent->m_borderThickness + static_cast<float>(c->m_parent->m_padding.Left);
+				origin.Y += c->m_parent->m_borderThickness + static_cast<float>(c->m_parent->m_padding.Top);
 			}
 		}
 		return origin;
