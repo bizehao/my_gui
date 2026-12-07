@@ -755,7 +755,9 @@ void ScrollView::UpdateBars()
         return;
     }
 
-    const float2 size{ m_viewport.Width, m_viewport.Height };
+    // 布局是 DIP，视觉树是物理像素 → 所有几何量都要乘 DPI 缩放
+    const float scale = DpiScale();
+    const float2 size{ m_viewport.Width * scale, m_viewport.Height * scale };
     m_vBarVisual.Size(size);
     m_hBarVisual.Size(size);
 
@@ -784,14 +786,14 @@ void ScrollView::UpdateBars()
     m_vBarVisual.IsVisible(v.visible);
     if (v.visible)
     {
-        const float toX = m_viewport.Width - kBarMargin - thickness;
-        const float fromX = m_viewport.Width - kBarMargin - fromThickness;
+        const float toX = (m_viewport.Width - kBarMargin - thickness) * scale;
+        const float fromX = (m_viewport.Width - kBarMargin - fromThickness) * scale;
         ApplyBarGeometry(compositor, m_vBarGeometry,
-                         float2{ fromThickness, v.thumbLength },
-                         float2{ thickness, v.thumbLength },
-                         float2{ fromX, v.thumbStart },
-                         float2{ toX, v.thumbStart },
-                         fromThickness * 0.5f, thickness * 0.5f,
+                         float2{ fromThickness * scale, v.thumbLength * scale },
+                         float2{ thickness * scale, v.thumbLength * scale },
+                         float2{ fromX, v.thumbStart * scale },
+                         float2{ toX, v.thumbStart * scale },
+                         fromThickness * 0.5f * scale, thickness * 0.5f * scale,
                          animate);
     }
 
@@ -799,14 +801,14 @@ void ScrollView::UpdateBars()
     m_hBarVisual.IsVisible(h.visible);
     if (h.visible)
     {
-        const float toY = m_viewport.Height - kBarMargin - thickness;
-        const float fromY = m_viewport.Height - kBarMargin - fromThickness;
+        const float toY = (m_viewport.Height - kBarMargin - thickness) * scale;
+        const float fromY = (m_viewport.Height - kBarMargin - fromThickness) * scale;
         ApplyBarGeometry(compositor, m_hBarGeometry,
-                         float2{ h.thumbLength, fromThickness },
-                         float2{ h.thumbLength, thickness },
-                         float2{ h.thumbStart, fromY },
-                         float2{ h.thumbStart, toY },
-                         fromThickness * 0.5f, thickness * 0.5f,
+                         float2{ h.thumbLength * scale, fromThickness * scale },
+                         float2{ h.thumbLength * scale, thickness * scale },
+                         float2{ h.thumbStart * scale, fromY },
+                         float2{ h.thumbStart * scale, toY },
+                         fromThickness * 0.5f * scale, thickness * 0.5f * scale,
                          animate);
     }
 }

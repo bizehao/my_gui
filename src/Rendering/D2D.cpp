@@ -285,8 +285,7 @@ namespace gui {
         // 首次创建：顺带把 surface 设成 visual 的画刷；之后只按需 resize
         if (!m_surface)
         {
-            m_surface = D2D::Get().CreateDrawingSurface(visual.Compositor(),
-                static_cast<float>(pxW), static_cast<float>(pxH));
+            m_surface = D2D::Get().CreateDrawingSurface(visual.Compositor(), pxW, pxH);
             if (!m_surface) return;
             auto brush = visual.Compositor().CreateSurfaceBrush(m_surface);
             brush.Stretch(CompositionStretch::None);
@@ -310,11 +309,14 @@ namespace gui {
             return;
         }
 
+        m_context->SetDpi(96, 96);
         // 平移到 surface 在图集里的位置：offset 是物理像素，而变换作用在 DIP 上，故除以 scale
         m_context->SetTransform(
             D2D1::Matrix3x2F::Scale(dpiScale, dpiScale)*
             D2D1::Matrix3x2F::Translation(static_cast<float>(offset.x), static_cast<float>(offset.y))
             );
+
+        m_context->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
         // surface 只画内容，背景由容器视觉负责
         m_context->Clear(0);

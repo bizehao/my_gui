@@ -228,18 +228,14 @@ namespace gui
         }
 
         // 内容区尺寸 = 控件实际尺寸扣掉 padding，与 m_visual（内容视觉）的尺寸一致
-        const auto pad = Padding();
-        const float contentW = std::max(0.0f,
-            static_cast<float>(ActualWidth()) - static_cast<float>(pad.Left + pad.Right));
-        const float contentH = std::max(0.0f,
-            static_cast<float>(ActualHeight()) - static_cast<float>(pad.Top + pad.Bottom));
-        if (contentW <= 0.f || contentH <= 0.f)
+        const Size content = ContentSize();
+        if (content.Width <= 0.f || content.Height <= 0.f)
         {
             return;
         }
 
         // 创建 / 缩放绘制表面、BeginDraw / EndDraw、擦透明都由作用域统一处理
-        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, contentW, contentH, DpiScale());
+        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, std::round(content.Width), std::round(content.Height), DpiScale());
         if (!draw)
         {
             return;
@@ -248,8 +244,8 @@ namespace gui
         // 文案在内容区内居中
         DWRITE_TEXT_METRICS tm{};
         m_textLayout->GetMetrics(&tm);
-        const float x = (contentW - tm.width) * 0.5f;
-        const float y = (contentH - tm.height) * 0.5f;
+        const float x = (content.Width - tm.width) * 0.5f;
+        const float y = (content.Height - tm.height) * 0.5f;
 
         // 前景：启用状态 / 用户覆盖 / 伪类状态共同决定，由控件自己解析
         const Color fg = CurrentForeground();

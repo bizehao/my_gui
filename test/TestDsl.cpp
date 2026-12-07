@@ -73,8 +73,8 @@ namespace
 			.AlignItems(FlexAlign::Center)
 			.Children({
 				Button_(L"切换侧栏").Accent().OnClick(std::move(toggleSidebar)),
-				Button_(L"设置"),
-				Button_(L"帮助"),
+				Button_(L"设置").Foreground("#000000").Background("#FFFFFF"),
+				Button_(L"帮助").Foreground("#000000").Background("#FFFFFF"),
 			});
 
 		return Flex_(FlexDirection::Row, 12)
@@ -207,7 +207,7 @@ namespace
 		}
 
 		return Card(FlexDirection::Column, 10).Children({
-			Text_(L"热门标签").FontSize(14).Foreground("#FF1B2333"),
+			Text_(L"热门标签").FontSize(14).Foreground("#FFFFFF"),
 			FlexItem(tags).Grow(1),
 		});
 	}

@@ -17,6 +17,7 @@
 #include <windows.ui.composition.interop.h>
 #include <winrt/windows.ui.composition.h>
 #include <winrt/Windows.UI.Composition.Desktop.h>
+#include <winrt/Windows.UI.Composition.Diagnostics.h>
 
 // 自定义 streambuf，转发到 OutputDebugStringW
 class DebugOutBuf : public std::wstreambuf
@@ -113,17 +114,23 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		.Border(10, "#9649F2")
 		.Children({
 
-			Rect_().Corner(10).Border(10, "#FF23F2").Size(200,200).Center().Background("#20F90000")
+			//Rect_().Corner(10).Border(10, "#FF23F2").Size(200,200).Center().Background("#20F90000"),
 
-			//Button_(L"button1")
-			//.Accent(true)
-			//.OnClick([] -> IAsyncAction {
-			//	std::wcout << L"button1 clicked\n";
-			//	co_await 2s; // 内置字面量，等待2秒
-			//	std::wcout << L"111111111111111\n";
-			//	}),
-			// 
-			// 
+			Button_(L"button1")
+			.Accent(true)
+			.HAlign_(HAlign::Center)
+			.Size(80,40)
+			.OnClick([&wnd] {
+				/*using namespace winrt::Windows::UI::Composition::Diagnostics;
+				auto rootVisual = wnd.GetRootVisual();	
+				auto cp = rootVisual.Compositor();
+				CompositionDebugSettings settings = CompositionDebugSettings::TryGetSettings(cp);
+				CompositionDebugHeatMaps heatMaps = settings.HeatMaps();
+				heatMaps.ShowOverdraw(rootVisual, CompositionDebugOverdrawContentKinds::All);
+				heatMaps.ShowRedraw(rootVisual);*/
+				}),
+			 
+			 
 			//CheckBox_(L"记住我")
 			//	.IsChecked(true)
 			//	.OnCheckedChanged([](bool v) {
@@ -147,16 +154,16 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			//	.SecondHandColor("#E53935")
 			//	.ShowSecondHand(true)
 			//	.RefreshInterval(100),     // 毫秒
-			/*TextBox_(L"字符数初始文本")
-				.Placeholder(L"字符数请输入…")
-				.Size(240, 96)
-				.FontSize(14)
-				.Foreground("#FF000000")
-				.Background("#FFFFFFFF")
-				.Border(1, "#33000000")
-				.Corner(4)
-				.PlaceholderColor("#99000000")
-				.With([](gui::TextBox& tb) { tb.Focus(); })*/
+			//TextBox_(L"字符数初始文本")
+			//	.Placeholder(L"字符数请输入…")
+			//	.Size(240, 96)
+			//	.FontSize(14)
+			//	.Foreground("#FF000000")
+			//	.Background("#FFFFFFFF")
+			//	.Border(1, "#33000000")
+			//	.Corner(4)
+			//	.PlaceholderColor("#99000000")
+			//	.With([](gui::TextBox& tb) { tb.Focus(); })
 			})
 	);
 
