@@ -25,7 +25,7 @@ namespace gui
         /// 从本控件摘下 child：断开父指针并释放其视觉。
         void DetachChild(Control& child);
 
-        void RenderChildrenOverride() override;
+        void DispatchRender() override;
 
         std::unordered_set<Control*> m_attachedChildren;
     };

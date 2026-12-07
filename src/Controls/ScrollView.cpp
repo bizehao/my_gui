@@ -75,9 +75,7 @@ namespace
 ScrollView::ScrollView()
 {
     // 内容超出视口的部分必须裁掉
-    ControlStyle style;
-    style.normal.ClipToBounds(true);
-    Style(std::move(style));
+    ClipToBounds(true);
 }
 
 ScrollView::~ScrollView()
@@ -385,7 +383,7 @@ Size ScrollView::MeasureOverride(Size availableSize)
     return Size{ width, height };
 }
 
-Size ScrollView::ArrangeOverride(Size finalSize, Point rootOrigin)
+Size ScrollView::ArrangeOverride(Size finalSize)
 {
     m_viewport = finalSize;
     ClampOffsets();
@@ -401,7 +399,7 @@ Size ScrollView::ArrangeOverride(Size finalSize, Point rootOrigin)
             : m_extent.Height;
 
         // 负偏移把内容整体上移 / 左移；裁剪由 ClipToBounds 负责
-        m_content->Arrange(Rect{ -m_scroll.X, -m_scroll.Y, contentWidth, contentHeight }, rootOrigin);
+        m_content->Arrange(Rect{ -m_scroll.X, -m_scroll.Y, contentWidth, contentHeight });
     }
 
     UpdateBars();
@@ -415,7 +413,7 @@ Control *ScrollView::HitTest(Point pointInRoot)
         return nullptr;
     }
 
-    const Point local{ pointInRoot.X - m_rootOrigin.X, pointInRoot.Y - m_rootOrigin.Y };
+    const Point local = PointFromRoot(pointInRoot);
     const bool inside = local.X >= 0.0f && local.Y >= 0.0f &&
         local.X <= static_cast<float>(m_bounds.Width) &&
         local.Y <= static_cast<float>(m_bounds.Height);

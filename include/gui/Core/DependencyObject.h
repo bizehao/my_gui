@@ -1,15 +1,13 @@
 #pragma once
 
 //====================================================================
-//  WinUI3 风格的依赖对象基类（DependencyObject）
+//  WinUI3 语义的依赖对象基类（DependencyObject）
 //
-//  承载依赖属性的值存储与解析。值解析优先级（简化版）：
-//      本地值 > 继承值（仅 Inherits 属性，沿 GetParentObject 向上）> 元数据默认值
-//  每次取值都会经过 CoerceValueCallback 强转。
-//
-//  子类扩展点：
-//    - override OnPropertyChanged：属性有效值变化时联动布局/渲染失效
-//    - override GetParentObject：返回逻辑父对象，支持属性继承
+//  承载依赖属性的值存储与解析。与 WinUI3 一致，值解析只有两级：
+//      本地值 > 元数据默认值
+//  无强转（CoerceValue）、无属性继承、无 OnPropertyChanged 虚方法；
+//  变更通知只通过元数据里的 PropertyChangedCallback 发出，
+//  布局 / 渲染失效由回调自行处理（对应 WinUI3 的 InvalidateMeasure 等）。
 //====================================================================
 
 #include "gui/Core/DependencyProperty.h"
@@ -51,22 +49,12 @@ namespace gui
 		/// 读本地值（未设置返回 UnsetValue）
 		std::any ReadLocalValue(const DependencyProperty &dp) const;
 
-		/// 强制重新强转：当强转依赖的其他属性变化后调用
-		void CoerceValue(const DependencyProperty &dp);
-
-		/// 属性变化通知：子类 override 以联动布局 / 渲染失效
-		virtual void OnPropertyChanged(const DependencyPropertyChangedEventArgs &e) { (void)e; }
-
-		/// 逻辑父对象：继承属性沿此链向上查找。子类（如控件）override 返回父控件。
-		virtual DependencyObject *GetParentObject() const { return nullptr; }
-
 	private:
 		std::any GetBaseValue(const DependencyProperty &dp) const;
-		std::any ApplyCoerce(const DependencyProperty &dp, const std::any &base) const;
 		std::any GetEffectiveAndCache(const DependencyProperty &dp) const;
 		void NotifyIfChanged(const DependencyProperty &dp, const std::any &oldEffective);
 
-		/// 本地值（未强转的基值）
+		/// 本地值
 		std::unordered_map<int, std::any> m_localValues;
 		/// 最近一次通告的有效值（用于变化检测）
 		mutable std::unordered_map<int, std::any> m_effective;

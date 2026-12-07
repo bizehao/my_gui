@@ -496,8 +496,6 @@ Size GridLayout::ArrangeOverride(LayoutContext &context, Size finalSize)
             rowOffsets[static_cast<size_t>(r - 1)] + rowSizes[static_cast<size_t>(r - 1)] + m_rowSpacing;
     }
 
-    const Point origin = context.LayoutOrigin();
-
     for (const auto &child : context.Children())
     {
         if (!child || child->Visibility() == gui::Visibility::Collapsed)
@@ -562,7 +560,7 @@ Size GridLayout::ArrangeOverride(LayoutContext &context, Size finalSize)
             break;
         }
 
-        child->Arrange(Rect{ x, y, width, height }, origin);
+        child->Arrange(Rect{ x, y, width, height });
     }
 
     float totalWidth = m_columnSpacing * static_cast<float>(std::max(0, columnCount - 1));

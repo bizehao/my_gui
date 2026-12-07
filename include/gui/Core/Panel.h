@@ -52,7 +52,7 @@ namespace gui
 
     protected:
         Size MeasureOverride(Size availableSize) override;
-        Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
+        Size ArrangeOverride(Size finalSize) override;
 
         void OnAttached() override;
         void OnDetached() override;
@@ -65,7 +65,6 @@ namespace gui
 
         std::vector<std::shared_ptr<Control>> m_children;
         std::shared_ptr<gui::Layout> m_layout;
-        Point m_layoutOrigin{}; ///< 最近一次 ArrangeOverride 收到的绝对原点，供 Context::LayoutOrigin 取用
         std::unique_ptr<Context> m_context; ///< 桥接 Panel 与 Layout 的私有上下文
     };
 } // namespace gui

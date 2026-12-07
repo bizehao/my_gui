@@ -68,7 +68,7 @@ namespace gui
     protected:
         // 内容自绘：屏蔽对子元素 / 普通样式布局的依赖（同 TextBlock / Slider）
         Size MeasureOverride(Size availableSize) override;
-        Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
+        Size ArrangeOverride(Size finalSize) override;
         void RenderOverride() override;
 
         void OnAttached() override;

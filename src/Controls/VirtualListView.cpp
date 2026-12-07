@@ -37,7 +37,7 @@ VirtualListView::VirtualListView()
 {
     MinHeight(100.0f);
     ControlStyle style;
-    style.normal.ClipToBounds(true);
+    //style.normal.ClipToBounds(true);
     Style(std::move(style));
 }
 

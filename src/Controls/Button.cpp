@@ -18,6 +18,8 @@ namespace gui
         // 默认外观由 Fluent 四态样式表驱动（gui/Theme/Fluent.h），
         // 状态切换只改伪类，不再逐项算颜色。
         Padding(fluent::ButtonPadding);
+        BorderThickness(fluent::ControlBorderThickness);
+        CornerRadius(fluent::ControlCornerRadius);
         MinWidth(fluent::ControlMinWidth);
         MinHeight(fluent::ControlMinHeight);
         ApplyFluentStyle();

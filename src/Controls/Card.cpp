@@ -73,12 +73,12 @@ namespace gui
         return m_content->Measure(availableSize);
     }
 
-    Size Card::ArrangeOverride(Size finalSize, Point rootOrigin)
+    Size Card::ArrangeOverride(Size finalSize)
     {
         // 内容铺满内容区（finalSize 已扣除 padding）
         if (m_content)
         {
-            m_content->Arrange(Rect{ 0.0f, 0.0f, finalSize.Width, finalSize.Height }, rootOrigin);
+            m_content->Arrange(Rect{ 0.0f, 0.0f, finalSize.Width, finalSize.Height });
         }
         return finalSize;
     }
@@ -90,7 +90,7 @@ namespace gui
             return nullptr;
         }
 
-        const Point local{ pointInRoot.X - m_rootOrigin.X, pointInRoot.Y - m_rootOrigin.Y };
+        const Point local = PointFromRoot(pointInRoot);
         const bool inside = local.X >= 0.0f && local.Y >= 0.0f &&
             local.X <= static_cast<float>(m_bounds.Width) &&
             local.Y <= static_cast<float>(m_bounds.Height);
@@ -246,7 +246,7 @@ namespace gui
         // 宿主要比控件大一圈，给模糊和偏移留出空间，否则阴影会被宿主边界裁掉。
         // 模糊半径、偏移、圆角都随 DPI 缩放到物理像素。
         const float pad = DipToPx(blurRadius + std::max(0.0f, m_shadow.offsetY) + 4.0f, scale);
-        const float radius = ResolveStyleProperty(&PseudoStyle::cornerRadius, DefaultCornerRadius) * scale;
+        const float radius = CornerRadius() * scale;
 
         const int32_t surfaceW = static_cast<int32_t>(std::ceil(contentW + pad * 2.0f));
         const int32_t surfaceH = static_cast<int32_t>(std::ceil(contentH + pad * 2.0f));
@@ -355,7 +355,7 @@ namespace gui
         if (m_glassClipGeometry)
         {
             const float gr = std::min(
-                ResolveStyleProperty(&PseudoStyle::cornerRadius, DefaultCornerRadius) * scale,
+                CornerRadius() * scale,
                 std::min(size.x, size.y) * 0.5f);
             m_glassClipGeometry.Offset(float2{ 0.0f, 0.0f });
             m_glassClipGeometry.Size(size);

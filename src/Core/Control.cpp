@@ -61,11 +61,12 @@ namespace gui
 
 		m_uiHost = host;
 		m_parentVisual = visual;
-		
+
 		//创建 visual
 		auto compositor = m_parentVisual.Compositor();
 
 		m_elementVisual = compositor.CreateShapeVisual();
+		//m_elementVisual.BorderMode(winrt::Windows::UI::Composition::CompositionBorderMode::Soft);
 
 		// 底色 + 边框共用一个圆角矩形几何：填充走 FillBrush，描边走 StrokeBrush
 		m_chromeGeometry = compositor.CreateRoundedRectangleGeometry();
@@ -74,6 +75,8 @@ namespace gui
 		m_borderBrush = compositor.CreateColorBrush();
 		m_chromeShape.FillBrush(m_backgroundBrush);
 		m_chromeShape.StrokeBrush(m_borderBrush);
+		m_chromeShape.StrokeLineJoin(winrt::Windows::UI::Composition::CompositionStrokeLineJoin::Miter);
+
 		m_elementVisual.Shapes().Append(m_chromeShape);
 
 		// 当前elementVisual挂在到父Visual
@@ -93,13 +96,24 @@ namespace gui
 		m_contentOffsetExpr = offsetExpr;
 
 		// 先写好标量参数再启动动画，避免求值时参数尚未定义
-		SyncContentPadding();
+		SyncContentInsets();
 		m_contentVisual.StartAnimation(L"Size", sizeExpr);
 		m_contentVisual.StartAnimation(L"Offset", offsetExpr);
 
 		m_elementVisual.Children().InsertAtTop(m_contentVisual);
 
+		// 视觉 StrokeThickness 也随新值同步
+		const float scale = DpiScale();
+		float bt = m_borderThickness * scale;
+		m_chromeShape.StrokeThickness(bt);
+		if (bt >= 1)
+		{
+			m_chromeShape.StrokeMiterLimit(bt);
+		}
+
 		OnAttached();
+
+		ApplyStyle();
 	}
 
 	void Control::Detach()
@@ -128,76 +142,18 @@ namespace gui
 		m_parentVisual = nullptr;
 	}
 
-	void Control::SyncContentPadding()
+	void Control::SyncContentInsets()
 	{
+		// contentVisual 起始于 border 内边缘，再扣 padding。
 		const float scale = DpiScale();
-		m_contentSizeExpr.SetScalarParameter(L"padX", DipToPx(m_padding.Left + m_padding.Right, scale));
-		m_contentSizeExpr.SetScalarParameter(L"padY", DipToPx(m_padding.Top + m_padding.Bottom, scale));
-		m_contentOffsetExpr.SetScalarParameter(L"padL", DipToPx(m_padding.Left, scale));
-		m_contentOffsetExpr.SetScalarParameter(L"padT", DipToPx(m_padding.Top, scale));
-	}
-
-	void Control::SyncVisual()
-	{
-		if (!IsAttached())
-		{
-			return;
-		}
-
-		// 布局是 DIP，视觉树一律物理像素；根视觉不缩放，避免合成器对整棵树重采样
-		const float scale = DpiScale();
-		const Size size{
-			std::max(0.0f, DipToPx(m_bounds.Width, scale)),
-			std::max(0.0f, DipToPx(m_bounds.Height, scale)) };
-		const Point pos{ DipToPx(m_bounds.X, scale), DipToPx(m_bounds.Y, scale) };
-		const float3 center{ size.Width * 0.5f, size.Height * 0.5f, 0.0f };
-
-		m_elementVisual.Size(size);
-		m_elementVisual.Offset(float3{ pos.X, pos.Y, 0.0f });
-		// 缩放 / 旋转以控件中心为原点（悬停弹簧依赖它）
-		m_elementVisual.CenterPoint(center);
-		m_elementVisual.IsVisible(m_visibility == gui::Visibility::Visible);
-		m_elementVisual.Opacity(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity));
-
-		if (ResolveStyleProperty(&PseudoStyle::clipToBounds, DefaultClipToBounds))
-		{
-			m_elementVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(0.0f, 0.0f, size.Width, size.Height));
-		}
-		else
-		{
-			m_elementVisual.Clip(nullptr);
-		}
-		
-		SyncContentPadding();
-		if (!m_chromeGeometry || !m_chromeShape)
-		{
-			return;
-		}
-
-		// 几何在视觉坐标系里，与视觉一样用物理像素
-		const Thickness borderThickness = ResolveStyleProperty(&PseudoStyle::borderThickness, DefaultBorderThickness);
-
-		// 合成层的描边是等宽的，四边不同厚度时取最大值
-		const float t = std::max({ static_cast<float>(borderThickness.Top),
-								   static_cast<float>(borderThickness.Left),
-								   static_cast<float>(borderThickness.Bottom),
-								   static_cast<float>(borderThickness.Right) }) * scale;
-
-		// 描边以几何边界为中心，所以几何内缩半个线宽，让外沿正好落在控件边界上，避免被裁掉
-		const float inset = t * 0.5f;
-		m_chromeGeometry.Offset(float2{ inset, inset });
-		m_chromeGeometry.Size(float2{ std::max(0.0f, size.Width - t), std::max(0.0f, size.Height - t) });
-
-		// 圆角不能超过短边一半，否则几何会退化成异常形状
-		const float r = std::min(ResolveStyleProperty(&PseudoStyle::cornerRadius, DefaultCornerRadius) * scale, std::min(size.Width, size.Height) * 0.5f);
-		m_chromeGeometry.CornerRadius(float2{ std::max(0.0f, r), std::max(0.0f, r) });
-
-		m_chromeShape.StrokeThickness(t);
-		m_backgroundBrush.Color(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor));
-		m_borderBrush.Color(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor));
-
-		// 子类追加的合成特效（Card 的投影 / 毛玻璃）
-		SyncVisualEffectsOverride();
+		const float padL = DipToPx(m_borderThickness + static_cast<float>(m_padding.Left), scale);
+		const float padT = DipToPx(m_borderThickness + static_cast<float>(m_padding.Top), scale);
+		const float padR = DipToPx(m_borderThickness + static_cast<float>(m_padding.Right), scale);
+		const float padB = DipToPx(m_borderThickness + static_cast<float>(m_padding.Bottom), scale);
+		m_contentSizeExpr.SetScalarParameter(L"padX", padL + padR);
+		m_contentSizeExpr.SetScalarParameter(L"padY", padT + padB);
+		m_contentOffsetExpr.SetScalarParameter(L"padL", padL);
+		m_contentOffsetExpr.SetScalarParameter(L"padT", padT);
 	}
 
 	//====================================================================
@@ -211,7 +167,7 @@ namespace gui
 		{
 			InvalidateMeasure();
 		}
-		
+
 	}
 
 	void Control::PreferredHeight(double value)
@@ -221,7 +177,7 @@ namespace gui
 		{
 			InvalidateMeasure();
 		}
-		
+
 	}
 
 	void Control::MinWidth(double value)
@@ -338,8 +294,12 @@ namespace gui
 	{
 		m_style = std::move(style);
 		m_hasStyle = true;
-		// 合成层外观在这里即时同步；padding 变了还要重布局。
-		ApplyStyle();
+		// 合成层外观在这里即时同步
+
+		if (IsAttached())
+		{
+			ApplyStyle();
+		}
 	}
 
 	void Control::SetPseudoClass(PseudoClass value, bool on)
@@ -370,7 +330,7 @@ namespace gui
 		OnPseudoClassChanged(value, on);
 	}
 
-	void Control::SetPseudoClassObserver(std::function<void(Control &, PseudoClass, bool)> observer)
+	void Control::SetPseudoClassObserver(std::function<void(Control&, PseudoClass, bool)> observer)
 	{
 		m_pseudoClassObserver = std::move(observer);
 	}
@@ -394,12 +354,11 @@ namespace gui
 
 	void Control::ApplyStyle()
 	{
-		if (!m_hasStyle)
-		{
-			return;
-		}
-		// 几何、裁剪、透明度和视觉效果都由同一份样式驱动。
-		SyncVisual();
+		auto scale = DpiScale();
+
+		m_elementVisual.Opacity(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity));
+		m_backgroundBrush.Color(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor));
+		m_borderBrush.Color(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor));
 	}
 
 	//====================================================================
@@ -413,14 +372,98 @@ namespace gui
 
 	void Control::Padding(gui::Thickness value)
 	{
+		if (m_padding == value)
+		{
+			return;
+		}
+
 		m_padding = value;
 
 		if (IsAttached())
 		{
-			SyncContentPadding();
+			SyncContentInsets();
 			InvalidateMeasure();
 		}
-		
+
+	}
+
+	void Control::BorderThickness(float value)
+	{
+		if (m_borderThickness == value)
+		{
+			return;
+		}
+		m_borderThickness = value;
+
+		if (IsAttached())
+		{
+			SyncContentInsets();
+			InvalidateMeasure();
+			// 视觉 StrokeThickness 也随新值同步
+			const float scale = DpiScale();
+			float bt = m_borderThickness * scale;
+			m_chromeShape.StrokeThickness(bt);
+			if (bt >= 1)
+			{
+				m_chromeShape.StrokeMiterLimit(bt);
+			}
+		}
+	}
+
+	void Control::ClipToBounds(bool value)
+	{
+		if (m_clipToBounds == value)
+		{
+			return;
+		}
+		m_clipToBounds = value;
+
+		// 纯视觉属性，尺寸没变，不需要重排，直接同步裁剪
+		if (IsAttached())
+		{
+			SyncClip();
+		}
+	}
+
+	void Control::SyncClip()
+	{
+		if (!m_clipToBounds)
+		{
+			m_elementVisual.Clip(nullptr);
+			return;
+		}
+
+		// elementVisual.Size 已是物理像素
+		const float scale = DpiScale();
+		const Size size{DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale)};
+		m_elementVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(
+			0.0f, 0.0f, size.Width, size.Height));
+	}
+
+	void Control::CornerRadius(float value)
+	{
+		if (m_cornerRadius == value)
+		{
+			return;
+		}
+		m_cornerRadius = value;
+
+		// 纯视觉属性，不触发重排；已挂载时立即同步圆角与依赖它的合成特效
+		if (IsAttached())
+		{
+			SyncCornerRadius();
+		}
+	}
+
+	void Control::SyncCornerRadius()
+	{
+		const float scale = DpiScale();
+		const Size size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
+
+		// 圆角不能超过短边一半，否则几何会退化成异常形状
+		float r = m_cornerRadius * scale;
+		r = std::min({ r, size.Width * 0.5f, size.Height * 0.5f });
+		m_chromeGeometry.CornerRadius(float2{ std::max(0.0f, r), std::max(0.0f, r) });
 	}
 
 	//====================================================================
@@ -452,7 +495,7 @@ namespace gui
 		}
 	}
 
-	void Control::VisitTree(const std::function<void(Control &)> &visitor)
+	void Control::VisitTree(const std::function<void(Control&)>& visitor)
 	{
 		visitor(*this);
 	}
@@ -502,29 +545,14 @@ namespace gui
 
 	void Control::MarkRenderDirty()
 	{
-		if (m_renderDirty)
-		{
-			return;
-		}
 		m_renderDirty = true;
-		// 自身脏 → 祖先需要遍历到本控件，但祖先自己的 surface 不需要重画，
-		// 因此只冒泡「子树脏」标记。
-		if (m_parent)
-		{
-			m_parent->MarkRenderSubtreeDirty();
-		}
-	}
 
-	void Control::MarkRenderSubtreeDirty()
-	{
-		if (m_renderSubtreeDirty)
+		auto p = m_parent;
+
+		while (p != nullptr)
 		{
-			return;
-		}
-		m_renderSubtreeDirty = true;
-		if (m_parent)
-		{
-			m_parent->MarkRenderSubtreeDirty();
+			p->m_renderSubtreeDirty = true;
+			p = p->m_parent;
 		}
 	}
 
@@ -538,9 +566,8 @@ namespace gui
 	}
 
 
-	Size Control::ArrangeOverride(Size finalSize, Point rootOrigin)
+	Size Control::ArrangeOverride(Size finalSize)
 	{
-		(void)rootOrigin;
 		return finalSize;
 	}
 
@@ -548,7 +575,7 @@ namespace gui
 	{
 	}
 
-	void Control::RenderChildrenOverride()
+	void Control::DispatchRender()
 	{
 	}
 
@@ -573,15 +600,18 @@ namespace gui
 			? ClampSize(static_cast<float>(m_preferredHeight), m_minHeight, m_maxHeight)
 			: ClampSize(availableSize.Height, m_minHeight, m_maxHeight);
 
-		// 内容区 = 约束去掉 padding；子类只负责内容尺寸，padding 由这里统一加回
-		const float contentWidth = std::max(0.0f, constraintWidth - (m_padding.Left + m_padding.Right));
-		const float contentHeight = std::max(0.0f, constraintHeight - (m_padding.Top + m_padding.Bottom));
+		// 内容区 = 约束去掉 border + padding；子类只负责内容尺寸，
+		// border/padding 由这里统一扣减和加回。
+		const float border = m_borderThickness;
+		const float border2 = border * 2.0f;
+		const float contentWidth = std::max(0.0f, constraintWidth - border2 - (m_padding.Left + m_padding.Right));
+		const float contentHeight = std::max(0.0f, constraintHeight - border2 - (m_padding.Top + m_padding.Bottom));
 
 		Size desired = MeasureOverride(Size{ contentWidth, contentHeight });
 
-		// 加回 padding，得到整个控件的期望尺寸
-		desired.Width += m_padding.Left + m_padding.Right;
-		desired.Height += m_padding.Top + m_padding.Bottom;
+		// 加回 border + padding，得到整个控件的期望尺寸
+		desired.Width += border2 + m_padding.Left + m_padding.Right;
+		desired.Height += border2 + m_padding.Top + m_padding.Bottom;
 
 		// 期望尺寸是硬约束，覆盖内容计算出来的值
 		if (m_preferredWidth > 0.0)
@@ -601,12 +631,12 @@ namespace gui
 		m_hasMeasured = true;
 
 		// 本控件 Measure 完成，清除自身 dirty
-		ClearMeasureDirty();
+		m_measureDirty = false;
 
 		return desired;
 	}
 
-	void Control::Arrange(Rect finalRect, Point parentOrigin)
+	void Control::Arrange(Rect finalRect)
 	{
 		// 剪枝：Arrange 自身不做 dirty 检查。
 		// 父容器 Arrange 时所有子元素都必须重排（finalRect 可能变了）。
@@ -614,61 +644,104 @@ namespace gui
 		//   * 父 ArrangeDirty → 所有子元素都 Arrange（哪怕子元素自己不脏）
 		//   * 父不 ArrangeDirty → 只有子元素自己 ArrangeDirty 的才 Arrange
 		// 这里无条件执行，父容器会控制是否调用。
+		//
+		// 根坐标不再缓存：命中测试时由 PointFromRoot 沿父链实时换算，
+		// 所以父容器自身移动无需向下重排子元素。
 
-		// 即便相对父容器的位置尺寸都没变，父容器自身移动也会让本控件的根坐标变化。
-		// m_rootOrigin 是命中测试用的绝对坐标，必须随之更新，且子元素（孙元素）也要
-		// 继续重跑才能同步它们各自的根坐标——因此不能只看 finalRect == m_bounds。
-		const Point newRootOrigin{ parentOrigin.X + finalRect.X, parentOrigin.Y + finalRect.Y };
-
-		if (!m_arrangeDirty && finalRect == m_bounds && newRootOrigin == m_rootOrigin)
+		if (!m_arrangeDirty && finalRect == m_bounds)
 		{
-			// 位置尺寸与根坐标都没变，跳过 ArrangeOverride 递归（但 SyncVisual 仍要跑，
-			// 因为可能有视觉属性变化未同步到 Composition）
-			SyncVisual();
 			return;
 		}
 
-		m_rootOrigin = newRootOrigin;
+		const Rect oldBounds = m_bounds;
 
 		const double oldWidth = m_bounds.Width;
 		const double oldHeight = m_bounds.Height;
 
-		// 子元素在内容区里排列：内容区 = 槽位去掉 padding，
-		const float contentWidth = std::max(0.0f, finalRect.Width - (m_padding.Left + m_padding.Right));
-		const float contentHeight = std::max(0.0f, finalRect.Height - (m_padding.Top + m_padding.Bottom));
-		const Point contentOrigin{ m_rootOrigin.X + m_padding.Left, m_rootOrigin.Y + m_padding.Top };
+		// 子元素在内容区里排列：内容区 = finalRect 去掉 border + padding
+		const float border = m_borderThickness;
+		const float border2 = border * 2.0f;
+		const float contentWidth = std::max(0.0f, finalRect.Width - border2 - (m_padding.Left + m_padding.Right));
+		const float contentHeight = std::max(0.0f, finalRect.Height - border2 - (m_padding.Top + m_padding.Bottom));
 
 		// 让容器类（Panel）在自身尺寸确定后排列子元素
-		auto ss = ArrangeOverride(Size{ contentWidth, contentHeight }, contentOrigin);
+		auto ss = ArrangeOverride(Size{ contentWidth, contentHeight });
 		m_bounds.X = finalRect.X;
 		m_bounds.Y = finalRect.Y;
-		//整个控件的实际尺寸 = 内容尺寸 + padding
-		m_bounds.Width = ss.Width + m_padding.Left + m_padding.Right;
-		m_bounds.Height = ss.Height + m_padding.Top + m_padding.Bottom;
+		// 整个控件的实际尺寸 = 内容尺寸 + border + padding
+		m_bounds.Width = ss.Width + border2 + m_padding.Left + m_padding.Right;
+		m_bounds.Height = ss.Height + border2 + m_padding.Top + m_padding.Bottom;
 
-		// 物理尺寸变了 → D2D 自绘内容 需要按新尺寸重画 和 Visual需要重新设置大小
-		if (oldWidth != m_bounds.Width || oldHeight != m_bounds.Height)
+		if (m_bounds != oldBounds)
 		{
-			SyncVisual();
-			MarkRenderDirty();
+			// 布局是 DIP，视觉树一律物理像素；根视觉不缩放，避免合成器对整棵树重采样
+			const float scale = DpiScale();
+			const Size size{
+				std::max(0.0f, DipToPx(m_bounds.Width, scale)),
+				std::max(0.0f, DipToPx(m_bounds.Height, scale)) };
+			const Point pos{ DipToPx(m_bounds.X, scale), DipToPx(m_bounds.Y, scale) };
+			const float3 center{ size.Width * 0.5f, size.Height * 0.5f, 0.0f };
+
+			m_elementVisual.Size(size);
+			m_elementVisual.Offset(float3{ pos.X, pos.Y, 0.0f });
+			// 缩放 / 旋转以控件中心为原点（悬停弹簧依赖它）
+			m_elementVisual.CenterPoint(center);
+
+			// 描边以几何边界为中心，一半向内一半向外；把几何内缩半个线宽，
+			// 让描边外沿正好落在控件边界上，不会被父容器 / Window 裁掉
+			const float t = m_borderThickness * scale;
+			const float inset = t * 0.5f;
+			m_chromeGeometry.Offset(float2{ inset, inset });
+			m_chromeGeometry.Size(float2{
+				std::max(0.0f, size.Width - t),
+				std::max(0.0f, size.Height - t) });
+
+			//依赖大小的 style
+			SyncClip();
+			SyncCornerRadius();
+			// 子类追加的合成特效（Card 的投影 / 毛玻璃）
+			SyncVisualEffectsOverride(); //todo
 		}
 
+		// 物理尺寸变了 → D2D 自绘内容 需要按新尺寸重画 和 Visual需要重新设置大小
+		if (oldBounds.Width != m_bounds.Width || oldBounds.Height != m_bounds.Height)
+		{
+			MarkRenderDirty();
+		}
 		// 本控件 Arrange 完成，清除自身 dirty
-		ClearArrangeDirty();
+		m_arrangeDirty = false;
+	}
+
+	//====================================================================
+	// 坐标转换（沿父链实时计算，不缓存根坐标）
+	//====================================================================
+
+	Point Control::PointToRoot(Point local) const
+	{
+		Point origin = local;
+		for (const Control* c = this; c != nullptr; c = c->m_parent)
+		{
+			origin.X += static_cast<float>(c->m_bounds.X);
+			origin.Y += static_cast<float>(c->m_bounds.Y);
+			// 本控件挂在父控件的内容视觉下，该视觉自身偏移了父控件的 padding
+			if (c->m_parent)
+			{
+				origin.X += c->m_parent->m_bounds.X;
+				origin.Y += c->m_parent->m_bounds.Y;
+			}
+		}
+		return origin;
+	}
+
+	Point Control::PointFromRoot(Point pointInRoot) const
+	{
+		const Point origin = PointToRoot(Point{});
+		return Point{ pointInRoot.X - origin.X, pointInRoot.Y - origin.Y };
 	}
 
 	Rect Control::Bound() const
 	{
-		Point origin = m_rootOrigin;
-		// 已挂到窗口宿主时换算成屏幕坐标；无窗口（测试）时保留根坐标
-		if (m_uiHost)
-		{
-			origin = m_uiHost->ClientToScreen(origin);
-			// 屏幕矩形属于 Win32 边界，尺寸同样返回物理像素
-			const float scale = DpiScale();
-			return Rect{ origin.X, origin.Y, m_bounds.Width * scale, m_bounds.Height * scale };
-		}
-		return Rect{ origin.X, origin.Y, m_bounds.Width, m_bounds.Height };
+		return m_bounds;
 	}
 
 	//====================================================================
@@ -690,9 +763,8 @@ namespace gui
 			return;
 		}
 
-		// 先清脏再绘制：绘制过程中新产生的失效会重新冒泡，留到下一帧。
 		m_renderDirty = false;
-		m_renderSubtreeDirty = false;
+		m_renderSubtreeDirty = false;   // 先清：画过程中新标脏的留给下一帧
 
 		if (drawSelf)
 		{
@@ -700,8 +772,9 @@ namespace gui
 		}
 		if (renderChildren)
 		{
-			RenderChildrenOverride();     // 容器遍历脏子元素
+			DispatchRender();     // 容器遍历脏子元素
 		}
+
 	}
 
 	//====================================================================
@@ -715,7 +788,7 @@ namespace gui
 			return nullptr;
 		}
 
-		const Point local{ pointInRoot.X - m_rootOrigin.X, pointInRoot.Y - m_rootOrigin.Y };
+		const Point local = PointFromRoot(pointInRoot);
 		const bool inside = local.X >= 0.0f && local.Y >= 0.0f &&
 			local.X <= m_bounds.Width && local.Y <= m_bounds.Height;
 		return inside ? this : nullptr;
@@ -738,8 +811,7 @@ namespace gui
 		}
 
 		PointerArgs local = args;
-		local.Position = Point{ args.PositionInRoot.X - m_rootOrigin.X,
-							   args.PositionInRoot.Y - m_rootOrigin.Y };
+		local.Position = PointFromRoot(args.PositionInRoot);
 		(this->*handler)(local);
 		args.Handled = local.Handled;
 	}
@@ -767,8 +839,7 @@ namespace gui
 		}
 
 		PointerWheelArgs local = args;
-		local.Position = Point{ args.PositionInRoot.X - m_rootOrigin.X,
-								args.PositionInRoot.Y - m_rootOrigin.Y };
+		local.Position = PointFromRoot(args.PositionInRoot);
 		OnPointerWheel(local);
 		args.Handled = local.Handled;
 	}

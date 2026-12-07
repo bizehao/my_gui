@@ -480,14 +480,13 @@ namespace gui
         }
         YGNodeCalculateLayout(m_root, width, height, YGDirectionLTR);
 
-        const Point origin = context.LayoutOrigin();
         for (ChildNode &entry : m_children)
         {
             const float x = YGNodeLayoutGetLeft(entry.node);
             const float y = YGNodeLayoutGetTop(entry.node);
             const float w = NonNegative(YGNodeLayoutGetWidth(entry.node));
             const float h = NonNegative(YGNodeLayoutGetHeight(entry.node));
-            entry.control->Arrange(Rect{ x, y, w, h }, origin);
+            entry.control->Arrange(Rect{ x, y, w, h });
         }
 
         return Size{ width, height };

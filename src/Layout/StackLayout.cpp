@@ -122,7 +122,6 @@ namespace gui
         (void)finalSize;
 
         const bool horizontal = (m_orientation == gui::Orientation::Horizontal);
-        const Point origin = context.LayoutOrigin();
 
         // 第一遍：按 DesiredSize 累加出内容整体的主轴长度与交叉轴最大值
         float contentMain = 0.0f;
@@ -239,7 +238,7 @@ namespace gui
                 width = std::min(width, crossSlot);
             }
 
-            child->Arrange(Rect{ x, y, width, height }, origin);
+            child->Arrange(Rect{ x, y, width, height });
 
             // 推进主轴位置：本元素占（margin + 实际尺寸 + margin）
             mainPos += horizontal ? (margin.Left + width + margin.Right)

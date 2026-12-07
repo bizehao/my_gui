@@ -94,7 +94,7 @@ namespace gui
 
     protected:
         Size MeasureOverride(Size availableSize) override;
-        Size ArrangeOverride(Size finalSize, Point rootOrigin) override;
+        Size ArrangeOverride(Size finalSize) override;
         Control *HitTest(Point pointInRoot) override;
 
         void OnPointerPressed(PointerArgs &args) override;

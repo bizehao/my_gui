@@ -39,26 +39,12 @@ namespace gui
 		{
 			return it->second; // 1) 本地值
 		}
-		if (dp.GetMetadata().Options.Inherits)
-		{
-			if (auto *parent = GetParentObject())
-			{
-				return parent->GetBaseValue(dp); // 2) 继承父的基值（本地/继承/默认）
-			}
-		}
-		return dp.GetMetadata().DefaultValue; // 3) 默认值
-	}
-
-	std::any DependencyObject::ApplyCoerce(const DependencyProperty &dp, const std::any &base) const
-	{
-		const auto &coerce = dp.GetMetadata().CoerceValueCallback;
-		if (coerce) return coerce(*this, base);
-		return base;
+		return dp.GetMetadata().DefaultValue; // 2) 默认值
 	}
 
 	std::any DependencyObject::GetEffectiveAndCache(const DependencyProperty &dp) const
 	{
-		std::any effective = ApplyCoerce(dp, GetBaseValue(dp));
+		std::any effective = GetBaseValue(dp);
 		m_effective[dp.Id()] = effective;
 		return effective;
 	}
@@ -80,13 +66,12 @@ namespace gui
 		{
 			cb(*this, args);
 		}
-		OnPropertyChanged(args);
 	}
 
 	void DependencyObject::SetValue(const DependencyProperty &dp, const std::any &value)
 	{
 		const std::any oldEffective = GetEffectiveAndCache(dp);
-		m_localValues[dp.Id()] = value; // 存基值（未强转），强转在取值时计算
+		m_localValues[dp.Id()] = value; // 存本地值
 		NotifyIfChanged(dp, oldEffective);
 	}
 
@@ -105,11 +90,5 @@ namespace gui
 			return it->second;
 		}
 		return UnsetValue;
-	}
-
-	void DependencyObject::CoerceValue(const DependencyProperty &dp)
-	{
-		const std::any oldEffective = GetEffectiveAndCache(dp);
-		NotifyIfChanged(dp, oldEffective); // 重新强转并通告
 	}
 } // namespace gui

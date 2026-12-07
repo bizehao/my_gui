@@ -119,6 +119,20 @@ namespace gui
 		void Padding(gui::Thickness value);
 		gui::Thickness Padding() const noexcept { return m_padding; }
 
+		/// 边框厚度（等边，默认 0）。参与布局：扣入内容区、加回期望尺寸，
+		/// 与 padding 同流，属于布局属性所以不放进伪类切换。
+		void BorderThickness(float value);
+		float BorderThickness() const noexcept { return m_borderThickness; }
+
+		/// 是否把超出控件边界的内容裁掉，默认 false。
+		/// 纯视觉属性，不影响布局；单独作为控件属性，不进伪类样式。
+		void ClipToBounds(bool value);
+		bool ClipToBounds() const noexcept { return m_clipToBounds; }
+
+		/// 圆角半径（DIP，默认 0）。纯视觉属性，不进伪类样式；超过短边一半会按一半钳制。
+		void CornerRadius(float value);
+		float CornerRadius() const noexcept { return m_cornerRadius; }
+
 		//==================== 测量与排列 ====================
 
 		/// 最近一次测量的结果（Measure 阶段算出的期望尺寸）
@@ -134,8 +148,10 @@ namespace gui
 		/// 已排列的实际位置（相对父容器，最近一次 Arrange 的结果），只读
 		Point ActualOffset() const noexcept { return Point{ m_bounds.X, m_bounds.Y }; }
 
-		/// 本控件左上角在根坐标系中的绝对位置（命中测试 / 转本地坐标用），只读
-		Point RootOrigin() const noexcept { return m_rootOrigin; }
+		/// 本控件本地坐标 → 根坐标：沿父链累加各控件相对父内容区的偏移与 padding
+		Point PointToRoot(Point local) const;
+		/// 根坐标 → 本控件本地坐标（PointToRoot 的逆变换）
+		Point PointFromRoot(Point pointInRoot) const;
 
 		/// 控件在屏幕上的位置（左上角 + 实际尺寸）。
 		/// 已挂到窗口宿主时返回物理像素屏幕矩形；未挂载（无宿主）时返回 DIP 根坐标矩形。
@@ -145,8 +161,8 @@ namespace gui
 		Size Measure(Size availableSize);
 
 		/// 排列：设置最终位置/尺寸（相对父容器），并触发 ArrangeOverride 排列子元素。
-		/// parentOrigin 是父容器在根坐标系中的绝对位置，用于换算本控件的根坐标（命中测试）。
-		void Arrange(Rect finalRect, Point parentOrigin = Point{});
+		/// 根坐标（命中测试用）由父控件链自动推导，无需调用方传入。
+		void Arrange(Rect finalRect);
 
 		/// 渲染：入口点。自身脏则画自己的 surface，子树脏则遍历子元素，
 		/// 两者互相独立——容器自己是否有自绘内容，不影响它是否要遍历子元素。
@@ -188,8 +204,6 @@ namespace gui
 		void MarkArrangeDirty();
 		/// 标记本控件自身需要重新 Render（D2D 自绘内容）；同时让祖先知道有后代脏
 		void MarkRenderDirty();
-		/// 标记「后代有脏」，向父容器冒泡；不改变本控件自身是否需要重绘
-		void MarkRenderSubtreeDirty();
 
 		/// 本控件或子树是否需要重新 Measure
 		bool IsMeasureDirty() const noexcept { return m_measureDirty; }
@@ -208,12 +222,6 @@ namespace gui
 		/// 当前宿主的 DPI 缩放系数（dpi/96）；未挂载返回 1。
 		/// 布局统一 DIP，绘制位图按物理像素，控件 Render 时把它传给 SurfaceDrawScope。
 		float DpiScale() const noexcept;
-
-		/// 清除本控件的 dirty 标志（在 Measure/Arrange 成功完成后调用）
-		void ClearMeasureDirty() noexcept { m_measureDirty = false; }
-		void ClearArrangeDirty() noexcept { m_arrangeDirty = false; }
-		void ClearRenderDirty() noexcept { m_renderDirty = false; }
-		void ClearRenderSubtreeDirty() noexcept { m_renderSubtreeDirty = false; }
 
 		//==================== 命中测试与输入 ====================
 
@@ -236,8 +244,7 @@ namespace gui
 		/// 排列传递的扩展点：在 finalSize（内容区尺寸，已扣除 padding）内定位子元素，
 		/// 返回实际使用的内容尺寸。默认实现直接返回 finalSize；容器类（Panel）override
 		/// 以驱动 Layout 排列子元素。
-		/// rootOrigin 是内容区左上角在根坐标系中的绝对位置，供子元素换算根坐标。
-		virtual Size ArrangeOverride(Size finalSize, Point rootOrigin);
+		virtual Size ArrangeOverride(Size finalSize);
 
 		/// 渲染扩展点：只画本控件自己的 D2D 自绘内容（容器通常没有自绘内容）。
 		///   * 基类默认空实现
@@ -246,7 +253,7 @@ namespace gui
 		/// 子元素渲染扩展点：容器 override 这里，遍历需要渲染的子元素。
 		/// 与 RenderOverride 分开，容器即使自己也有 surface 绘制，
 		/// 也能独立判断「自己要不要画」和「子孙要不要遍历」。
-		virtual void RenderChildrenOverride();
+		virtual void DispatchRender();
 
 
 		/// 递归操作整棵子树（Measure/Arrange/Render/InvalidateRenderSubtree），供宿主在 DPI 变化时调用。
@@ -297,9 +304,12 @@ namespace gui
 		}
 
 	private:
-		void SyncVisual();
 
-		void SyncContentPadding();
+		void SyncContentInsets();
+		/// 按 m_clipToBounds 与当前视觉尺寸设置 / 清除 elementVisual 的裁剪
+		void SyncClip();
+		/// 按 m_cornerRadius 与当前视觉尺寸设置圆角（超过短边一半时钳制）
+		void SyncCornerRadius();
 		void RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&));
 
 		/// 按 Disabled > Pressed > PointerOver > Normal 取当前命中的样式
@@ -340,10 +350,12 @@ namespace gui
 		gui::VerticalAlignment m_verticalAlignment = gui::VerticalAlignment::Stretch;
 		Thickness m_margin{};
 		Thickness m_padding{};
+		float m_borderThickness = 0.0f;
+		float m_cornerRadius = 0.0f;
+		bool m_clipToBounds = false;
 
 		// 布局结果
-		Rect m_bounds{}; // 相对父容器
-		Point m_rootOrigin{}; // 本控件左上角在根坐标系中的绝对位置（命中测试用）
+		Rect m_bounds{}; // 相对父容器内容区
 		Size m_desiredSize{};
 		// 最近一次 Measure 使用的可用空间。Measure 结果依赖它：约束变了（Grid / Flex
 		// 多趟测量：先宽松约束探测内容，再按最终约束重测）即使属性没变也必须重跑。

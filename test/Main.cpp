@@ -2,7 +2,7 @@
 // 断言子元素的 DesiredSize / ActualOffset / 实际尺寸是否符合预期。
 //
 // 之所以能脱离宿主运行：Control::Measure 是纯逻辑；Control::Arrange 在无视觉时
-// SyncVisual 会早退，布局结果（m_bounds / m_rootOrigin）仍会正确写入。
+// SyncVisual 会早退，布局结果（m_bounds）仍会正确写入。
 
 #include "gui/Controls/Panel.h"
 #include "gui/Layout/StackLayout.h"
@@ -85,7 +85,7 @@ void TestVerticalBasic()
     CHECK_NEAR(d.Width, 100.0f);
     CHECK_NEAR(d.Height, 110.0f);
 
-    panel->Arrange(gui::Rect{ 0, 0, 200, 110 }, gui::Point{});
+    panel->Arrange(gui::Rect{ 0, 0, 200, 110 });
 
     // c1：交叉轴 Stretch → 宽 200；主轴起点 → (0,0)，高 50
     CHECK_NEAR(c1->ActualOffset().X, 0.0f);
@@ -130,7 +130,7 @@ void TestHorizontalSpacingAndMargin()
     CHECK_NEAR(d.Width, 195.0f);
     CHECK_NEAR(d.Height, 50.0f);
 
-    panel->Arrange(gui::Rect{ 0, 0, 195, 50 }, gui::Point{});
+    panel->Arrange(gui::Rect{ 0, 0, 195, 50 });
 
     // c1：x = 0 + Left5 = 5；交叉轴 Center 且内容等高 → y = 0；尺寸 100x50
     CHECK_NEAR(c1->ActualOffset().X, 5.0f);
@@ -163,7 +163,7 @@ void TestCrossAxisBottom()
     panel->AddChild(c1);
 
     panel->Measure(gui::Size{ 300.0f, 200.0f });
-    panel->Arrange(gui::Rect{ 0, 0, 300, 200 }, gui::Point{});
+    panel->Arrange(gui::Rect{ 0, 0, 300, 200 });
 
     // 交叉轴槽高 200，Bottom → y = 200 - 50 = 150；不 Stretch → 高保持 50
     CHECK_NEAR(c1->ActualOffset().Y, 150.0f);

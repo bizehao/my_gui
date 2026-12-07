@@ -1,10 +1,11 @@
 #pragma once
 
 //====================================================================
-//  WinUI3 风格的依赖属性句柄（DependencyProperty）
+//  WinUI3 语义的依赖属性句柄（DependencyProperty）
 //
 //  它不是“属性值”，而是一个全局唯一的属性描述符：声明属性名、值类型、
-//  所属类型，以及元数据（默认值、变更回调、强转回调、框架选项）。
+//  所属类型，以及元数据。与 WinUI3 一致，元数据只有两部分：
+//      默认值 + PropertyChangedCallback（无强转、无框架选项）。
 //  真正的值存储在 DependencyObject 上，按这个句柄索引。
 //
 //  典型用法（在类里用函数内静态注册，规避跨 TU 的静态初始化顺序问题）：
@@ -40,39 +41,20 @@ namespace gui
 	using PropertyChangedCallback =
 		std::function<void(DependencyObject &, const DependencyPropertyChangedEventArgs &)>;
 
-	/// 属性值强转回调（对应 WinUI CoerceValueCallback）：把传入值修正到合法范围。
-	/// 只读取属性，因此接收 const 引用（GetValue 是 const 的）。
-	using CoerceValueCallback =
-		std::function<std::any(const DependencyObject &, const std::any &)>;
-
-	/// 框架属性元数据选项（对应 FrameworkPropertyMetadataOptions）
-	struct PropertyMetadataOptions
-	{
-		bool Inherits = false;			// 值沿逻辑树向子对象继承
-		bool AffectsMeasure = false;	// 变化应触发重新测量
-		bool AffectsArrange = false;	// 变化应触发重新排列
-		bool AffectsRender = false;		// 变化应触发重绘
-		bool BindsTwoWayByDefault = false;
-	};
-
-	/// 属性元数据：默认值 + 回调 + 选项
+	/// 属性元数据：与 WinUI3 一致，只有默认值 + 变更回调。
+	/// （WinUI3 不支持 CoerceValueCallback，也没有 FrameworkPropertyMetadataOptions；
+	///   布局 / 渲染失效在 PropertyChangedCallback 里手动处理。）
 	class PropertyMetadata
 	{
 	public:
 		PropertyMetadata() = default;
 		PropertyMetadata(std::any defaultValue,
-						 PropertyChangedCallback changed = {},
-						 CoerceValueCallback coerce = {},
-						 PropertyMetadataOptions options = {})
+						 PropertyChangedCallback changed = {})
 			: DefaultValue(std::move(defaultValue)),
-			  PropertyChangedCallback(std::move(changed)),
-			  CoerceValueCallback(std::move(coerce)),
-			  Options(options) {}
+			  PropertyChangedCallback(std::move(changed)) {}
 
 		std::any DefaultValue;
 		PropertyChangedCallback PropertyChangedCallback{};
-		CoerceValueCallback CoerceValueCallback{};
-		PropertyMetadataOptions Options{};
 	};
 
 	/// 属性变化事件参数（对应 DependencyPropertyChangedEventArgs）

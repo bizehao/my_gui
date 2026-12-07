@@ -153,20 +153,18 @@ namespace gui::ui
 		D& BorderColor(gui::Color c) { return UpdateNormalStyle([c](gui::PseudoStyle& s) { s.BorderColor(c); }); }
 		D& BorderColor(std::wstring_view hex) { return BorderColor(gui::Colors::FromHex(std::wstring(hex))); }
 		D& BorderColor(std::string_view hex) { return BorderColor(gui::Colors::FromHex(HexToWide(hex))); }
-		D& BorderThickness(gui::Thickness t) { return UpdateNormalStyle([t](gui::PseudoStyle& s) { s.BorderThickness(t); }); }
-		D& BorderThickness(float t) { return BorderThickness(gui::Thickness{ t }); }
+		D& BorderThickness(float t) { get_self().self->BorderThickness(t); return get_self(); }
 		/// 边框厚度 + 颜色一次设置
-		D& Border(gui::Thickness t, gui::Color c) { return BorderThickness(t).BorderColor(c); }
-		D& Border(float t, gui::Color c) { return Border(gui::Thickness{ t }, c); }
-		D& Border(float t, std::wstring_view hex) { return Border(gui::Thickness{ t }, gui::Colors::FromHex(std::wstring(hex))); }
-		D& Border(float t, std::string_view hex) { return Border(gui::Thickness{ t }, gui::Colors::FromHex(HexToWide(hex))); }
+		D& Border(float t, gui::Color c) { return BorderThickness(t).BorderColor(c); }
+		D& Border(float t, std::wstring_view hex) { return Border(t, gui::Colors::FromHex(std::wstring(hex))); }
+		D& Border(float t, std::string_view hex) { return Border(t, gui::Colors::FromHex(HexToWide(hex))); }
 
-		D& Corner(float r) { return UpdateNormalStyle([r](gui::PseudoStyle& s) { s.CornerRadius(r); }); }
+		D& Corner(float r) { get_self().self->CornerRadius(r); return get_self(); }
 		D& Opacity(float o) { return UpdateNormalStyle([o](gui::PseudoStyle& s) { s.Opacity(o); }); }
 		D& Visible(bool v) { get_self().self->Visibility(v ? gui::Visibility::Visible : gui::Visibility::Collapsed); return get_self(); }
 		D& Enabled(bool e) { get_self().self->IsEnabled(e); return get_self(); }
 		D& HitTestVisible(bool v) { get_self().self->IsHitTestVisible(v); return get_self(); }
-		D& ClipToBounds(bool v) { return UpdateNormalStyle([v](gui::PseudoStyle& s) { s.ClipToBounds(v); }); }
+		D& ClipToBounds(bool v) { get_self().self->ClipToBounds(v); return get_self(); }
 		D& Name(std::wstring n) { get_self().self->Name(std::move(n)); return get_self(); }
 
 		/// 替换四态样式表；需要再改单项时，把 Background / Corner 等放在 Style 后面。

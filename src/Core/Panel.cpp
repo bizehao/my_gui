@@ -37,11 +37,6 @@ namespace gui
             m_panel.InvalidateMeasureFromContext();
         }
 
-        Point LayoutOrigin() const noexcept override
-        {
-            return m_panel.m_layoutOrigin;
-        }
-
     private:
         Panel &m_panel;
     };
@@ -204,10 +199,8 @@ namespace gui
         }
     }
 
-    Size Panel::ArrangeOverride(Size finalSize, Point rootOrigin)
+    Size Panel::ArrangeOverride(Size finalSize)
     {
-        // 记下本容器的绝对原点，布局排列子元素时通过 Context::LayoutOrigin() 取用
-        m_layoutOrigin = rootOrigin;
         if (m_layout)
         {
             return m_layout->Arrange(*m_context, finalSize);

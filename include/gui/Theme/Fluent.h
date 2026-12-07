@@ -123,9 +123,7 @@ namespace gui::fluent
 
         style.normal
             .Background(accent ? AccentButtonNormal.background : ButtonNormal.background)
-            .BorderColor(accent ? AccentButtonNormal.border : ButtonNormal.border)
-            .BorderThickness(ControlBorderThickness)
-            .CornerRadius(ControlCornerRadius);
+            .BorderColor(accent ? AccentButtonNormal.border : ButtonNormal.border);
 
         style.pointerOver
             .Background(accent ? AccentButtonPointerOver.background : ButtonPointerOver.background)

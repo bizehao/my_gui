@@ -117,7 +117,6 @@ namespace gui
     void Clock::OnAttached()
     {
         StartTimer();
-        InvalidateRender();
     }
 
     void Clock::OnDetached()

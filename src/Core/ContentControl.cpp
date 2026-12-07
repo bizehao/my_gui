@@ -16,6 +16,7 @@ namespace gui
         child.m_parent = this;
         child.Attach(m_uiHost, m_contentVisual);
 		m_attachedChildren.insert(&child);
+        child.MarkRenderDirty();
     }
 
     /// 从本控件摘下 child：断开父指针并释放其视觉。
@@ -33,7 +34,7 @@ namespace gui
         }
     }
 
-    void ContentControl::RenderChildrenOverride()
+    void ContentControl::DispatchRender()
     {
         for (auto& child : m_attachedChildren)
         {

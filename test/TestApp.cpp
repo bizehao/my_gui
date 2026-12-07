@@ -102,17 +102,18 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	gui::Window wnd(L"my_gui WTL Demo - Close to exit");
 	wnd.SetSize(600, 600);
 	wnd.SetCenter();
-	wnd.Acrylic(true);
+	//wnd.Acrylic(true);
 	wnd.Show(nCmdShow);
 
 	wnd.RootPanel()->AddChild(
 		Panel_(Stack_(gui::Orientation::Vertical, 10))
-		.Padding(10)
+		.Padding(0)
 		.Center()
-		.Border(2, "#9649F2")
+		.Corner(6)
+		.Border(10, "#9649F2")
 		.Children({
 
-			Card_().Size(200, 200).Center().Background("#20F90000").BackdropBlur(24.0f),
+			Rect_().Corner(10).Border(10, "#FF23F2").Size(200,200).Center().Background("#20F90000")
 
 			//Button_(L"button1")
 			//.Accent(true)

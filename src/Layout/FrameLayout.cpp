@@ -94,9 +94,8 @@ namespace gui
             width = std::min(width, slotW);
             height = std::min(height, slotH);
 
-            // rect 相对容器内容区；LayoutOrigin() 是容器在根坐标系中的绝对位置，
-            // 传入后子元素的 m_rootOrigin = 容器根坐标 + (x, y)，命中测试坐标正确
-            child->Arrange(Rect{ x, y, width, height }, context.LayoutOrigin());
+            // rect 相对容器内容区；子元素的根坐标由父控件链在 Control::Arrange 内推导
+            child->Arrange(Rect{ x, y, width, height });
         }
 
         return finalSize;

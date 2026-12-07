@@ -26,11 +26,6 @@ namespace gui
         /// 宿主容器当前的子元素集合（Collapsed 元素是否跳过由具体 Layout 决定）
         virtual std::span<const std::shared_ptr<Control>> Children() const = 0;
 
-        /// 宿主容器内容区左上角在根坐标系中的绝对位置。
-        /// 布局排列子元素时把它作为 parentOrigin 传入 Control::Arrange，
-        /// 保证子元素的根坐标（m_rootOrigin，命中测试用）正确。默认原点。
-        virtual Point LayoutOrigin() const noexcept { return Point{}; }
-
         /// 按指定约束测量子项并返回其期望尺寸。
         /// 与直接调 Control::Measure 的差别：约束与上次不同时子项会强制重新测量
         /// （Control::Measure 的缓存按「dirty + 可用空间」判定）。

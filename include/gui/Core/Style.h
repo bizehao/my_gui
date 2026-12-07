@@ -64,28 +64,20 @@ namespace gui
     /// 前景色属于控件自绘内容，由具体控件自己提供，不进入样式层。
     inline constexpr Color DefaultBackgroundColor{ 0, 0, 0, 0 };
     inline constexpr Color DefaultBorderColor{ 0, 0, 0, 0 };
-    inline constexpr Thickness DefaultBorderThickness{};
-    inline constexpr float DefaultCornerRadius = 0.0f;
     inline constexpr float DefaultOpacity = 1.0f;
-    inline constexpr bool DefaultClipToBounds = false;
 
     /// 单个伪类状态下要覆盖的视觉属性。全部可选：未设置的项不参与覆盖。
+    /// 注：borderThickness、padding、margin 属于布局属性（会改变期望尺寸），
+    /// 不放进伪类切换，只作为 Control 的普通成员存在。
     struct PseudoStyle
     {
         std::optional<Color> background;
         std::optional<Color> borderColor;
-        std::optional<Thickness> borderThickness;
-        std::optional<float> cornerRadius;
         std::optional<float> opacity;
-        std::optional<bool> clipToBounds;
 
         PseudoStyle &Background(Color value) { background = value; return *this; }
         PseudoStyle &BorderColor(Color value) { borderColor = value; return *this; }
-        PseudoStyle &BorderThickness(Thickness value) { borderThickness = value; return *this; }
-        PseudoStyle &BorderThickness(float value) { borderThickness = Thickness{ value }; return *this; }
-        PseudoStyle &CornerRadius(float value) { cornerRadius = value; return *this; }
         PseudoStyle &Opacity(float value) { opacity = value; return *this; }
-        PseudoStyle &ClipToBounds(bool value) { clipToBounds = value; return *this; }
     };
 
     /// 四态样式表。
@@ -94,6 +86,9 @@ namespace gui
     ///   s.normal.Background(...);
     ///   s.pointerOver.Background(...);
     ///   control.Style(s);          // 前景色等自绘属性走控件自身 setter
+    ///
+    /// borderThickness、padding、margin 属于布局属性（会改变期望尺寸），
+    /// 不放进伪类切换，也不存进 ControlStyle；直接走 Control 的普通成员 setter。
     struct ControlStyle
     {
         PseudoStyle normal;
