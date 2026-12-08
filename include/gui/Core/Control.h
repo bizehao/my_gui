@@ -30,7 +30,7 @@ namespace gui
 	/// 必须在 UI 线程使用。
 	///
 	/// 控件属性全部是依赖属性：值存放在 DependencyObject 的本地值表里，
-	/// 描述符与元数据在 ControlProperty.cpp 注册，变化回调负责触发布局/视觉失效。
+	/// 描述符与元数据在 Control.cpp 末尾注册，变化回调负责触发布局/视觉失效。
 	class Control : public DependencyObject, public std::enable_shared_from_this<Control>
 	{
 	public:
@@ -42,7 +42,7 @@ namespace gui
 
 		//==================== 依赖属性一览 ====================
 		// 全部控件属性集中在这里，便于快速了解 Control 有哪些属性；
-		// 注册、默认值与变化回调在 ControlProperty.cpp。
+		// 注册、默认值与变化回调在 Control.cpp 末尾。
 
 		// 尺寸约束
 		static const DependencyProperty& PreferredWidthProperty();
@@ -350,7 +350,6 @@ namespace gui
 
 	private:
 
-		void SyncContentInsets();
 		/// 按 ClipToBounds 与当前视觉尺寸设置 / 清除 elementVisual 的裁剪
 		void SyncClip();
 		/// 按 CornerRadius 与当前视觉尺寸设置圆角（超过短边一半时钳制）
@@ -397,11 +396,6 @@ namespace gui
 		PseudoClass m_pseudoClasses = PseudoClass::None;
 		/// 伪类变化观察者（附加行为使用，默认空）
 		std::function<void(Control&, PseudoClass, bool)> m_pseudoClassObserver{};
-
-		// 内容视觉的 padding 绑定。参数是物理像素，DPI 变化时用 SetScalarParameter 原地更新，
-		// 不必重建表达式动画。
-		winrt::Windows::UI::Composition::ExpressionAnimation m_contentSizeExpr{ nullptr };
-		winrt::Windows::UI::Composition::ExpressionAnimation m_contentOffsetExpr{ nullptr };
 
 		// Dirty 标志（剪枝用）
 		bool m_measureDirty = true;   // 构造后首次布局必须 Measure

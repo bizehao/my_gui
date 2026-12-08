@@ -52,8 +52,6 @@ add_library(gui STATIC
     # Core：无依赖的基础类型与控件基类
     src/Core/DependencyObject.cpp
     src/Core/Control.cpp
-    # Control 的依赖属性注册、setter 与变化回调
-    src/Core/ControlProperty.cpp
     src/Core/ContentControl.cpp
     # Window / Dialog 共享的 Composition 渲染宿主（管线 + 帧循环 + 指针分发）
     src/Core/CompositionHost.cpp
@@ -132,6 +130,7 @@ add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
 add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
 add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
 add_custom_test("TestFont" WIN32 test/TestFont.cpp res/Resource.rct)
+add_custom_test("TestVisual" WIN32 test/TestVisual.cpp res/Resource.rct)
 
 # 依赖属性 / 依赖对象的控制台演示。
 # 独立编译运行：只引入 DP/DO 头文件，不链接 gui 库，

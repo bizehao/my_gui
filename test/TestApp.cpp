@@ -116,19 +116,31 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 
 			//Rect_().Corner(10).Border(10, "#FF23F2").Size(200,200).Center().Background("#20F90000"),
 
-			Button_(L"button1")
-			.Accent(true)
+			//Button_(L"导入")
+			//.Accent(true)
+			//.HAlign_(HAlign::Center)
+			//.Size(80,40)
+			//.OnClick([&wnd] {
+			//	/*using namespace winrt::Windows::UI::Composition::Diagnostics;
+			//	auto rootVisual = wnd.GetRootVisual();
+			//	auto cp = rootVisual.Compositor();
+			//	CompositionDebugSettings settings = CompositionDebugSettings::TryGetSettings(cp);
+			//	CompositionDebugHeatMaps heatMaps = settings.HeatMaps();
+			//	heatMaps.ShowOverdraw(rootVisual, CompositionDebugOverdrawContentKinds::All);
+			//	heatMaps.ShowRedraw(rootVisual);*/
+			//	}),
+
+			Button_(L"导出")
 			.HAlign_(HAlign::Center)
-			.Size(80,40)
-			.OnClick([&wnd] {
-				/*using namespace winrt::Windows::UI::Composition::Diagnostics;
-				auto rootVisual = wnd.GetRootVisual();	
-				auto cp = rootVisual.Compositor();
-				CompositionDebugSettings settings = CompositionDebugSettings::TryGetSettings(cp);
-				CompositionDebugHeatMaps heatMaps = settings.HeatMaps();
-				heatMaps.ShowOverdraw(rootVisual, CompositionDebugOverdrawContentKinds::All);
-				heatMaps.ShowRedraw(rootVisual);*/
-				}),
+			.FontSize(14)
+			.Foreground("#000000")
+			.Background("#FFFFFF"),
+
+			/*Button_(L"导入")
+			.HAlign_(HAlign::Center)
+			.FontSize(14)
+			.Foreground("#000000")
+			.Background("#FFFFFF"),*/
 			 
 			 
 			//CheckBox_(L"记住我")

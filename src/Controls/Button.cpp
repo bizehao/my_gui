@@ -233,9 +233,15 @@ namespace gui
         {
             return;
         }
+        auto ww = std::ceilf(content.Width * DpiScale()); //35
+        auto hh = std::ceilf(content.Height * DpiScale()); //24
 
-        // 创建 / 缩放绘制表面、BeginDraw / EndDraw、擦透明都由作用域统一处理
-        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, std::round(content.Width), std::round(content.Height), DpiScale());
+        //auto ww = std::ceilf(m_contentVisual.Size().x); //35
+        //auto hh = std::ceilf(m_contentVisual.Size().y); //24
+
+        m_contentVisual.Size({ww, hh});
+
+        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, content.Width, content.Height, DpiScale());
         if (!draw)
         {
             return;

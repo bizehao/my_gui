@@ -85,22 +85,6 @@ namespace gui
 		// 子视觉
 		m_contentVisual = compositor.CreateSpriteVisual();
 
-		// 绑定 Size：父尺寸减去四边的「border + padding」内缩量（物理像素）。
-		// insetX / insetY 由 SyncContentInsets 写入，已含两倍 border。
-		auto sizeExpr = compositor.CreateExpressionAnimation(
-			L"parentVisual.Size - Vector2(insetX, insetY)");
-		sizeExpr.SetReferenceParameter(L"parentVisual", m_elementVisual);
-		m_contentSizeExpr = sizeExpr;
-
-		// 绑定 Offset：左上角的「border + padding」内缩量（物理像素）
-		auto offsetExpr = compositor.CreateExpressionAnimation(L"Vector3(insetL, insetT, 0.0)");
-		m_contentOffsetExpr = offsetExpr;
-
-		// 先写好标量参数再启动动画，避免求值时参数尚未定义
-		SyncContentInsets();
-		m_contentVisual.StartAnimation(L"Size", sizeExpr);
-		m_contentVisual.StartAnimation(L"Offset", offsetExpr);
-
 		m_elementVisual.Children().InsertAtTop(m_contentVisual);
 
 		// 视觉 StrokeThickness 也随新值同步
@@ -141,23 +125,6 @@ namespace gui
 		m_backgroundBrush = nullptr;
 		m_borderBrush = nullptr;
 		m_parentVisual = nullptr;
-	}
-
-	void Control::SyncContentInsets()
-	{
-		// contentVisual 起始于 border 内边缘，再扣 padding。
-		// 所以内缩量 = border + padding，Size 表达式减去的是左右/上下两边的和。
-		const float scale = DpiScale();
-		const Thickness padding = Padding();
-		const float border = BorderThickness();
-		const float insetL = DipToPx(border + static_cast<float>(padding.Left), scale);
-		const float insetT = DipToPx(border + static_cast<float>(padding.Top), scale);
-		const float insetR = DipToPx(border + static_cast<float>(padding.Right), scale);
-		const float insetB = DipToPx(border + static_cast<float>(padding.Bottom), scale);
-		m_contentSizeExpr.SetScalarParameter(L"insetX", insetL + insetR);
-		m_contentSizeExpr.SetScalarParameter(L"insetY", insetT + insetB);
-		m_contentOffsetExpr.SetScalarParameter(L"insetL", insetL);
-		m_contentOffsetExpr.SetScalarParameter(L"insetT", insetT);
 	}
 
 	//====================================================================
@@ -469,8 +436,8 @@ namespace gui
 		const Thickness padding = Padding();
 		const float border = BorderThickness();
 		const float border2 = border * 2.0f;
-		const float contentWidth = std::max(0.0f, finalRect.Width - border2 - (padding.Left + padding.Right));
-		const float contentHeight = std::max(0.0f, finalRect.Height - border2 - (padding.Top + padding.Bottom));
+		const float contentWidth = finalRect.Width - (border2 + padding.Left + padding.Right);
+		const float contentHeight = finalRect.Height - (border2 + padding.Top + padding.Bottom);
 
 		// 让容器类（Panel）在自身尺寸确定后排列子元素
 		auto ss = ArrangeOverride(Size{ contentWidth, contentHeight });
@@ -484,9 +451,7 @@ namespace gui
 		{
 			// 布局是 DIP，视觉树一律物理像素；根视觉不缩放，避免合成器对整棵树重采样
 			const float scale = DpiScale();
-			const Size size{
-				std::max(0.0f, DipToPx(m_bounds.Width, scale)),
-				std::max(0.0f, DipToPx(m_bounds.Height, scale)) };
+			const Size size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
 			const Point pos{ DipToPx(m_bounds.X, scale), DipToPx(m_bounds.Y, scale) };
 			const float3 center{ size.Width * 0.5f, size.Height * 0.5f, 0.0f };
 
@@ -494,6 +459,15 @@ namespace gui
 			m_elementVisual.Offset(float3{ pos.X, pos.Y, 0.0f });
 			// 缩放 / 旋转以控件中心为原点（悬停弹簧依赖它）
 			m_elementVisual.CenterPoint(center);
+
+			const float insetL = DipToPx(border + padding.Left, scale);
+			const float insetT = DipToPx(border + padding.Top, scale);
+			const float insetR = DipToPx(border + padding.Right, scale);
+			const float insetB = DipToPx(border + padding.Bottom, scale);
+			m_contentVisual.Offset({ insetL, insetT, 0.0f });
+			const float cw = size.Width - insetL - insetR;
+			const float ch = size.Height - insetT - insetB;
+			m_contentVisual.Size({ cw , ch });
 
 			// 描边以几何边界为中心，一半向内一半向外；把几何内缩半个线宽，
 			// 让描边外沿正好落在控件边界上，不会被父容器 / Window 裁掉
@@ -655,4 +629,320 @@ namespace gui
 		OnPointerWheel(local);
 		args.Handled = local.Handled;
 	}
+
+	//====================================================================
+	// 依赖属性
+	//
+	// 属性描述符注册（默认值 + 变更回调）、CLR 包装 setter / getter，以及属性
+	// 变化后对布局 / 合成视觉的失效处理。变更回调统一用 lambda 写在注册处
+	// （lambda 处于 Control 成员函数上下文，可直接访问 protected 成员）。
+	//====================================================================
+
+	//==================== 尺寸约束 ====================
+
+	const DependencyProperty& Control::PreferredWidthProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+			L"PreferredWidth",
+			PropertyMetadata(std::any(NaN), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::PreferredHeightProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+			L"PreferredHeight",
+			PropertyMetadata(std::any(NaN), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::MinWidthProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+			L"MinWidth",
+			PropertyMetadata(std::any(0.0), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::MinHeightProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+			L"MinHeight",
+			PropertyMetadata(std::any(0.0), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::MaxWidthProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+			L"MaxWidth",
+			PropertyMetadata(std::any(PositiveInfinity), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::MaxHeightProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+			L"MaxHeight",
+			PropertyMetadata(std::any(PositiveInfinity), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	void Control::PreferredWidth(double value) { SetValue(PreferredWidthProperty(), value); }
+	double Control::PreferredWidth() const { return GetValue<double>(PreferredWidthProperty()); }
+
+	void Control::PreferredHeight(double value) { SetValue(PreferredHeightProperty(), value); }
+	double Control::PreferredHeight() const { return GetValue<double>(PreferredHeightProperty()); }
+
+	void Control::MinWidth(double value) { SetValue(MinWidthProperty(), value); }
+	double Control::MinWidth() const { return GetValue<double>(MinWidthProperty()); }
+
+	void Control::MinHeight(double value) { SetValue(MinHeightProperty(), value); }
+	double Control::MinHeight() const { return GetValue<double>(MinHeightProperty()); }
+
+	void Control::MaxWidth(double value) { SetValue(MaxWidthProperty(), value); }
+	double Control::MaxWidth() const { return GetValue<double>(MaxWidthProperty()); }
+
+	void Control::MaxHeight(double value) { SetValue(MaxHeightProperty(), value); }
+	double Control::MaxHeight() const { return GetValue<double>(MaxHeightProperty()); }
+
+	//==================== 对齐与外边距 ====================
+
+	const DependencyProperty& Control::HorizontalAlignmentProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<gui::HorizontalAlignment, Control>(
+			L"HorizontalAlignment",
+			PropertyMetadata(std::any(gui::HorizontalAlignment::Stretch), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::VerticalAlignmentProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<gui::VerticalAlignment, Control>(
+			L"VerticalAlignment",
+			PropertyMetadata(std::any(gui::VerticalAlignment::Stretch), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::MarginProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<Thickness, Control>(
+			L"Margin",
+			PropertyMetadata(std::any(Thickness{}), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					control.InvalidateMeasure();
+				}
+			}));
+		return p;
+	}
+
+	void Control::HorizontalAlignment(gui::HorizontalAlignment value) { SetValue(HorizontalAlignmentProperty(), value); }
+	gui::HorizontalAlignment Control::HorizontalAlignment() const { return GetValue<gui::HorizontalAlignment>(HorizontalAlignmentProperty()); }
+
+	void Control::VerticalAlignment(gui::VerticalAlignment value) { SetValue(VerticalAlignmentProperty(), value); }
+	gui::VerticalAlignment Control::VerticalAlignment() const { return GetValue<gui::VerticalAlignment>(VerticalAlignmentProperty()); }
+
+	void Control::Margin(Thickness value) { SetValue(MarginProperty(), value); }
+	Thickness Control::Margin() const { return GetValue<Thickness>(MarginProperty()); }
+
+	//==================== 视觉样式 ====================
+
+	const DependencyProperty& Control::VisibilityProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<gui::Visibility, Control>(
+			L"Visibility",
+			PropertyMetadata(std::any(gui::Visibility::Visible), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (!control.IsAttached())
+				{
+					return;
+				}
+				control.m_elementVisual.IsVisible(control.Visibility() == gui::Visibility::Visible);
+				control.InvalidateMeasure();
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::IsEnabledProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
+			L"IsEnabled",
+			PropertyMetadata(std::any(true), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (!control.IsAttached())
+				{
+					return;
+				}
+				const bool enabled = control.IsEnabled();
+				control.SetPseudoClass(PseudoClass::Disabled, !enabled);
+				control.SetPseudoClass(PseudoClass::PointerOver, enabled);
+				control.SetPseudoClass(PseudoClass::Pressed, enabled);
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::IsHitTestVisibleProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
+			L"IsHitTestVisible",
+			PropertyMetadata(std::any(true)));
+		return p;
+	}
+
+	void Control::Visibility(gui::Visibility value) { SetValue(VisibilityProperty(), value); }
+	gui::Visibility Control::Visibility() const { return GetValue<gui::Visibility>(VisibilityProperty()); }
+
+	void Control::IsEnabled(bool value) { SetValue(IsEnabledProperty(), value); }
+	bool Control::IsEnabled() const { return GetValue<bool>(IsEnabledProperty()); }
+
+	void Control::IsHitTestVisible(bool value) { SetValue(IsHitTestVisibleProperty(), value); }
+	bool Control::IsHitTestVisible() const { return GetValue<bool>(IsHitTestVisibleProperty()); }
+
+	//==================== 标识与内边距 ====================
+
+	const DependencyProperty& Control::NameProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<std::wstring, Control>(
+			L"Name",
+			PropertyMetadata(std::any(std::wstring{})));
+		return p;
+	}
+
+	const DependencyProperty& Control::PaddingProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<Thickness, Control>(
+			L"Padding",
+			PropertyMetadata(std::any(Thickness{}), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (!control.IsAttached())
+				{
+					return;
+				}
+				control.InvalidateMeasure();
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::BorderThicknessProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
+			L"BorderThickness",
+			PropertyMetadata(std::any(0.0f), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (!control.IsAttached())
+				{
+					return;
+				}
+				control.InvalidateMeasure();
+
+				// 视觉 StrokeThickness 跟随 border 厚度
+				const float scale = control.DpiScale();
+				const float bt = control.BorderThickness() * scale;
+				control.m_chromeShape.StrokeThickness(bt);
+				if (bt >= 1.0f)
+				{
+					control.m_chromeShape.StrokeMiterLimit(bt);
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::ClipToBoundsProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
+			L"ClipToBounds",
+			PropertyMetadata(std::any(false), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					// 纯视觉属性，尺寸没变，不需要重排，直接同步裁剪
+					control.SyncClip();
+				}
+			}));
+		return p;
+	}
+
+	const DependencyProperty& Control::CornerRadiusProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
+			L"CornerRadius",
+			PropertyMetadata(std::any(0.0f), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& control = static_cast<Control&>(sender);
+				if (control.IsAttached())
+				{
+					// 纯视觉属性，不触发重排
+					control.SyncCornerRadius();
+				}
+			}));
+		return p;
+	}
+
+	void Control::Name(std::wstring value)
+	{
+		// 走非模板重载，把字符串移动进 any，避免多一次拷贝
+		SetValue(NameProperty(), std::any(std::move(value)));
+	}
+	std::wstring Control::Name() const { return GetValue<std::wstring>(NameProperty()); }
+
+	void Control::Padding(gui::Thickness value) { SetValue(PaddingProperty(), value); }
+	gui::Thickness Control::Padding() const { return GetValue<Thickness>(PaddingProperty()); }
+
+	void Control::BorderThickness(float value) { SetValue(BorderThicknessProperty(), value); }
+	float Control::BorderThickness() const { return GetValue<float>(BorderThicknessProperty()); }
+
+	void Control::ClipToBounds(bool value) { SetValue(ClipToBoundsProperty(), value); }
+	bool Control::ClipToBounds() const { return GetValue<bool>(ClipToBoundsProperty()); }
+
+	void Control::CornerRadius(float value) { SetValue(CornerRadiusProperty(), value); }
+	float Control::CornerRadius() const { return GetValue<float>(CornerRadiusProperty()); }
 } // namespace gui
