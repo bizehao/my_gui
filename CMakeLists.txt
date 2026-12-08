@@ -52,6 +52,8 @@ add_library(gui STATIC
     # Core：无依赖的基础类型与控件基类
     src/Core/DependencyObject.cpp
     src/Core/Control.cpp
+    # Control 的依赖属性注册、setter 与变化回调
+    src/Core/ControlProperty.cpp
     src/Core/ContentControl.cpp
     # Window / Dialog 共享的 Composition 渲染宿主（管线 + 帧循环 + 指针分发）
     src/Core/CompositionHost.cpp
@@ -142,6 +144,8 @@ target_include_directories(TestDependencyProperty SYSTEM PRIVATE "${GUI_CPPWINRT
 target_compile_definitions(TestDependencyProperty PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00 WINVER=0x0A00 UNICODE _UNICODE)
 target_compile_options(TestDependencyProperty PRIVATE /utf-8 /bigobj /Zc:__cplusplus)
+# winrt::event 的异常上报路径需要 Windows Runtime 导入库
+target_link_libraries(TestDependencyProperty PRIVATE WindowsApp.lib)
 
 
 

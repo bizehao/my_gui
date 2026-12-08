@@ -73,8 +73,8 @@ namespace
 			.AlignItems(FlexAlign::Center)
 			.Children({
 				Button_(L"切换侧栏").FontSize(15).Accent().OnClick(std::move(toggleSidebar)),
-				Button_(L"设置").FontSize(15).Foreground("#000000").Background("#FFFFFF"),
-				Button_(L"帮助").FontSize(15).Foreground("#000000").Background("#FFFFFF"),
+				Button_(L"导入").FontSize(14).Foreground("#000000").Background("#FFFFFF"),
+				Button_(L"导出").FontSize(14).Foreground("#000000").Background("#FFFFFF"),
 			});
 
 		return Flex_(FlexDirection::Row, 12)

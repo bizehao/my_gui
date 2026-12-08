@@ -14,7 +14,7 @@
 //    public:
 //        static const DependencyProperty& TitleProperty() {
 //            static DependencyProperty p =
-//                DependencyProperty::Register<std::wstring>(L"Title", typeid(MyControl),
+//                DependencyProperty::Register<std::wstring, MyControl>(L"Title",
 //                    PropertyMetadata(std::any(std::wstring(L"untitled")), OnTitleChanged));
 //            return p;
 //        }
@@ -29,6 +29,7 @@
 #include <cassert>
 #include <concepts>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <typeinfo>
@@ -92,38 +93,66 @@ namespace gui
 		}
 	} // namespace detail
 
+	/// 属性归属类型校验：C# 里是 OwnerType.IsInstanceOfType(this)，
+	/// C++ 用 dynamic_cast 完成同样的“是否是该类型或其派生类实例”判断。
+	template <typename TOwner>
+	struct OwnerMatcher
+	{
+		static bool Matches(const DependencyObject &object)
+		{
+			return dynamic_cast<const TOwner *>(&object) != nullptr;
+		}
+	};
+
 	class DependencyProperty
 	{
 	public:
-		/// 注册一个依赖属性（类型化：自动为可比较类型生成相等比较器）。
-		/// ownerType 传 typeid(所属类)。
-		/// metadata 未给默认值时，用 T{} 兜底；给了则必须是 T 类型。
-		template <typename T>
-		static DependencyProperty Register(std::wstring name,
-										   const std::type_info &ownerType,
-										   PropertyMetadata metadata = {})
+		/// 注册一个依赖属性（对应 C# 的 DependencyProperty.Register<TProperty, TOwner>）。
+		/// TProperty：值类型；TOwner：声明该属性的类型（必须派生自 DependencyObject）。
+		/// metadata 未给默认值时，用 TProperty{} 兜底；给了则必须与 TProperty 一致。
+		template <typename TProperty, typename TOwner>
+		static DependencyProperty Register(std::wstring name, PropertyMetadata metadata = {})
 		{
+			static_assert(std::is_base_of_v<DependencyObject, TOwner>,
+						  "依赖属性的 TOwner 必须派生自 DependencyObject");
+
+			if (name.empty())
+			{
+				assert(false && "DependencyProperty: 属性名不能为空");
+				throw std::invalid_argument("DependencyProperty: property name must not be empty");
+			}
+
 			if (!metadata.DefaultValue.has_value())
 			{
-				if constexpr (std::is_default_constructible_v<T>)
+				if constexpr (std::is_default_constructible_v<TProperty>)
 				{
-					metadata.DefaultValue = std::any(T{});
+					metadata.DefaultValue = std::any(TProperty{});
 				}
 			}
-			else
+			else if (metadata.DefaultValue.type() != typeid(TProperty))
 			{
-				// 默认值类型写错时尽早暴露，避免 GetValue<T> 在运行时抛 bad_any_cast
-				assert(metadata.DefaultValue.type() == typeid(T));
+				// 默认值类型写错时在注册期就失败，避免 GetValue<T> 在运行时抛 bad_any_cast
+				assert(false && "DependencyProperty: 默认值类型与属性类型不一致");
+				throw std::invalid_argument("DependencyProperty: default value type must match the property type");
 			}
-			return RegisterImpl(std::move(name), typeid(T), ownerType,
-								std::move(metadata), detail::MakeEqualFn<T>());
+
+			return RegisterImpl(std::move(name), typeid(TProperty), typeid(TOwner),
+								&OwnerMatcher<TOwner>::Matches, std::move(metadata),
+								detail::MakeEqualFn<TProperty>());
 		}
 
-		int Id() const noexcept { return m_id; }
+		/// 全局索引：每个属性注册时分配，DependencyObject 用它索引本地值表
+		int GlobalIndex() const noexcept { return m_index; }
 		const std::wstring &Name() const noexcept { return m_name; }
 		const std::type_info &PropertyType() const noexcept { return *m_propertyType; }
 		const std::type_info &OwnerType() const noexcept { return *m_ownerType; }
 		const PropertyMetadata &GetMetadata() const noexcept { return m_metadata; }
+
+		/// 该属性是否属于指定对象的类型（对象必须是 OwnerType 或其派生类）
+		bool IsOwner(const DependencyObject &object) const noexcept
+		{
+			return m_ownerMatcher(object);
+		}
 
 		/// 值是否满足该属性的类型约定（空 any 视为“未设置”，允许）
 		bool Accepts(const std::any &value) const noexcept
@@ -131,33 +160,39 @@ namespace gui
 			return !value.has_value() || value.type() == *m_propertyType;
 		}
 
-		bool operator==(const DependencyProperty &other) const noexcept { return m_id == other.m_id; }
-		bool operator!=(const DependencyProperty &other) const noexcept { return m_id != other.m_id; }
+		bool operator==(const DependencyProperty &other) const noexcept { return m_index == other.m_index; }
+		bool operator!=(const DependencyProperty &other) const noexcept { return m_index != other.m_index; }
 
 		/// 比较两个任意值是否相等。类型没有比较器时保守返回 false，
 		/// 即每次 SetValue 都视为变化（安全，但可能冗余回调）。
 		static bool EqualValues(const DependencyProperty &dp, const std::any &a, const std::any &b);
 
 	private:
-		DependencyProperty(int id, std::wstring name,
+		using OwnerMatcherFn = bool (*)(const DependencyObject &);
+
+		DependencyProperty(int index, std::wstring name,
 						   const std::type_info &propertyType,
 						   const std::type_info &ownerType,
+						   OwnerMatcherFn ownerMatcher,
 						   PropertyMetadata metadata,
 						   AnyEqualFn equal)
-			: m_id(id), m_name(std::move(name)),
+			: m_index(index), m_name(std::move(name)),
 			  m_propertyType(&propertyType), m_ownerType(&ownerType),
+			  m_ownerMatcher(ownerMatcher),
 			  m_metadata(std::move(metadata)), m_equal(std::move(equal)) {}
 
 		static DependencyProperty RegisterImpl(std::wstring name,
 											   const std::type_info &propertyType,
 											   const std::type_info &ownerType,
+											   OwnerMatcherFn ownerMatcher,
 											   PropertyMetadata metadata,
 											   AnyEqualFn equal);
 
-		int m_id;
+		int m_index;
 		std::wstring m_name;
 		const std::type_info *m_propertyType;
 		const std::type_info *m_ownerType;
+		OwnerMatcherFn m_ownerMatcher;
 		PropertyMetadata m_metadata;
 		AnyEqualFn m_equal;
 	};
@@ -165,4 +200,10 @@ namespace gui
 	/// 占位标记：表示“没有本地值”（对应 DependencyProperty.UnsetValue）
 	struct UnsetValueTag {};
 	inline const std::any UnsetValue = std::any(UnsetValueTag{});
+
+	/// 是否为 UnsetValue 哨兵
+	inline bool IsUnsetValue(const std::any &value) noexcept
+	{
+		return value.type() == typeid(UnsetValueTag);
+	}
 } // namespace gui

@@ -105,7 +105,7 @@ namespace gui
 
 		// 视觉 StrokeThickness 也随新值同步
 		const float scale = DpiScale();
-		float bt = m_borderThickness * scale;
+		float bt = BorderThickness() * scale;
 		m_chromeShape.StrokeThickness(bt);
 		if (bt >= 1)
 		{
@@ -148,147 +148,16 @@ namespace gui
 		// contentVisual 起始于 border 内边缘，再扣 padding。
 		// 所以内缩量 = border + padding，Size 表达式减去的是左右/上下两边的和。
 		const float scale = DpiScale();
-		const float insetL = DipToPx(m_borderThickness + static_cast<float>(m_padding.Left), scale);
-		const float insetT = DipToPx(m_borderThickness + static_cast<float>(m_padding.Top), scale);
-		const float insetR = DipToPx(m_borderThickness + static_cast<float>(m_padding.Right), scale);
-		const float insetB = DipToPx(m_borderThickness + static_cast<float>(m_padding.Bottom), scale);
+		const Thickness padding = Padding();
+		const float border = BorderThickness();
+		const float insetL = DipToPx(border + static_cast<float>(padding.Left), scale);
+		const float insetT = DipToPx(border + static_cast<float>(padding.Top), scale);
+		const float insetR = DipToPx(border + static_cast<float>(padding.Right), scale);
+		const float insetB = DipToPx(border + static_cast<float>(padding.Bottom), scale);
 		m_contentSizeExpr.SetScalarParameter(L"insetX", insetL + insetR);
 		m_contentSizeExpr.SetScalarParameter(L"insetY", insetT + insetB);
 		m_contentOffsetExpr.SetScalarParameter(L"insetL", insetL);
 		m_contentOffsetExpr.SetScalarParameter(L"insetT", insetT);
-	}
-
-	//====================================================================
-	// 尺寸约束
-	//====================================================================
-
-	void Control::PreferredWidth(double value)
-	{
-		m_preferredWidth = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-
-	}
-
-	void Control::PreferredHeight(double value)
-	{
-		m_preferredHeight = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-
-	}
-
-	void Control::MinWidth(double value)
-	{
-		m_minWidth = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-	}
-
-	void Control::MinHeight(double value)
-	{
-		m_minHeight = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-	}
-
-	void Control::MaxWidth(double value)
-	{
-		m_maxWidth = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-	}
-
-	void Control::MaxHeight(double value)
-	{
-		m_maxHeight = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-	}
-
-	//====================================================================
-	// 对齐与外边距
-	//====================================================================
-
-	void Control::HorizontalAlignment(gui::HorizontalAlignment value)
-	{
-		m_horizontalAlignment = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-	}
-
-	void Control::VerticalAlignment(gui::VerticalAlignment value)
-	{
-		m_verticalAlignment = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-	}
-
-	void Control::Margin(Thickness value)
-	{
-		m_margin = value;
-		if (IsAttached())
-		{
-			InvalidateMeasure();
-		}
-	}
-
-	//====================================================================
-	// 视觉样式
-	//====================================================================
-
-	void Control::Visibility(gui::Visibility value)
-	{
-		if (m_visibility == value)
-		{
-			return;
-		}
-
-		m_visibility = value;
-
-		if (IsAttached())
-		{
-			m_elementVisual.IsVisible(value == gui::Visibility::Visible);
-			InvalidateMeasure();
-		}
-	}
-
-	void Control::IsEnabled(bool value)
-	{
-		if (m_enabled == value)
-		{
-			return;
-		}
-
-		m_enabled = value;
-
-		if (IsAttached())
-		{
-			SetPseudoClass(PseudoClass::Disabled, !value);
-			SetPseudoClass(PseudoClass::PointerOver, value);
-			SetPseudoClass(PseudoClass::Pressed, value);
-		}
-	}
-
-	void Control::IsHitTestVisible(bool value)
-	{
-		m_hitTestVisible = value;
 	}
 
 	//====================================================================
@@ -367,72 +236,12 @@ namespace gui
 	}
 
 	//====================================================================
-	// 标识与内边距
+	// 内容区视觉
 	//====================================================================
-
-	void Control::Name(std::wstring value)
-	{
-		m_name = std::move(value);
-	}
-
-	void Control::Padding(gui::Thickness value)
-	{
-		if (m_padding == value)
-		{
-			return;
-		}
-
-		m_padding = value;
-
-		if (IsAttached())
-		{
-			SyncContentInsets();
-			InvalidateMeasure();
-		}
-
-	}
-
-	void Control::BorderThickness(float value)
-	{
-		if (m_borderThickness == value)
-		{
-			return;
-		}
-		m_borderThickness = value;
-
-		if (IsAttached())
-		{
-			SyncContentInsets();
-			InvalidateMeasure();
-			// 视觉 StrokeThickness 也随新值同步
-			const float scale = DpiScale();
-			float bt = m_borderThickness * scale;
-			m_chromeShape.StrokeThickness(bt);
-			if (bt >= 1)
-			{
-				m_chromeShape.StrokeMiterLimit(bt);
-			}
-		}
-	}
-
-	void Control::ClipToBounds(bool value)
-	{
-		if (m_clipToBounds == value)
-		{
-			return;
-		}
-		m_clipToBounds = value;
-
-		// 纯视觉属性，尺寸没变，不需要重排，直接同步裁剪
-		if (IsAttached())
-		{
-			SyncClip();
-		}
-	}
 
 	void Control::SyncClip()
 	{
-		if (!m_clipToBounds)
+		if (!ClipToBounds())
 		{
 			m_elementVisual.Clip(nullptr);
 			return;
@@ -445,28 +254,13 @@ namespace gui
 			0.0f, 0.0f, size.Width, size.Height));
 	}
 
-	void Control::CornerRadius(float value)
-	{
-		if (m_cornerRadius == value)
-		{
-			return;
-		}
-		m_cornerRadius = value;
-
-		// 纯视觉属性，不触发重排；已挂载时立即同步圆角与依赖它的合成特效
-		if (IsAttached())
-		{
-			SyncCornerRadius();
-		}
-	}
-
 	void Control::SyncCornerRadius()
 	{
 		const float scale = DpiScale();
 		const Size size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
 
 		// 圆角不能超过短边一半，否则几何会退化成异常形状
-		float r = m_cornerRadius * scale;
+		float r = CornerRadius() * scale;
 		r = std::min({ r, size.Width * 0.5f, size.Height * 0.5f });
 		m_chromeGeometry.CornerRadius(float2{ std::max(0.0f, r), std::max(0.0f, r) });
 	}
@@ -598,38 +392,46 @@ namespace gui
 		}
 
 		// 期望尺寸优先，其次使用父容器给的可用空间；两者都受 min/max 约束（约束指整个控件）
-		const float constraintWidth = m_preferredWidth > 0.0
-			? ClampSize(static_cast<float>(m_preferredWidth), m_minWidth, m_maxWidth)
-			: ClampSize(availableSize.Width, m_minWidth, m_maxWidth);
-		const float constraintHeight = m_preferredHeight > 0.0
-			? ClampSize(static_cast<float>(m_preferredHeight), m_minHeight, m_maxHeight)
-			: ClampSize(availableSize.Height, m_minHeight, m_maxHeight);
+		const double preferredWidth = PreferredWidth();
+		const double preferredHeight = PreferredHeight();
+		const double minWidth = MinWidth();
+		const double minHeight = MinHeight();
+		const double maxWidth = MaxWidth();
+		const double maxHeight = MaxHeight();
+
+		const float constraintWidth = preferredWidth > 0.0
+			? ClampSize(static_cast<float>(preferredWidth), minWidth, maxWidth)
+			: ClampSize(availableSize.Width, minWidth, maxWidth);
+		const float constraintHeight = preferredHeight > 0.0
+			? ClampSize(static_cast<float>(preferredHeight), minHeight, maxHeight)
+			: ClampSize(availableSize.Height, minHeight, maxHeight);
 
 		// 内容区 = 约束去掉 border + padding；子类只负责内容尺寸，
 		// border/padding 由这里统一扣减和加回。
-		const float border = m_borderThickness;
+		const Thickness padding = Padding();
+		const float border = BorderThickness();
 		const float border2 = border * 2.0f;
-		const float contentWidth = std::max(0.0f, constraintWidth - border2 - (m_padding.Left + m_padding.Right));
-		const float contentHeight = std::max(0.0f, constraintHeight - border2 - (m_padding.Top + m_padding.Bottom));
+		const float contentWidth = std::max(0.0f, constraintWidth - border2 - (padding.Left + padding.Right));
+		const float contentHeight = std::max(0.0f, constraintHeight - border2 - (padding.Top + padding.Bottom));
 
 		Size desired = MeasureOverride(Size{ contentWidth, contentHeight });
 
 		// 加回 border + padding，得到整个控件的期望尺寸
-		desired.Width += border2 + m_padding.Left + m_padding.Right;
-		desired.Height += border2 + m_padding.Top + m_padding.Bottom;
+		desired.Width += border2 + padding.Left + padding.Right;
+		desired.Height += border2 + padding.Top + padding.Bottom;
 
 		// 期望尺寸是硬约束，覆盖内容计算出来的值
-		if (m_preferredWidth > 0.0)
+		if (preferredWidth > 0.0)
 		{
-			desired.Width = ClampSize(static_cast<float>(m_preferredWidth), m_minWidth, m_maxWidth);
+			desired.Width = ClampSize(static_cast<float>(preferredWidth), minWidth, maxWidth);
 		}
-		if (m_preferredHeight > 0.0)
+		if (preferredHeight > 0.0)
 		{
-			desired.Height = ClampSize(static_cast<float>(m_preferredHeight), m_minHeight, m_maxHeight);
+			desired.Height = ClampSize(static_cast<float>(preferredHeight), minHeight, maxHeight);
 		}
 
-		desired.Width = ClampSize(desired.Width, m_minWidth, m_maxWidth);
-		desired.Height = ClampSize(desired.Height, m_minHeight, m_maxHeight);
+		desired.Width = ClampSize(desired.Width, minWidth, maxWidth);
+		desired.Height = ClampSize(desired.Height, minHeight, maxHeight);
 
 		m_desiredSize = desired;
 		m_lastMeasureAvailable = availableSize;
@@ -664,18 +466,19 @@ namespace gui
 		const double oldHeight = m_bounds.Height;
 
 		// 子元素在内容区里排列：内容区 = finalRect 去掉 border + padding
-		const float border = m_borderThickness;
+		const Thickness padding = Padding();
+		const float border = BorderThickness();
 		const float border2 = border * 2.0f;
-		const float contentWidth = std::max(0.0f, finalRect.Width - border2 - (m_padding.Left + m_padding.Right));
-		const float contentHeight = std::max(0.0f, finalRect.Height - border2 - (m_padding.Top + m_padding.Bottom));
+		const float contentWidth = std::max(0.0f, finalRect.Width - border2 - (padding.Left + padding.Right));
+		const float contentHeight = std::max(0.0f, finalRect.Height - border2 - (padding.Top + padding.Bottom));
 
 		// 让容器类（Panel）在自身尺寸确定后排列子元素
 		auto ss = ArrangeOverride(Size{ contentWidth, contentHeight });
 		m_bounds.X = finalRect.X;
 		m_bounds.Y = finalRect.Y;
 		// 整个控件的实际尺寸 = 内容尺寸 + border + padding
-		m_bounds.Width = ss.Width + border2 + m_padding.Left + m_padding.Right;
-		m_bounds.Height = ss.Height + border2 + m_padding.Top + m_padding.Bottom;
+		m_bounds.Width = ss.Width + border2 + padding.Left + padding.Right;
+		m_bounds.Height = ss.Height + border2 + padding.Top + padding.Bottom;
 
 		if (m_bounds != oldBounds)
 		{
@@ -694,7 +497,7 @@ namespace gui
 
 			// 描边以几何边界为中心，一半向内一半向外；把几何内缩半个线宽，
 			// 让描边外沿正好落在控件边界上，不会被父容器 / Window 裁掉
-			const float t = m_borderThickness * scale;
+			const float t = BorderThickness() * scale;
 			const float inset = t * 0.5f;
 			m_chromeGeometry.Offset(float2{ inset, inset });
 			m_chromeGeometry.Size(float2{
@@ -733,8 +536,10 @@ namespace gui
 			// 本控件挂在父控件的内容视觉下，该视觉自身偏移了父控件的 border + padding
 			if (c->m_parent)
 			{
-				origin.X += c->m_parent->m_borderThickness + static_cast<float>(c->m_parent->m_padding.Left);
-				origin.Y += c->m_parent->m_borderThickness + static_cast<float>(c->m_parent->m_padding.Top);
+				const Thickness parentPadding = c->m_parent->Padding();
+				const float parentBorder = c->m_parent->BorderThickness();
+				origin.X += parentBorder + static_cast<float>(parentPadding.Left);
+				origin.Y += parentBorder + static_cast<float>(parentPadding.Top);
 			}
 		}
 		return origin;
@@ -790,7 +595,7 @@ namespace gui
 
 	Control* Control::HitTest(Point pointInRoot)
 	{
-		if (m_visibility != gui::Visibility::Visible || !m_hitTestVisible)
+		if (Visibility() != gui::Visibility::Visible || !IsHitTestVisible())
 		{
 			return nullptr;
 		}
@@ -812,7 +617,7 @@ namespace gui
 
 	void Control::RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&))
 	{
-		if (m_visibility != gui::Visibility::Visible || !m_enabled)
+		if (Visibility() != gui::Visibility::Visible || !IsEnabled())
 		{
 			return;
 		}
@@ -840,7 +645,7 @@ namespace gui
 
 	void Control::RaisePointerWheel(PointerWheelArgs& args)
 	{
-		if (m_visibility != gui::Visibility::Visible || !m_enabled || !m_hitTestVisible)
+		if (Visibility() != gui::Visibility::Visible || !IsEnabled() || !IsHitTestVisible())
 		{
 			return;
 		}

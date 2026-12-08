@@ -35,8 +35,8 @@ namespace
 		// Title：普通属性，带默认值 + 变更回调
 		static const DependencyProperty &TitleProperty()
 		{
-			static DependencyProperty p = DependencyProperty::Register<std::wstring>(
-				L"Title", typeid(DemoElement),
+			static DependencyProperty p = DependencyProperty::Register<std::wstring, DemoElement>(
+				L"Title",
 				PropertyMetadata(std::wstring(L"untitled"), OnTitleChanged));
 			return p;
 		}
@@ -64,15 +64,15 @@ namespace
 
 		static const DependencyProperty &OpacityProperty()
 		{
-			static DependencyProperty p = DependencyProperty::Register<float>(
-				L"Opacity", typeid(Widget),
+			static DependencyProperty p = DependencyProperty::Register<float, Widget>(
+				L"Opacity",
 				PropertyMetadata(std::any(1.0f), &Widget::OnOpacityChanged));
 			return p;
 		}
 		static const DependencyProperty &WidthProperty()
 		{
-			static DependencyProperty p = DependencyProperty::Register<float>(
-				L"Width", typeid(Widget),
+			static DependencyProperty p = DependencyProperty::Register<float, Widget>(
+				L"Width",
 				PropertyMetadata(std::any(0.0f), &Widget::OnWidthChanged));
 			return p;
 		}
@@ -125,6 +125,33 @@ int main()
 	w.Opacity(0.5f); // 相同值不触发
 	w.Width(120.f);  // 回调 -> MeasureCount++
 	std::cout << "  after:  RenderCount=" << w.RenderCount << " MeasureCount=" << w.MeasureCount << "\n";
+
+	std::cout << "\n==== 6. 实例级监听（RegisterPropertyChangedCallback）====\n";
+	{
+		DemoElement e;
+		int a = 0, b = 0;
+		const int64_t tokenA = e.RegisterPropertyChangedCallback(
+			DemoElement::TitleProperty(),
+			[&a](DependencyObject &sender, const DependencyPropertyChangedEventArgs &args) {
+				(void)sender;
+				(void)args;
+				++a;
+			});
+		const int64_t tokenB = e.RegisterPropertyChangedCallback(
+			DemoElement::TitleProperty(),
+			[&b](DependencyObject &, const DependencyPropertyChangedEventArgs &) { ++b; });
+
+		e.Title(L"one");   // 两个监听都触发
+		e.Title(L"one");   // 同值：都不触发
+		e.UnregisterPropertyChangedCallback(DemoElement::TitleProperty(), tokenA);
+		e.Title(L"two");   // 只有 b 触发
+		e.UnregisterPropertyChangedCallback(DemoElement::TitleProperty(), tokenB);
+		e.Title(L"three"); // 都已注销：都不触发
+
+		std::cout << "  listenerA=" << a << " (expect 1), listenerB=" << b << " (expect 2)\n";
+
+		// 监听不影响属性级回调：Title 的元数据回调仍会输出
+	}
 
 	std::cout << "\nDone.\n";
 	return 0;

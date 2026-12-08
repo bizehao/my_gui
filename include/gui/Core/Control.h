@@ -2,6 +2,7 @@
 
 #include "Types.h"
 #include "Style.h"
+#include "DependencyObject.h"
 
 #include <winrt/Windows.UI.Composition.h>
 #include "UiHost.h"
@@ -27,7 +28,10 @@ namespace gui
 	///
 	/// 不持有子元素，也不依赖任何布局引擎；实际位置/大小由父容器 Arrange 进来。
 	/// 必须在 UI 线程使用。
-	class Control : public std::enable_shared_from_this<Control>
+	///
+	/// 控件属性全部是依赖属性：值存放在 DependencyObject 的本地值表里，
+	/// 描述符与元数据在 ControlProperty.cpp 注册，变化回调负责触发布局/视觉失效。
+	class Control : public DependencyObject, public std::enable_shared_from_this<Control>
 	{
 	public:
 		Control();
@@ -36,59 +40,88 @@ namespace gui
 		Control(const Control&) = delete;
 		Control& operator=(const Control&) = delete;
 
+		//==================== 依赖属性一览 ====================
+		// 全部控件属性集中在这里，便于快速了解 Control 有哪些属性；
+		// 注册、默认值与变化回调在 ControlProperty.cpp。
+
+		// 尺寸约束
+		static const DependencyProperty& PreferredWidthProperty();
+		static const DependencyProperty& PreferredHeightProperty();
+		static const DependencyProperty& MinWidthProperty();
+		static const DependencyProperty& MinHeightProperty();
+		static const DependencyProperty& MaxWidthProperty();
+		static const DependencyProperty& MaxHeightProperty();
+
+		// 对齐与外边距
+		static const DependencyProperty& HorizontalAlignmentProperty();
+		static const DependencyProperty& VerticalAlignmentProperty();
+		static const DependencyProperty& MarginProperty();
+
+		// 视觉样式
+		static const DependencyProperty& VisibilityProperty();
+		static const DependencyProperty& IsEnabledProperty();
+		static const DependencyProperty& IsHitTestVisibleProperty();
+
+		// 标识与内边距
+		static const DependencyProperty& NameProperty();
+		static const DependencyProperty& PaddingProperty();
+		static const DependencyProperty& BorderThicknessProperty();
+		static const DependencyProperty& ClipToBoundsProperty();
+		static const DependencyProperty& CornerRadiusProperty();
+
 		//==================== 尺寸约束 ====================
 
 		/// 期望宽度，NaN/0 表示 Auto（由 MeasureOverride / 父容器决定）
 		void PreferredWidth(double value);
-		double PreferredWidth() const noexcept { return m_preferredWidth; }
+		double PreferredWidth() const;
 
 		/// 期望高度，NaN/0 表示 Auto（由 MeasureOverride / 父容器决定）
 		void PreferredHeight(double value);
-		double PreferredHeight() const noexcept { return m_preferredHeight; }
+		double PreferredHeight() const;
 
 		/// 最小宽度，默认 0
 		void MinWidth(double value);
-		double MinWidth() const noexcept { return m_minWidth; }
+		double MinWidth() const;
 
 		/// 最小高度，默认 0
 		void MinHeight(double value);
-		double MinHeight() const noexcept { return m_minHeight; }
+		double MinHeight() const;
 
 		/// 最大宽度，默认不限（PositiveInfinity）
 		void MaxWidth(double value);
-		double MaxWidth() const noexcept { return m_maxWidth; }
+		double MaxWidth() const;
 
 		/// 最大高度，默认不限（PositiveInfinity）
 		void MaxHeight(double value);
-		double MaxHeight() const noexcept { return m_maxHeight; }
+		double MaxHeight() const;
 
 		//==================== 对齐与外边距 ====================
 
 		/// 水平对齐方式（在父容器分配的空间内如何对齐），默认 Stretch
 		void HorizontalAlignment(gui::HorizontalAlignment value);
-		gui::HorizontalAlignment HorizontalAlignment() const noexcept { return m_horizontalAlignment; }
+		gui::HorizontalAlignment HorizontalAlignment() const;
 
 		/// 垂直对齐方式，默认 Stretch
 		void VerticalAlignment(gui::VerticalAlignment value);
-		gui::VerticalAlignment VerticalAlignment() const noexcept { return m_verticalAlignment; }
+		gui::VerticalAlignment VerticalAlignment() const;
 
 		/// 外边距（控件与父容器或兄弟元素之间的距离），默认 0
 		void Margin(Thickness value);
-		Thickness Margin() const noexcept { return m_margin; }
+		Thickness Margin() const;
 
 		//==================== 视觉样式 ====================
 
 		/// 控件可见性；Collapsed 不参与布局也不命中测试
 		void Visibility(gui::Visibility value);
-		gui::Visibility Visibility() const noexcept { return m_visibility; }
+		gui::Visibility Visibility() const;
 
 		/// 是否启用；禁用后不响应指针输入，默认 true
 		void IsEnabled(bool value);
-		bool IsEnabled() const noexcept { return m_enabled; }
+		bool IsEnabled() const;
 
 		/// 是否参与命中测试，默认 true
 		void IsHitTestVisible(bool value);
-		bool IsHitTestVisible() const noexcept { return m_hitTestVisible; }
+		bool IsHitTestVisible() const;
 
 		//==================== 伪类与样式 ====================
 
@@ -113,25 +146,25 @@ namespace gui
 
 		/// 控件名称（供父容器按名查找），默认空
 		void Name(std::wstring value);
-		std::wstring Name() const noexcept { return m_name; }
+		std::wstring Name() const;
 
 		/// 内边距（内容与控件边界之间的距离），默认 0
 		void Padding(gui::Thickness value);
-		gui::Thickness Padding() const noexcept { return m_padding; }
+		gui::Thickness Padding() const;
 
 		/// 边框厚度（等边，默认 0）。参与布局：扣入内容区、加回期望尺寸，
 		/// 与 padding 同流，属于布局属性所以不放进伪类切换。
 		void BorderThickness(float value);
-		float BorderThickness() const noexcept { return m_borderThickness; }
+		float BorderThickness() const;
 
 		/// 是否把超出控件边界的内容裁掉，默认 false。
 		/// 纯视觉属性，不影响布局；单独作为控件属性，不进伪类样式。
 		void ClipToBounds(bool value);
-		bool ClipToBounds() const noexcept { return m_clipToBounds; }
+		bool ClipToBounds() const;
 
 		/// 圆角半径（DIP，默认 0）。纯视觉属性，不进伪类样式；超过短边一半会按一半钳制。
 		void CornerRadius(float value);
-		float CornerRadius() const noexcept { return m_cornerRadius; }
+		float CornerRadius() const;
 
 		//==================== 测量与排列 ====================
 
@@ -189,10 +222,11 @@ namespace gui
 		/// 自绘控件画到 contentVisual 时，坐标原点 (0,0) 即内容区左上角，直接用它做尺寸。
 		Size ContentSize() const noexcept
 		{
-			const float border2 = m_borderThickness * 2.0f;
+			const Thickness padding = Padding();
+			const float border2 = BorderThickness() * 2.0f;
 			return Size{
-				std::max(0.0f, m_bounds.Width - border2 - m_padding.Left - m_padding.Right),
-				std::max(0.0f, m_bounds.Height - border2 - m_padding.Top - m_padding.Bottom) };
+				std::max(0.0f, m_bounds.Width - border2 - padding.Left - padding.Right),
+				std::max(0.0f, m_bounds.Height - border2 - padding.Top - padding.Bottom) };
 		}
 
 	protected:
@@ -269,6 +303,7 @@ namespace gui
 		/// 递归操作整棵子树（Measure/Arrange/Render/InvalidateRenderSubtree），供宿主在 DPI 变化时调用。
 		virtual void VisitTree(const std::function<void(Control&)>& visitor);
 
+
 		/// 合成特效扩展点：SyncVisual 末尾调用，供子类同步额外的合成视觉（如 Card 的投影 / 毛玻璃）。
 		virtual void SyncVisualEffectsOverride() {}
 
@@ -316,9 +351,9 @@ namespace gui
 	private:
 
 		void SyncContentInsets();
-		/// 按 m_clipToBounds 与当前视觉尺寸设置 / 清除 elementVisual 的裁剪
+		/// 按 ClipToBounds 与当前视觉尺寸设置 / 清除 elementVisual 的裁剪
 		void SyncClip();
-		/// 按 m_cornerRadius 与当前视觉尺寸设置圆角（超过短边一半时钳制）
+		/// 按 CornerRadius 与当前视觉尺寸设置圆角（超过短边一半时钳制）
 		void SyncCornerRadius();
 		void RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&));
 
@@ -347,23 +382,6 @@ namespace gui
 		winrt::Windows::UI::Composition::CompositionColorBrush m_borderBrush{ nullptr };
 		winrt::Windows::UI::Composition::SpriteVisual m_contentVisual{ nullptr };
 
-		// 尺寸约束
-		double m_preferredWidth{ NaN };
-		double m_preferredHeight{ NaN };
-		double m_minWidth = 0.0;
-		double m_maxWidth = PositiveInfinity;
-		double m_minHeight = 0.0;
-		double m_maxHeight = PositiveInfinity;
-
-		// 对齐与边距
-		gui::HorizontalAlignment m_horizontalAlignment = gui::HorizontalAlignment::Stretch;
-		gui::VerticalAlignment m_verticalAlignment = gui::VerticalAlignment::Stretch;
-		Thickness m_margin{};
-		Thickness m_padding{};
-		float m_borderThickness = 0.0f;
-		float m_cornerRadius = 0.0f;
-		bool m_clipToBounds = false;
-
 		// 布局结果
 		Rect m_bounds{}; // 相对父容器内容区
 		Size m_desiredSize{};
@@ -384,14 +402,6 @@ namespace gui
 		// 不必重建表达式动画。
 		winrt::Windows::UI::Composition::ExpressionAnimation m_contentSizeExpr{ nullptr };
 		winrt::Windows::UI::Composition::ExpressionAnimation m_contentOffsetExpr{ nullptr };
-
-		// 标识
-		std::wstring m_name{};
-
-		// 状态
-		gui::Visibility m_visibility = gui::Visibility::Visible;
-		bool m_enabled = true;
-		bool m_hitTestVisible = true;
 
 		// Dirty 标志（剪枝用）
 		bool m_measureDirty = true;   // 构造后首次布局必须 Measure
