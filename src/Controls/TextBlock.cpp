@@ -118,8 +118,11 @@ namespace gui
 
 	void TextBlock::RenderOverride()
 	{
-		const float width = static_cast<float>(ActualWidth());
-		const float height = static_cast<float>(ActualHeight());
+		const float width = static_cast<float>(ActualWidth()) + 10;
+		const float height = static_cast<float>(ActualHeight()) + 5;
+		/*auto contentSize = ContentSize();
+		const float width = contentSize.Width;
+		const float height = contentSize.Height;*/
 		if (width <= 0.0f || height <= 0.0f) return;
 
 		D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, width, height, DpiScale());
