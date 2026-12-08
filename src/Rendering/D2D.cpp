@@ -8,6 +8,7 @@
 #include <iostream>
 #include <algorithm>
 #include <cmath>
+#include "gui/Core/Types.h"
 
 namespace gui {
 
@@ -279,8 +280,8 @@ namespace gui {
 
         // 视觉树已是物理像素：surface 直接取内容视觉的实际尺寸，与视觉严格 1:1，
         // 合成器不做任何重采样。表达式尚未求值（首帧）时回退到传入尺寸。
-        int pxW = std::round(dipWidth * scale);
-        int pxH = std::round(dipHeight * scale);
+        int pxW = DipToPx(dipWidth, scale);
+        int pxH = DipToPx(dipHeight, scale);
 
         // 首次创建：顺带把 surface 设成 visual 的画刷；之后只按需 resize
         if (!m_surface)

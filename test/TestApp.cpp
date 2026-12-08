@@ -114,7 +114,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		.Border(10, "#9649F2")
 		.Children({
 
-			//Rect_().Corner(10).Border(10, "#FF23F2").Size(200,200).Center().Background("#20F90000"),
+			Rect_().Corner(10).Border(10, "#FF23F2").Size(200,200).Center().Background("#20F90000"),
 
 			Button_(L"注册成功后")
 			.Accent(true)
