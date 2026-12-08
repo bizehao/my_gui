@@ -233,13 +233,8 @@ namespace gui
         {
             return;
         }
-        auto ww = std::ceilf(content.Width * DpiScale()); //35
-        auto hh = std::ceilf(content.Height * DpiScale()); //24
-
-        //auto ww = std::ceilf(m_contentVisual.Size().x); //35
-        //auto hh = std::ceilf(m_contentVisual.Size().y); //24
-
-        m_contentVisual.Size({ww, hh});
+        auto ww = std::roundf(content.Width * DpiScale());
+        auto hh = std::roundf(content.Height * DpiScale());
 
         D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, content.Width, content.Height, DpiScale());
         if (!draw)

@@ -462,12 +462,9 @@ namespace gui
 
 			const float insetL = DipToPx(border + padding.Left, scale);
 			const float insetT = DipToPx(border + padding.Top, scale);
-			const float insetR = DipToPx(border + padding.Right, scale);
-			const float insetB = DipToPx(border + padding.Bottom, scale);
+			
 			m_contentVisual.Offset({ insetL, insetT, 0.0f });
-			const float cw = size.Width - insetL - insetR;
-			const float ch = size.Height - insetT - insetB;
-			m_contentVisual.Size({ cw , ch });
+			m_contentVisual.Size({ DipToPx(ss.Width, scale), DipToPx(ss.Height, scale) });
 
 			// 描边以几何边界为中心，一半向内一半向外；把几何内缩半个线宽，
 			// 让描边外沿正好落在控件边界上，不会被父容器 / Window 裁掉

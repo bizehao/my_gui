@@ -18,7 +18,7 @@ namespace gui
     /// 取整让视觉落在整数像素上，合成器对 surface 才是 1:1 采样，文字不会被二次插值。
     inline float DipToPx(double dip, float scale) noexcept
     {
-        return std::ceilf(dip * static_cast<double>(scale));
+        return std::roundf(dip * static_cast<double>(scale));
     }
 
     /// 与 WinUI3 一致：Collapsed 不参与布局也不命中测试
