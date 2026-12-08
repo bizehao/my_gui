@@ -113,13 +113,14 @@ namespace gui
 		m_textLayout->GetMetrics(&m);
 		// DirectWrite 的文本尺寸与布局尺寸都使用 DIP，布局层不再换算成物理像素
 		// （乘 DpiScale 会让期望尺寸放大一倍，视觉与位图随之膨胀，文字反而被拉伸发虚）
-		return { m.width, m.height };
+		return { std::ceilf(m.width), std::ceilf(m.height) };
 	}
 
 	void TextBlock::RenderOverride()
 	{
-		const float width = static_cast<float>(ActualWidth());
-		const float height = static_cast<float>(ActualHeight());
+		auto contentSize = ContentSize();
+		const float width = contentSize.Width;
+		const float height = contentSize.Height;
 		if (width <= 0.0f || height <= 0.0f) return;
 
 		D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, width, height, DpiScale());
