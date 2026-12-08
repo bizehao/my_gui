@@ -37,7 +37,7 @@ namespace
 		{
 			static DependencyProperty p = DependencyProperty::Register<std::wstring>(
 				L"Title", typeid(DemoElement),
-				PropertyMetadata(std::any(std::wstring(L"untitled")), OnTitleChanged));
+				PropertyMetadata(std::wstring(L"untitled"), OnTitleChanged));
 			return p;
 		}
 		std::wstring Title() const { return GetValue<std::wstring>(TitleProperty()); }

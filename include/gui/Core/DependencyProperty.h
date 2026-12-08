@@ -26,9 +26,11 @@
 #include "gui/Core/Types.h"
 
 #include <any>
+#include <cassert>
 #include <concepts>
 #include <functional>
 #include <string>
+#include <type_traits>
 #include <typeinfo>
 
 namespace gui
@@ -95,11 +97,24 @@ namespace gui
 	public:
 		/// 注册一个依赖属性（类型化：自动为可比较类型生成相等比较器）。
 		/// ownerType 传 typeid(所属类)。
+		/// metadata 未给默认值时，用 T{} 兜底；给了则必须是 T 类型。
 		template <typename T>
 		static DependencyProperty Register(std::wstring name,
 										   const std::type_info &ownerType,
 										   PropertyMetadata metadata = {})
 		{
+			if (!metadata.DefaultValue.has_value())
+			{
+				if constexpr (std::is_default_constructible_v<T>)
+				{
+					metadata.DefaultValue = std::any(T{});
+				}
+			}
+			else
+			{
+				// 默认值类型写错时尽早暴露，避免 GetValue<T> 在运行时抛 bad_any_cast
+				assert(metadata.DefaultValue.type() == typeid(T));
+			}
 			return RegisterImpl(std::move(name), typeid(T), ownerType,
 								std::move(metadata), detail::MakeEqualFn<T>());
 		}
@@ -109,6 +124,12 @@ namespace gui
 		const std::type_info &PropertyType() const noexcept { return *m_propertyType; }
 		const std::type_info &OwnerType() const noexcept { return *m_ownerType; }
 		const PropertyMetadata &GetMetadata() const noexcept { return m_metadata; }
+
+		/// 值是否满足该属性的类型约定（空 any 视为“未设置”，允许）
+		bool Accepts(const std::any &value) const noexcept
+		{
+			return !value.has_value() || value.type() == *m_propertyType;
+		}
 
 		bool operator==(const DependencyProperty &other) const noexcept { return m_id == other.m_id; }
 		bool operator!=(const DependencyProperty &other) const noexcept { return m_id != other.m_id; }

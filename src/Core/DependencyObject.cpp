@@ -1,6 +1,9 @@
 #include "gui/Core/DependencyObject.h"
 
 #include <any>
+#include <atomic>
+#include <cassert>
+#include <stdexcept>
 #include <utility>
 
 namespace gui
@@ -11,9 +14,9 @@ namespace gui
 		std::wstring name, const std::type_info &propertyType,
 		const std::type_info &ownerType, PropertyMetadata metadata, AnyEqualFn equal)
 	{
-		// 函数内静态：跨 TU 也按首次调用初始化，规避静态初始化顺序问题
-		static int s_nextId = 0;
-		const int id = s_nextId++;
+		// 原子自增：属性注册可能发生在多个 TU 的静态初始化里
+		static std::atomic<int> s_nextId{ 0 };
+		const int id = s_nextId.fetch_add(1, std::memory_order_relaxed);
 		return DependencyProperty(id, std::move(name), propertyType, ownerType,
 								  std::move(metadata), std::move(equal));
 	}
@@ -32,31 +35,29 @@ namespace gui
 
 	//==================== DependencyObject ====================
 
-	std::any DependencyObject::GetBaseValue(const DependencyProperty &dp) const
+	const std::any &DependencyObject::EffectiveValue(const DependencyProperty &dp) const
 	{
-		auto it = m_localValues.find(dp.Id());
-		if (it != m_localValues.end())
+		const int id = dp.Id();
+		if (id >= 0 && static_cast<std::size_t>(id) < m_localValues.size())
 		{
-			return it->second; // 1) 本地值
+			const std::any &local = m_localValues[static_cast<std::size_t>(id)];
+			if (local.has_value())
+			{
+				return local;
+			}
 		}
-		return dp.GetMetadata().DefaultValue; // 2) 默认值
-	}
-
-	std::any DependencyObject::GetEffectiveAndCache(const DependencyProperty &dp) const
-	{
-		std::any effective = GetBaseValue(dp);
-		m_effective[dp.Id()] = effective;
-		return effective;
+		// 元数据默认值存放在属性的静态注册对象里，生命周期覆盖所有依赖对象
+		return dp.GetMetadata().DefaultValue;
 	}
 
 	std::any DependencyObject::GetValue(const DependencyProperty &dp) const
 	{
-		return GetEffectiveAndCache(dp);
+		return EffectiveValue(dp);
 	}
 
 	void DependencyObject::NotifyIfChanged(const DependencyProperty &dp, const std::any &oldEffective)
 	{
-		const std::any newEffective = GetEffectiveAndCache(dp);
+		const std::any &newEffective = EffectiveValue(dp);
 		if (DependencyProperty::EqualValues(dp, oldEffective, newEffective))
 		{
 			return;
@@ -70,24 +71,43 @@ namespace gui
 
 	void DependencyObject::SetValue(const DependencyProperty &dp, const std::any &value)
 	{
-		const std::any oldEffective = GetEffectiveAndCache(dp);
-		m_localValues[dp.Id()] = value; // 存本地值
+		if (!dp.Accepts(value))
+		{
+			assert(false && "DependencyProperty: value type does not match the registered property type");
+			throw std::invalid_argument("DependencyProperty: value type does not match the registered property type");
+		}
+
+		const std::any oldEffective = EffectiveValue(dp);
+		const int id = dp.Id();
+		if (static_cast<std::size_t>(id) >= m_localValues.size())
+		{
+			m_localValues.resize(static_cast<std::size_t>(id) + 1);
+		}
+		m_localValues[static_cast<std::size_t>(id)] = value;
 		NotifyIfChanged(dp, oldEffective);
 	}
 
 	void DependencyObject::ClearValue(const DependencyProperty &dp)
 	{
-		const std::any oldEffective = GetEffectiveAndCache(dp);
-		m_localValues.erase(dp.Id());
+		const std::any oldEffective = EffectiveValue(dp);
+		const int id = dp.Id();
+		if (id >= 0 && static_cast<std::size_t>(id) < m_localValues.size())
+		{
+			m_localValues[static_cast<std::size_t>(id)].reset();
+		}
 		NotifyIfChanged(dp, oldEffective);
 	}
 
 	std::any DependencyObject::ReadLocalValue(const DependencyProperty &dp) const
 	{
-		auto it = m_localValues.find(dp.Id());
-		if (it != m_localValues.end())
+		const int id = dp.Id();
+		if (id >= 0 && static_cast<std::size_t>(id) < m_localValues.size())
 		{
-			return it->second;
+			const std::any &local = m_localValues[static_cast<std::size_t>(id)];
+			if (local.has_value())
+			{
+				return local;
+			}
 		}
 		return UnsetValue;
 	}

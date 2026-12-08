@@ -72,9 +72,9 @@ namespace
 		auto actions = Flex_(FlexDirection::Row, 8)
 			.AlignItems(FlexAlign::Center)
 			.Children({
-				Button_(L"切换侧栏").Accent().OnClick(std::move(toggleSidebar)),
-				Button_(L"设置").Foreground("#000000").Background("#FFFFFF"),
-				Button_(L"帮助").Foreground("#000000").Background("#FFFFFF"),
+				Button_(L"切换侧栏").FontSize(15).Accent().OnClick(std::move(toggleSidebar)),
+				Button_(L"设置").FontSize(15).Foreground("#000000").Background("#FFFFFF"),
+				Button_(L"帮助").FontSize(15).Foreground("#000000").Background("#FFFFFF"),
 			});
 
 		return Flex_(FlexDirection::Row, 12)
@@ -357,7 +357,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	wnd.SetMinSize(900, 600);
 	wnd.SetSize(1240, 820);
 	wnd.SetCenter();
-	wnd.Acrylic(true);   // 根面板是半透明的，能看到窗口背后的亚克力模糊
+	//wnd.Acrylic(true);   // 根面板是半透明的，能看到窗口背后的亚克力模糊
 
 	BuildUi(*wnd.RootPanel());
 
