@@ -1,27 +1,5 @@
 #pragma once
 
-//====================================================================
-//  WinUI3 语义的依赖属性句柄（DependencyProperty）
-//
-//  它不是“属性值”，而是一个全局唯一的属性描述符：声明属性名、值类型、
-//  所属类型，以及元数据。与 WinUI3 一致，元数据只有两部分：
-//      默认值 + PropertyChangedCallback（无强转、无框架选项）。
-//  真正的值存储在 DependencyObject 上，按这个句柄索引。
-//
-//  典型用法（在类里用函数内静态注册，规避跨 TU 的静态初始化顺序问题）：
-//
-//    class MyControl : public DependencyObject {
-//    public:
-//        static const DependencyProperty& TitleProperty() {
-//            static DependencyProperty p =
-//                DependencyProperty::Register<std::wstring, MyControl>(L"Title",
-//                    PropertyMetadata(std::any(std::wstring(L"untitled")), OnTitleChanged));
-//            return p;
-//        }
-//        std::wstring Title() const { return GetValue<std::wstring>(TitleProperty()); }
-//        void Title(std::wstring v) { SetValue(TitleProperty(), v); }
-//    };
-//====================================================================
 
 #include "gui/Core/Types.h"
 
@@ -43,22 +21,6 @@ namespace gui
 	/// 属性值变化回调（对应 WinUI PropertyChangedCallback）
 	using PropertyChangedCallback =
 		std::function<void(DependencyObject &, const DependencyPropertyChangedEventArgs &)>;
-
-	/// 属性元数据：与 WinUI3 一致，只有默认值 + 变更回调。
-	/// （WinUI3 不支持 CoerceValueCallback，也没有 FrameworkPropertyMetadataOptions；
-	///   布局 / 渲染失效在 PropertyChangedCallback 里手动处理。）
-	class PropertyMetadata
-	{
-	public:
-		PropertyMetadata() = default;
-		PropertyMetadata(std::any defaultValue,
-						 PropertyChangedCallback changed = {})
-			: DefaultValue(std::move(defaultValue)),
-			  PropertyChangedCallback(std::move(changed)) {}
-
-		std::any DefaultValue;
-		PropertyChangedCallback PropertyChangedCallback{};
-	};
 
 	/// 属性变化事件参数（对应 DependencyPropertyChangedEventArgs）
 	struct DependencyPropertyChangedEventArgs
@@ -109,9 +71,11 @@ namespace gui
 	public:
 		/// 注册一个依赖属性（对应 C# 的 DependencyProperty.Register<TProperty, TOwner>）。
 		/// TProperty：值类型；TOwner：声明该属性的类型（必须派生自 DependencyObject）。
-		/// metadata 未给默认值时，用 TProperty{} 兜底；给了则必须与 TProperty 一致。
+		/// defaultValue 未给时用 TProperty{} 兜底。
 		template <typename TProperty, typename TOwner>
-		static DependencyProperty Register(std::wstring name, PropertyMetadata metadata = {})
+		static DependencyProperty Register(std::wstring name,
+										   TProperty defaultValue = TProperty{},
+										   PropertyChangedCallback changed = {})
 		{
 			static_assert(std::is_base_of_v<DependencyObject, TOwner>,
 						  "依赖属性的 TOwner 必须派生自 DependencyObject");
@@ -122,22 +86,9 @@ namespace gui
 				throw std::invalid_argument("DependencyProperty: property name must not be empty");
 			}
 
-			if (!metadata.DefaultValue.has_value())
-			{
-				if constexpr (std::is_default_constructible_v<TProperty>)
-				{
-					metadata.DefaultValue = std::any(TProperty{});
-				}
-			}
-			else if (metadata.DefaultValue.type() != typeid(TProperty))
-			{
-				// 默认值类型写错时在注册期就失败，避免 GetValue<T> 在运行时抛 bad_any_cast
-				assert(false && "DependencyProperty: 默认值类型与属性类型不一致");
-				throw std::invalid_argument("DependencyProperty: default value type must match the property type");
-			}
-
 			return RegisterImpl(std::move(name), typeid(TProperty), typeid(TOwner),
-								&OwnerMatcher<TOwner>::Matches, std::move(metadata),
+								&OwnerMatcher<TOwner>::Matches,
+								std::any(std::move(defaultValue)), std::move(changed),
 								detail::MakeEqualFn<TProperty>());
 		}
 
@@ -146,18 +97,17 @@ namespace gui
 		const std::wstring &Name() const noexcept { return m_name; }
 		const std::type_info &PropertyType() const noexcept { return *m_propertyType; }
 		const std::type_info &OwnerType() const noexcept { return *m_ownerType; }
-		const PropertyMetadata &GetMetadata() const noexcept { return m_metadata; }
+
+		/// 默认值（注册时指定，所有实例共享）
+		const std::any &DefaultValue() const noexcept { return m_defaultValue; }
+
+		/// 属性级变更回调（所有实例共享）
+		const PropertyChangedCallback &ChangedCallback() const noexcept { return m_changedCallback; }
 
 		/// 该属性是否属于指定对象的类型（对象必须是 OwnerType 或其派生类）
 		bool IsOwner(const DependencyObject &object) const noexcept
 		{
 			return m_ownerMatcher(object);
-		}
-
-		/// 值是否满足该属性的类型约定（空 any 视为“未设置”，允许）
-		bool Accepts(const std::any &value) const noexcept
-		{
-			return !value.has_value() || value.type() == *m_propertyType;
 		}
 
 		bool operator==(const DependencyProperty &other) const noexcept { return m_index == other.m_index; }
@@ -174,18 +124,21 @@ namespace gui
 						   const std::type_info &propertyType,
 						   const std::type_info &ownerType,
 						   OwnerMatcherFn ownerMatcher,
-						   PropertyMetadata metadata,
+						   std::any defaultValue,
+						   PropertyChangedCallback changed,
 						   AnyEqualFn equal)
 			: m_index(index), m_name(std::move(name)),
 			  m_propertyType(&propertyType), m_ownerType(&ownerType),
 			  m_ownerMatcher(ownerMatcher),
-			  m_metadata(std::move(metadata)), m_equal(std::move(equal)) {}
+			  m_defaultValue(std::move(defaultValue)), m_changedCallback(std::move(changed)),
+			  m_equal(std::move(equal)) {}
 
 		static DependencyProperty RegisterImpl(std::wstring name,
 											   const std::type_info &propertyType,
 											   const std::type_info &ownerType,
 											   OwnerMatcherFn ownerMatcher,
-											   PropertyMetadata metadata,
+											   std::any defaultValue,
+											   PropertyChangedCallback changed,
 											   AnyEqualFn equal);
 
 		int m_index;
@@ -193,7 +146,8 @@ namespace gui
 		const std::type_info *m_propertyType;
 		const std::type_info *m_ownerType;
 		OwnerMatcherFn m_ownerMatcher;
-		PropertyMetadata m_metadata;
+		std::any m_defaultValue;
+		PropertyChangedCallback m_changedCallback;
 		AnyEqualFn m_equal;
 	};
 

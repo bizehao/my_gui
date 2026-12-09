@@ -27,6 +27,8 @@ namespace gui
         Panel();
         ~Panel() override;
 
+        static const DependencyProperty& LayoutProperty();
+
         //==================== 子元素 ====================
 
         /// 添加子元素（已存在则忽略）；若 Panel 已挂载，会把该子元素视觉挂到自身视觉下
@@ -48,7 +50,7 @@ namespace gui
         /// 设置布局：先从旧布局摘除自身，再挂到新布局。传 nullptr 退化为不排列子元素。
         void Layout(std::shared_ptr<gui::Layout> layout);
         /// 当前布局（不持有所有权），未设置返回 nullptr
-        gui::Layout *Layout() const noexcept { return m_layout.get(); }
+        std::shared_ptr<gui::Layout> Layout() const noexcept;
 
     protected:
         Size MeasureOverride(Size availableSize) override;

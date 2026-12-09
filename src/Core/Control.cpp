@@ -216,7 +216,7 @@ namespace gui
 
 		// elementVisual.Size 已是物理像素
 		const float scale = DpiScale();
-		const Size size{DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale)};
+		const Size size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
 		m_elementVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(
 			0.0f, 0.0f, size.Width, size.Height));
 	}
@@ -238,12 +238,22 @@ namespace gui
 
 	void Control::InvalidateMeasure()
 	{
+		if (!IsAttached())
+		{
+			return;
+		}
+
 		MarkMeasureDirty(); // Measure 变了意味着 Arrange 结果也可能变
 		InvalidateLayout();
 	}
 
 	void Control::InvalidateLayout()
 	{
+		if (!IsAttached())
+		{
+			return;
+		}
+
 		MarkArrangeDirty(); // Arrange 变了意味着 Render 结果也可能变
 		if (m_uiHost)
 		{
@@ -254,6 +264,11 @@ namespace gui
 
 	void Control::InvalidateRender()
 	{
+		if (!IsAttached())
+		{
+			return;
+		}
+
 		MarkRenderDirty();
 		if (m_uiHost)
 		{
@@ -462,7 +477,7 @@ namespace gui
 
 			const float insetL = DipToPx(border + padding.Left, scale);
 			const float insetT = DipToPx(border + padding.Top, scale);
-			
+
 			m_contentVisual.Offset({ insetL, insetT, 0.0f });
 			m_contentVisual.Size({ DipToPx(ss.Width, scale), DipToPx(ss.Height, scale) });
 
@@ -641,13 +656,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
 			L"PreferredWidth",
-			PropertyMetadata(std::any(NaN), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -655,13 +670,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
 			L"PreferredHeight",
-			PropertyMetadata(std::any(NaN), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -669,13 +684,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
 			L"MinWidth",
-			PropertyMetadata(std::any(0.0), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			0.0, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -683,13 +698,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
 			L"MinHeight",
-			PropertyMetadata(std::any(0.0), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			0.0, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -697,13 +712,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
 			L"MaxWidth",
-			PropertyMetadata(std::any(PositiveInfinity), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			PositiveInfinity, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -711,13 +726,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
 			L"MaxHeight",
-			PropertyMetadata(std::any(PositiveInfinity), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			PositiveInfinity, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -745,13 +760,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<gui::HorizontalAlignment, Control>(
 			L"HorizontalAlignment",
-			PropertyMetadata(std::any(gui::HorizontalAlignment::Stretch), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			gui::HorizontalAlignment::Stretch, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -759,13 +774,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<gui::VerticalAlignment, Control>(
 			L"VerticalAlignment",
-			PropertyMetadata(std::any(gui::VerticalAlignment::Stretch), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			gui::VerticalAlignment::Stretch, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -773,13 +788,13 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<Thickness, Control>(
 			L"Margin",
-			PropertyMetadata(std::any(Thickness{}), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			Thickness{}, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					control.InvalidateMeasure();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -798,7 +813,7 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<gui::Visibility, Control>(
 			L"Visibility",
-			PropertyMetadata(std::any(gui::Visibility::Visible), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			gui::Visibility::Visible, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (!control.IsAttached())
 				{
@@ -806,7 +821,7 @@ namespace gui
 				}
 				control.m_elementVisual.IsVisible(control.Visibility() == gui::Visibility::Visible);
 				control.InvalidateMeasure();
-			}));
+				});
 		return p;
 	}
 
@@ -814,7 +829,7 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
 			L"IsEnabled",
-			PropertyMetadata(std::any(true), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			true, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (!control.IsAttached())
 				{
@@ -824,15 +839,14 @@ namespace gui
 				control.SetPseudoClass(PseudoClass::Disabled, !enabled);
 				control.SetPseudoClass(PseudoClass::PointerOver, enabled);
 				control.SetPseudoClass(PseudoClass::Pressed, enabled);
-			}));
+				});
 		return p;
 	}
 
 	const DependencyProperty& Control::IsHitTestVisibleProperty()
 	{
 		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
-			L"IsHitTestVisible",
-			PropertyMetadata(std::any(true)));
+			L"IsHitTestVisible", true);
 		return p;
 	}
 
@@ -850,8 +864,7 @@ namespace gui
 	const DependencyProperty& Control::NameProperty()
 	{
 		static const DependencyProperty p = DependencyProperty::Register<std::wstring, Control>(
-			L"Name",
-			PropertyMetadata(std::any(std::wstring{})));
+			L"Name");
 		return p;
 	}
 
@@ -859,14 +872,14 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<Thickness, Control>(
 			L"Padding",
-			PropertyMetadata(std::any(Thickness{}), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			Thickness{}, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (!control.IsAttached())
 				{
 					return;
 				}
 				control.InvalidateMeasure();
-			}));
+				});
 		return p;
 	}
 
@@ -874,7 +887,7 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
 			L"BorderThickness",
-			PropertyMetadata(std::any(0.0f), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			0.0f, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (!control.IsAttached())
 				{
@@ -890,7 +903,7 @@ namespace gui
 				{
 					control.m_chromeShape.StrokeMiterLimit(bt);
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -898,14 +911,14 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
 			L"ClipToBounds",
-			PropertyMetadata(std::any(false), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			false, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					// 纯视觉属性，尺寸没变，不需要重排，直接同步裁剪
 					control.SyncClip();
 				}
-			}));
+				});
 		return p;
 	}
 
@@ -913,14 +926,14 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
 			L"CornerRadius",
-			PropertyMetadata(std::any(0.0f), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			0.0f, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					// 纯视觉属性，不触发重排
 					control.SyncCornerRadius();
 				}
-			}));
+				});
 		return p;
 	}
 

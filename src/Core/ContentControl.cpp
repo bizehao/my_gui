@@ -27,11 +27,8 @@ namespace gui
             return;
         }
         child.m_parent = nullptr;
-        if (child.IsAttached())
-        {
-            child.Detach();
-			m_attachedChildren.erase(&child);
-        }
+        child.Detach();
+        m_attachedChildren.erase(&child);
     }
 
     void ContentControl::DispatchRender()

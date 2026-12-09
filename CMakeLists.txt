@@ -60,6 +60,7 @@ add_library(gui STATIC
     "src/Core/Layout.cpp"
     src/Layout/StackLayout.cpp
     src/Layout/FlexLayout.cpp
+    src/Layout/WrapLayout.cpp
     src/Layout/GridLayout.cpp
     # Rendering：渲染设备
     src/Rendering/D2D.cpp
@@ -131,6 +132,7 @@ add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
 add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
 add_custom_test("TestFont" WIN32 test/TestFont.cpp res/Resource.rct)
 add_custom_test("TestVisual" WIN32 test/TestVisual.cpp res/Resource.rct)
+add_custom_test("TestPerf" WIN32 test/TestPerf.cpp res/Resource.rct)
 
 # 依赖属性 / 依赖对象的控制台演示。
 # 独立编译运行：只引入 DP/DO 头文件，不链接 gui 库，

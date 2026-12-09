@@ -37,7 +37,7 @@ namespace
 		{
 			static DependencyProperty p = DependencyProperty::Register<std::wstring, DemoElement>(
 				L"Title",
-				PropertyMetadata(std::wstring(L"untitled"), OnTitleChanged));
+				std::wstring(L"untitled"), OnTitleChanged);
 			return p;
 		}
 		std::wstring Title() const { return GetValue<std::wstring>(TitleProperty()); }
@@ -66,14 +66,14 @@ namespace
 		{
 			static DependencyProperty p = DependencyProperty::Register<float, Widget>(
 				L"Opacity",
-				PropertyMetadata(std::any(1.0f), &Widget::OnOpacityChanged));
+				1.0f, &Widget::OnOpacityChanged);
 			return p;
 		}
 		static const DependencyProperty &WidthProperty()
 		{
 			static DependencyProperty p = DependencyProperty::Register<float, Widget>(
 				L"Width",
-				PropertyMetadata(std::any(0.0f), &Widget::OnWidthChanged));
+				0.0f, &Widget::OnWidthChanged);
 			return p;
 		}
 

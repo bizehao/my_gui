@@ -96,4 +96,14 @@ namespace gui
         PseudoStyle pressed;
         PseudoStyle disabled;
     };
+
+    /// 取指定伪类状态对应的可变样式项。None 映射到 normal；
+    /// 组合位标志时按 Disabled > Pressed > PointerOver 优先级取单项。
+    inline PseudoStyle &StateStyle(ControlStyle &style, PseudoClass state) noexcept
+    {
+        if (PseudoClassContains(state, PseudoClass::Disabled)) return style.disabled;
+        if (PseudoClassContains(state, PseudoClass::Pressed)) return style.pressed;
+        if (PseudoClassContains(state, PseudoClass::PointerOver)) return style.pointerOver;
+        return style.normal;
+    }
 } // namespace gui

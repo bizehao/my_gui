@@ -16,6 +16,7 @@ CTestTestfile.cmake
 _CPack_Packages/
 _deps
 CMakeUserPresets.json
+tmp/
 
 # User-specific files
 *.rsuser

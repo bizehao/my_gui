@@ -82,11 +82,19 @@ using namespace winrt;
 using namespace winrt::Windows::Foundation;
 using namespace std::chrono_literals;
 
+//struct A {};
+//struct B{};
+
 int WINAPI wWinMain(HINSTANCE hInstance,
 	HINSTANCE hPrevInstance,
 	PWSTR lpCmdLine,
 	int nCmdShow)
 {
+
+	/*auto bptr = std::make_shared<B>();
+	std::any aa = bptr;
+	auto p1 = std::any_cast<std::shared_ptr<A>>(aa);*/
+
 	// 先保存原始缓冲区，方便恢复
 	g_original_wcout_buf = std::wcout.rdbuf();
 	hook_wcout_to_debug();
@@ -106,77 +114,132 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	//wnd.Acrylic(true);
 	wnd.Show(nCmdShow);
 
-	wnd.RootPanel()->AddChild(
-		Panel_(Stack_(gui::Orientation::Vertical, 10))
-		.Padding(0)
+	auto stackPanel = std::make_shared<gui::Panel>();
+	stackPanel->Layout(std::make_shared<gui::StackLayout>());
+
+	stackPanel->BorderThickness(10);
+	stackPanel->HorizontalAlignment(gui::HorizontalAlignment::Center);
+	stackPanel->VerticalAlignment(gui::VerticalAlignment::Center);
+	auto style = stackPanel->Style();
+	style.normal.BorderColor(gui::Colors::FromHex(L"#9649F2"));
+	stackPanel->Style(style);
+
+	std::vector<std::shared_ptr<gui::Control>> vec;
+
+	auto addBtn = Button_()
+		.Corner(6)
+		.Border(2, "#FF23F2")
 		.Center()
-		.Corner(0)
-		.Border(10, "#9649F2")
-		.Children({
+		.Text(L"添加按钮")
+		.Background("#FF6012", PseudoClass::None)
+		.Background("#2AFF0C", PseudoClass::PointerOver)
+		.Background("#9222FF", PseudoClass::Pressed)
+		.OnClick([stackPanel, &vec]() {
+			auto rect = Rect_().
+				Corner(4).
+				Border(2, "#FF23F2").
+				Size(40, 40).Center().
+				Background("#20F90000");
+			vec.push_back(rect);
+			stackPanel->AddChild(rect);
+			});
+	auto deleteBtn = Button_()
+		.Corner(6)
+		.Border(2, "#FF23F2")
+		.Center()
+		.Text(L"删除按钮")
+		.Background("#FF6012", PseudoClass::None)
+		.Background("#2AFF0C", PseudoClass::PointerOver)
+		.Background("#9222FF", PseudoClass::Pressed)
+		.OnClick([stackPanel, &vec]() {
+			if (!vec.empty())
+			{
+				stackPanel->RemoveChild(vec.front().get());
+				vec.erase(vec.begin());
+			}
+			});
+	stackPanel->AddChild(addBtn);
+	stackPanel->AddChild(deleteBtn);
 
-			Rect_().Corner(10).Border(10, "#FF23F2").Size(200,200).Center().Background("#20F90000"),
+	auto scrollview = ScrollView_()
+		.Center()
+		.Size(400, 800)
+		.Border(2, "#93FFF2")
+.Content(stackPanel);
 
-			Button_(L"注册成功后")
-			.Accent(true)
-			.HAlign_(HAlign::Center)
-			.OnClick([&wnd] {
-				using namespace winrt::Windows::UI::Composition::Diagnostics;
-				auto rootVisual = wnd.GetRootVisual();
-				auto cp = rootVisual.Compositor();
-				CompositionDebugSettings settings = CompositionDebugSettings::TryGetSettings(cp);
-				CompositionDebugHeatMaps heatMaps = settings.HeatMaps();
-				heatMaps.ShowOverdraw(rootVisual, CompositionDebugOverdrawContentKinds::All);
-				heatMaps.ShowRedraw(rootVisual);
-				}),
+	wnd.RootPanel()->AddChild(scrollview);
 
-			Button_(L"导出")
-			.HAlign_(HAlign::Center)
-			.FontSize(14)
-			.Foreground("#000000")
-			.Background("#FFFFFF"),
+	//wnd.RootPanel()->AddChild(
+	//	Panel_(Stack_(gui::Orientation::Vertical, 10))
+	//	.Padding(0)
+	//	.Center()
+	//	.Corner(0)
+	//	.Border(10, "#9649F2")
+	//	.Children({
 
-			Button_(L"导入")
-			.HAlign_(HAlign::Center)
-			.FontSize(14)
-			.Foreground("#000000")
-			.Background("#FFFFFF"),
-			 
-			 
-			CheckBox_(L"记住我")
-				.IsChecked(true)
-				.OnCheckedChanged([](bool v) {
-					std::wcout << L"checkBox: " << (v ? L"on" : L"off") << L"\n";
-					}),
-			RadioButton_(L"选项 A").GroupName(L"demo").IsChecked(true),
-			RadioButton_(L"选项 B").GroupName(L"demo")
-				.OnCheckedChanged([](bool v) {
-					std::wcout << L"radio B: " << (v ? L"on" : L"off") << L"\n";
-					}),
-			CheckBox_(L"禁用复选框").IsChecked(true).Enabled(false),
-			RadioButton_(L"禁用单选框").GroupName(L"demo2").Enabled(false),
-			Rect_().Size(60, 60).Center().Background("#FF46FF"),
-			Text_(L"初始文本字符数用鼠标拖动选中一段文字").Foreground("#FF000000").FontSize(14).Center().BorderColor("#E53935").BorderThickness(2),
-			Clock_()
-				.Size(180, 180)
-				.Center()
-				.DialColor("#FFFFFF")      // 也支持 L"#fff" / Color
-				.TickColor("#444444")
-				.HandColor("#222222")
-				.SecondHandColor("#E53935")
-				.ShowSecondHand(true)
-				.RefreshInterval(100),     // 毫秒
-			TextBox_(L"字符数初始文本")
-				.Placeholder(L"字符数请输入…")
-				.Size(240, 96)
-				.FontSize(14)
-				.Foreground("#FF000000")
-				.Background("#FFFFFFFF")
-				.Border(1, "#33000000")
-				.Corner(4)
-				.PlaceholderColor("#99000000")
-				.With([](gui::TextBox& tb) { tb.Focus(); })
-			})
-	);
+	//		Rect_().Corner(10).Border(10, "#FF23F2").Size(200,200).Center().Background("#20F90000"),
+
+	//		Button_(L"注册成功后")
+	//		.Accent(true)
+	//		.HAlign_(HAlign::Center)
+	//		.OnClick([&wnd] {
+	//			using namespace winrt::Windows::UI::Composition::Diagnostics;
+	//			auto rootVisual = wnd.GetRootVisual();
+	//			auto cp = rootVisual.Compositor();
+	//			CompositionDebugSettings settings = CompositionDebugSettings::TryGetSettings(cp);
+	//			CompositionDebugHeatMaps heatMaps = settings.HeatMaps();
+	//			heatMaps.ShowOverdraw(rootVisual, CompositionDebugOverdrawContentKinds::All);
+	//			heatMaps.ShowRedraw(rootVisual);
+	//			}),
+
+	//		Button_(L"导出")
+	//		.HAlign_(HAlign::Center)
+	//		.FontSize(14)
+	//		.Foreground("#000000")
+	//		.Background("#FFFFFF"),
+
+	//		Button_(L"导入")
+	//		.HAlign_(HAlign::Center)
+	//		.FontSize(14)
+	//		.Foreground("#000000")
+	//		.Background("#FFFFFF"),
+	//		 
+	//		 
+	//		CheckBox_(L"记住我")
+	//			.IsChecked(true)
+	//			.OnCheckedChanged([](bool v) {
+	//				std::wcout << L"checkBox: " << (v ? L"on" : L"off") << L"\n";
+	//				}),
+	//		RadioButton_(L"选项 A").GroupName(L"demo").IsChecked(true),
+	//		RadioButton_(L"选项 B").GroupName(L"demo")
+	//			.OnCheckedChanged([](bool v) {
+	//				std::wcout << L"radio B: " << (v ? L"on" : L"off") << L"\n";
+	//				}),
+	//		CheckBox_(L"禁用复选框").IsChecked(true).Enabled(false),
+	//		RadioButton_(L"禁用单选框").GroupName(L"demo2").Enabled(false),
+	//		Rect_().Size(60, 60).Center().Background("#FF46FF"),
+	//		Text_(L"初始文本字符数用鼠标拖动选中一段文字").Foreground("#FF000000").FontSize(14).Center().BorderColor("#E53935").BorderThickness(2),
+	//		Clock_()
+	//			.Size(180, 180)
+	//			.Center()
+	//			.DialColor("#FFFFFF")      // 也支持 L"#fff" / Color
+	//			.TickColor("#444444")
+	//			.HandColor("#222222")
+	//			.SecondHandColor("#E53935")
+	//			.ShowSecondHand(true)
+	//			.RefreshInterval(100),     // 毫秒
+	//		TextBox_(L"字符数初始文本")
+	//			.Placeholder(L"字符数请输入…")
+	//			.Size(240, 96)
+	//			.FontSize(14)
+	//			.Foreground("#FF000000")
+	//			.Background("#FFFFFFFF")
+	//			.Border(1, "#33000000")
+	//			.Corner(4)
+	//			.PlaceholderColor("#99000000")
+	//			.With([](gui::TextBox& tb) { tb.Focus(); })
+	//		})
+	//);
 
 	int exitCode = app.Run();
 

@@ -16,7 +16,7 @@ namespace gui
 	DependencyProperty DependencyProperty::RegisterImpl(
 		std::wstring name, const std::type_info &propertyType,
 		const std::type_info &ownerType, OwnerMatcherFn ownerMatcher,
-		PropertyMetadata metadata, AnyEqualFn equal)
+		std::any defaultValue, PropertyChangedCallback changed, AnyEqualFn equal)
 	{
 		// C# 在 Register 里会拒绝同一 (ownerType, name) 重复注册；
 		// 这里同样做去重，避免两个访问器各自注册出互相独立的属性描述符。
@@ -36,7 +36,7 @@ namespace gui
 		static std::atomic<int> s_nextIndex{ 0 };
 		const int index = s_nextIndex.fetch_add(1, std::memory_order_relaxed);
 		return DependencyProperty(index, std::move(name), propertyType, ownerType,
-								  ownerMatcher, std::move(metadata), std::move(equal));
+								  ownerMatcher, std::move(defaultValue), std::move(changed), std::move(equal));
 	}
 
 	bool DependencyProperty::EqualValues(const DependencyProperty &dp,
@@ -74,7 +74,7 @@ namespace gui
 			}
 		}
 		// 元数据默认值存放在属性的静态注册对象里，生命周期覆盖所有依赖对象
-		return dp.GetMetadata().DefaultValue;
+		return dp.DefaultValue();
 	}
 
 	std::any DependencyObject::GetValue(const DependencyProperty &dp) const
@@ -91,9 +91,9 @@ namespace gui
 			return;
 		}
 
-		// 1) 属性级回调（元数据，所有实例共享）
+		// 1) 属性级回调（注册时指定，所有实例共享）
 		DependencyPropertyChangedEventArgs args{dp, oldEffective, newEffective};
-		if (const auto &cb = dp.GetMetadata().PropertyChangedCallback)
+		if (const auto &cb = dp.ChangedCallback())
 		{
 			cb(*this, args);
 		}
@@ -153,12 +153,6 @@ namespace gui
 		{
 			ClearValue(dp);
 			return;
-		}
-
-		if (!dp.Accepts(value))
-		{
-			assert(false && "DependencyProperty: 值类型与注册的属性类型不一致");
-			throw std::invalid_argument("DependencyProperty: value type does not match the registered property type");
 		}
 
 		const std::any oldEffective = EffectiveValue(dp);

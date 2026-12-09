@@ -65,6 +65,11 @@ namespace gui::ui
 	// 方向枚举无同名冲突，直接导入：Horizontal / Vertical
 	using enum gui::Orientation;
 
+	// 伪类状态：样式属性可指定第二个参数应用到 normal / pointerOver / pressed / disabled。
+	// 用法：.Background(color, PseudoClass::PointerOver)；省略第二个参数即 normal。
+	using gui::PseudoClass;
+	using enum gui::PseudoClass;
+
 	// Flex 相关枚举：FlexDirection::Row / FlexAlign::Center / ...
 	using gui::FlexAlign;
 	using gui::FlexDirection;
@@ -136,31 +141,46 @@ namespace gui::ui
 
 		//==================== 样式 ====================
 
-		/// 单项外观快捷方式只编辑 Normal；状态样式未声明的项也会回退到这里。
+		/// 编辑指定伪类状态的样式项（None 即 normal）。
+		/// 第二个参数省略的快捷方式（Background / BorderColor / Opacity）都走 normal。
 		template <class F>
-		D& UpdateNormalStyle(F&& update)
+		D& UpdateStyle(gui::PseudoClass state, F&& update)
 		{
 			auto style = get_self().self->Style();
-			update(style.normal);
+			update(gui::StateStyle(style, state));
 			get_self().self->Style(std::move(style));
 			return get_self();
 		}
 
+		/// 只编辑 Normal；状态样式未声明的项也会回退到这里。
+		template <class F>
+		D& UpdateNormalStyle(F&& update)
+		{
+			return UpdateStyle(gui::PseudoClass::None, std::forward<F>(update));
+		}
+
 		D& Background(gui::Color c) { return UpdateNormalStyle([c](gui::PseudoStyle& s) { s.Background(c); }); }
+		D& Background(gui::Color c, gui::PseudoClass state) { return UpdateStyle(state, [c](gui::PseudoStyle& s) { s.Background(c); }); }
 		D& Background(std::wstring_view hex) { return Background(gui::Colors::FromHex(std::wstring(hex))); }
+		D& Background(std::wstring_view hex, gui::PseudoClass state) { return Background(gui::Colors::FromHex(std::wstring(hex)), state); }
 		D& Background(std::string_view hex) { return Background(gui::Colors::FromHex(HexToWide(hex))); }
+		D& Background(std::string_view hex, gui::PseudoClass state) { return Background(gui::Colors::FromHex(HexToWide(hex)), state); }
 
 		D& BorderColor(gui::Color c) { return UpdateNormalStyle([c](gui::PseudoStyle& s) { s.BorderColor(c); }); }
+		D& BorderColor(gui::Color c, gui::PseudoClass state) { return UpdateStyle(state, [c](gui::PseudoStyle& s) { s.BorderColor(c); }); }
 		D& BorderColor(std::wstring_view hex) { return BorderColor(gui::Colors::FromHex(std::wstring(hex))); }
+		D& BorderColor(std::wstring_view hex, gui::PseudoClass state) { return BorderColor(gui::Colors::FromHex(std::wstring(hex)), state); }
 		D& BorderColor(std::string_view hex) { return BorderColor(gui::Colors::FromHex(HexToWide(hex))); }
+		D& BorderColor(std::string_view hex, gui::PseudoClass state) { return BorderColor(gui::Colors::FromHex(HexToWide(hex)), state); }
 		D& BorderThickness(float t) { get_self().self->BorderThickness(t); return get_self(); }
-		/// 边框厚度 + 颜色一次设置
+		/// 边框厚度 + 颜色一次设置（颜色写入 normal 态）
 		D& Border(float t, gui::Color c) { return BorderThickness(t).BorderColor(c); }
 		D& Border(float t, std::wstring_view hex) { return Border(t, gui::Colors::FromHex(std::wstring(hex))); }
 		D& Border(float t, std::string_view hex) { return Border(t, gui::Colors::FromHex(HexToWide(hex))); }
 
 		D& Corner(float r) { get_self().self->CornerRadius(r); return get_self(); }
 		D& Opacity(float o) { return UpdateNormalStyle([o](gui::PseudoStyle& s) { s.Opacity(o); }); }
+		D& Opacity(float o, gui::PseudoClass state) { return UpdateStyle(state, [o](gui::PseudoStyle& s) { s.Opacity(o); }); }
 		D& Visible(bool v) { get_self().self->Visibility(v ? gui::Visibility::Visible : gui::Visibility::Collapsed); return get_self(); }
 		D& Enabled(bool e) { get_self().self->IsEnabled(e); return get_self(); }
 		D& HitTestVisible(bool v) { get_self().self->IsHitTestVisible(v); return get_self(); }
