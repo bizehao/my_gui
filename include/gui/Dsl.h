@@ -50,17 +50,11 @@
 #include "gui/Controls/CheckBox.h"
 #include "gui/Controls/RadioButton.h"
 #include "gui/Theme/Fluent.h"
-#include "gui/Layout/FlexLayout.h"
-#include "gui/Layout/FrameLayout.h"
-#include "gui/Layout/GridLayout.h"
-#include "gui/Layout/StackLayout.h"
 #include "gui/Util/Colors.h"
 
 namespace gui::ui
 {
-	// -- 短别名，避免 gui::HorizontalAlignment:: 长前缀 --
-	using HAlign = gui::HorizontalAlignment;
-	using VAlign = gui::VerticalAlignment;
+	// -- 短别名，避免 gui::FlexAlign:: 长前缀 --
 	using gui::Orientation;
 	// 方向枚举无同名冲突，直接导入：Horizontal / Vertical
 	using enum gui::Orientation;
@@ -108,9 +102,13 @@ namespace gui::ui
 
 		//==================== 尺寸 ====================
 
-		D& Width(double v) { get_self().self->PreferredWidth(v); return get_self(); }
-		D& Height(double v) { get_self().self->PreferredHeight(v); return get_self(); }
-		D& Size(double w, double h) { get_self().self->PreferredWidth(w); get_self().self->PreferredHeight(h); return get_self(); }
+		D& Width(double v) { get_self().self->Width(v); return get_self(); }
+		D& Height(double v) { get_self().self->Height(v); return get_self(); }
+		D& Size(double w, double h) { get_self().self->Width(w); get_self().self->Height(h); return get_self(); }
+
+		/// 宽度 / 高度百分比（0..100，RN 的 width:'50%'），优先于像素尺寸
+		D& WidthPercent(double v) { get_self().self->WidthPercent(v); return get_self(); }
+		D& HeightPercent(double v) { get_self().self->HeightPercent(v); return get_self(); }
 
 		D& MinWidth(double v) { get_self().self->MinWidth(v); return get_self(); }
 		D& MinHeight(double v) { get_self().self->MinHeight(v); return get_self(); }
@@ -120,24 +118,50 @@ namespace gui::ui
 		D& MaxHeight(double v) { get_self().self->MaxHeight(v); return get_self(); }
 		D& MaxSize(double w, double h) { get_self().self->MaxWidth(w); get_self().self->MaxHeight(h); return get_self(); }
 
+		/// 最小 / 最大尺寸百分比（0..100），优先于像素约束
+		D& MinWidthPercent(double v) { get_self().self->MinWidthPercent(v); return get_self(); }
+		D& MinHeightPercent(double v) { get_self().self->MinHeightPercent(v); return get_self(); }
+		D& MaxWidthPercent(double v) { get_self().self->MaxWidthPercent(v); return get_self(); }
+		D& MaxHeightPercent(double v) { get_self().self->MaxHeightPercent(v); return get_self(); }
+
+		/// 宽高比（width / height），RN 的 aspectRatio
+		D& AspectRatio(double v) { get_self().self->AspectRatio(v); return get_self(); }
+
 		//==================== 对齐 / 边距 ====================
 
-		D& Align(HAlign h, VAlign v) { get_self().self->HorizontalAlignment(h); get_self().self->VerticalAlignment(v); return get_self(); }
-		D& HAlign_(HAlign h) { get_self().self->HorizontalAlignment(h); return get_self(); }
-		D& VAlign_(VAlign v) { get_self().self->VerticalAlignment(v); return get_self(); }
-
-		// 常用对齐快捷方式
-		D& Center() { return Align(HAlign::Center, VAlign::Center); }
-		D& Stretch() { return Align(HAlign::Stretch, VAlign::Stretch); }
-		D& Left() { return HAlign_(HAlign::Left); }
-		D& Right() { return HAlign_(HAlign::Right); }
-		D& Top() { return VAlign_(VAlign::Top); }
-		D& Bottom() { return VAlign_(VAlign::Bottom); }
+		// 常用对齐快捷方式（均落到 alignSelf，Auto 表示沿用容器 AlignItems）
+		D& Center() { return AlignSelf(FlexAlign::Center); }
+		D& Stretch() { return AlignSelf(FlexAlign::Stretch); }
+		D& Left() { return AlignSelf(FlexAlign::Start); }
+		D& Right() { return AlignSelf(FlexAlign::End); }
+		D& Top() { return AlignSelf(FlexAlign::Start); }
+		D& Bottom() { return AlignSelf(FlexAlign::End); }
 
 		D& Margin(gui::Thickness m) { get_self().self->Margin(m); return get_self(); }
 		D& Margin(float v) { return Margin(gui::Thickness{ v }); }
+
+		/// 单边外边距（RN 的 marginLeft / marginTop / marginRight / marginBottom）
+		D& MarginLeft(float v) { get_self().self->MarginLeft(v); return get_self(); }
+		D& MarginTop(float v) { get_self().self->MarginTop(v); return get_self(); }
+		D& MarginRight(float v) { get_self().self->MarginRight(v); return get_self(); }
+		D& MarginBottom(float v) { get_self().self->MarginBottom(v); return get_self(); }
+		/// 左右 / 上下外边距（RN 的 marginHorizontal / marginVertical）
+		D& MarginHorizontal(float v) { get_self().self->MarginHorizontal(v); return get_self(); }
+		D& MarginVertical(float v) { get_self().self->MarginVertical(v); return get_self(); }
+
 		D& Padding(gui::Thickness p) { get_self().self->Padding(p); return get_self(); }
 		D& Padding(float v) { return Padding(gui::Thickness{ v }); }
+
+		//==================== Flex 子项 ====================
+
+		/// 主轴剩余空间的放大比例（设置后自动可收缩，等价于 RN 的 flex: 1）
+		D& Grow(float v) { get_self().self->FlexGrow(v); if (v > 0.0f) get_self().self->FlexShrink(1.0f); return get_self(); }
+		/// 空间不足时的收缩比例
+		D& Shrink(float v) { get_self().self->FlexShrink(v); return get_self(); }
+		/// 主轴基准尺寸（像素）
+		D& Basis(double v) { get_self().self->FlexBasis(v); return get_self(); }
+		/// 交叉轴对齐覆盖
+		D& AlignSelf(FlexAlign v) { get_self().self->AlignSelf(v); return get_self(); }
 
 		//==================== 样式 ====================
 
@@ -490,31 +514,49 @@ namespace gui::ui
 		ClockNode& RefreshInterval(uint32_t ms) { self->RefreshInterval(ms); return *this; }
 	};
 
+	/// 容器布局预设：只描述 flex 容器属性，由 Panel_ 应用到底层 Panel。
+	/// Stack_ / Frame_ 都返回这个结构，保持既有调用写法。
+	struct LayoutSpec
+	{
+		FlexDirection direction = FlexDirection::Column;
+		float rowGap = 0.0f;
+		float columnGap = 0.0f;
+		bool overlay = false;
+	};
+
 	struct PanelNode : public Node<PanelNode>
 	{
 		std::shared_ptr<gui::Panel> self = std::make_shared<gui::Panel>();
 
-		PanelNode& Children(std::initializer_list<std::shared_ptr<gui::Control>> kids)
+		PanelNode &Children(std::initializer_list<std::shared_ptr<gui::Control>> kids)
 		{
-			for (const auto& k : kids)
+			for (const auto &k : kids)
 			{
 				if (k) self->AddChild(k);
 			}
 			return *this;
 		}
 
-		PanelNode& Layout(std::shared_ptr<gui::Layout> l)
-		{
-			self->Layout(std::move(l)); return *this;
-		}
+		//==================== flex 容器属性 ====================
+
+		PanelNode &FlexDirection(gui::FlexDirection v) { self->FlexDirection(v); return *this; }
+		PanelNode &Wrap(FlexWrap v) { self->Wrap(v); return *this; }
+		PanelNode &JustifyContent(FlexJustify v) { self->JustifyContent(v); return *this; }
+		PanelNode &AlignItems(FlexAlign v) { self->AlignItems(v); return *this; }
+		PanelNode &AlignContent(FlexAlign v) { self->AlignContent(v); return *this; }
+		PanelNode &RowGap(float v) { self->RowGap(v); return *this; }
+		PanelNode &ColumnGap(float v) { self->ColumnGap(v); return *this; }
+		/// 行间距与列间距一起设置
+		PanelNode &Gap(float v) { self->RowGap(v); self->ColumnGap(v); return *this; }
+		/// 叠加模式：所有子元素绝对定位并铺满容器
+		PanelNode &Overlay(bool v = true) { self->Overlay(v); return *this; }
 	};
 
 	//==================================================================
 	// Flex 专用节点（与 PanelNode / Node 解耦）
 	//==================================================================
 
-	/// Flex 子项：只承载 flex 附加属性，不改变控件本身。
-	/// 由 FlexNode::Children 接收，加入容器时把属性写给 FlexLayout。
+	/// Flex 子项：只承载 flex 属性，加入容器时写到控件自身。
 	/// 任意 DSL 节点（Rect_ / Button_ / Panel_ / Flex_ ...）都能隐式转成 FlexItem；
 	/// 需要设 flex 属性时显式包一层：
 	///   FlexItem(Rect_()).Grow(1).Basis(120).AlignSelf(FlexAlign::End)
@@ -529,9 +571,9 @@ namespace gui::ui
 			std::is_convertible_v<decltype(std::declval<T>().self), std::shared_ptr<gui::Control>>>>
 		FlexItem(T &&node) : control(std::forward<T>(node).self) {}
 
-		/// 主轴剩余空间的放大比例，默认 0（不放大）
-		FlexItem &Grow(float value) { grow = value; return *this; }
-		/// 空间不足时的收缩比例，默认 1
+		/// 主轴剩余空间的放大比例，默认 0（不放大）；设置后自动变为可收缩（flex:1 语义）
+		FlexItem &Grow(float value) { grow = value; shrink = 1.0f; return *this; }
+		/// 空间不足时的收缩比例，默认 0（不收缩）
 		FlexItem &Shrink(float value) { shrink = value; return *this; }
 		/// 主轴基准尺寸（像素），默认 auto（由子元素自身尺寸决定）
 		FlexItem &Basis(float pixels) { basis = pixels; return *this; }
@@ -540,25 +582,24 @@ namespace gui::ui
 		/// 交叉轴对齐覆盖；Auto 表示沿用子元素自身的对齐方式
 		FlexItem &AlignSelf(FlexAlign value) { alignSelf = value; return *this; }
 
-		/// 把属性写给容器（FlexNode 在添加子项时调用）
-		void AttachTo(gui::FlexLayout &flex) const
+		/// 把属性写给控件（FlexNode 在添加子项时调用）
+		void Apply() const
 		{
 			if (!control) return;
-			flex.SetGrow(*control, grow);
-			flex.SetShrink(*control, shrink);
-			if (basis >= 0.0f) flex.SetBasis(*control, basis);
-			else flex.SetBasisAuto(*control);
-			flex.SetAlignSelf(*control, alignSelf);
+			control->FlexGrow(grow);
+			control->FlexShrink(shrink);
+			if (basis >= 0.0f) control->FlexBasis(basis);
+			else control->FlexBasis(NaN);
+			control->AlignSelf(alignSelf);
 		}
 
 		float grow = 0.0f;
-		float shrink = 1.0f;
+		float shrink = 0.0f;
 		float basis = -1.0f; ///< < 0 表示 auto
 		FlexAlign alignSelf = FlexAlign::Auto;
 	};
 
-	/// Flex 容器节点：自带 Panel + FlexLayout。
-	/// 容器属性、子项属性都收敛在这里，PanelNode / Node 不需要知道 flex 的存在。
+	/// Flex 容器节点：自带 Panel（Panel 本身即 flex 容器）。
 	///
 	///   Flex_(FlexDirection::Row, 12)
 	///       .JustifyContent(FlexJustify::SpaceBetween)
@@ -569,34 +610,32 @@ namespace gui::ui
 	struct FlexNode : public Node<FlexNode>
 	{
 		std::shared_ptr<gui::Panel> self = std::make_shared<gui::Panel>();
-		std::shared_ptr<gui::FlexLayout> layout = std::make_shared<gui::FlexLayout>();
 
 		FlexNode(gui::FlexDirection direction = gui::FlexDirection::Row,
 			float rowGap = 0.0f, float columnGap = 0.0f)
 		{
-			layout->Direction(direction);
-			layout->RowGap(rowGap);
-			layout->ColumnGap(columnGap);
-			self->Layout(layout);
+			self->FlexDirection(direction);
+			self->RowGap(rowGap);
+			self->ColumnGap(columnGap);
 		}
 
 		//==================== 容器属性 ====================
 
-		FlexNode &Direction(FlexDirection value) { layout->Direction(value); return *this; }
-		FlexNode &Wrap(FlexWrap value) { layout->Wrap(value); return *this; }
-		FlexNode &JustifyContent(FlexJustify value) { layout->JustifyContent(value); return *this; }
-		FlexNode &AlignItems(FlexAlign value) { layout->AlignItems(value); return *this; }
-		FlexNode &AlignContent(FlexAlign value) { layout->AlignContent(value); return *this; }
-		FlexNode &RowGap(float value) { layout->RowGap(value); return *this; }
-		FlexNode &ColumnGap(float value) { layout->ColumnGap(value); return *this; }
+		FlexNode &FlexDirection(gui::FlexDirection value) { self->FlexDirection(value); return *this; }
+		FlexNode &Wrap(FlexWrap value) { self->Wrap(value); return *this; }
+		FlexNode &JustifyContent(FlexJustify value) { self->JustifyContent(value); return *this; }
+		FlexNode &AlignItems(FlexAlign value) { self->AlignItems(value); return *this; }
+		FlexNode &AlignContent(FlexAlign value) { self->AlignContent(value); return *this; }
+		FlexNode &RowGap(float value) { self->RowGap(value); return *this; }
+		FlexNode &ColumnGap(float value) { self->ColumnGap(value); return *this; }
 		/// 行间距与列间距一起设置
-		FlexNode &Gap(float value) { layout->RowGap(value); layout->ColumnGap(value); return *this; }
+		FlexNode &Gap(float value) { self->RowGap(value); self->ColumnGap(value); return *this; }
 
 		//==================== 子项 ====================
 
 		FlexNode &Child(const FlexItem &item)
 		{
-			item.AttachTo(*layout);
+			item.Apply();
 			if (item.control) self->AddChild(item.control);
 			return *this;
 		}
@@ -609,44 +648,42 @@ namespace gui::ui
 	};
 
 	//==================================================================
-	// Card 专用节点（单内容容器；内容默认用 FlexLayout 承载，叠加投影 / 毛玻璃）
+	// Card 专用节点（单内容容器；内容用 Panel 承载，叠加投影 / 毛玻璃）
 	//==================================================================
 
-	/// 卡片容器节点：底层是单内容容器 gui::Card，内容是一个 FlexLayout 的 Panel，
+	/// 卡片容器节点：底层是单内容容器 gui::Card，内容是一个 flex Panel，
 	/// 因此对使用者而言仍可像 FlexNode 一样挂多个子项。
 	struct CardNode : public Node<CardNode>
 	{
 		std::shared_ptr<gui::Card> self = std::make_shared<gui::Card>();
 		std::shared_ptr<gui::Panel> content = std::make_shared<gui::Panel>();
-		std::shared_ptr<gui::FlexLayout> layout = std::make_shared<gui::FlexLayout>();
 
 		CardNode(gui::FlexDirection direction = gui::FlexDirection::Row,
 			float rowGap = 0.0f, float columnGap = 0.0f)
 		{
-			layout->Direction(direction);
-			layout->RowGap(rowGap);
-			layout->ColumnGap(columnGap);
-			content->Layout(layout);
+			content->FlexDirection(direction);
+			content->RowGap(rowGap);
+			content->ColumnGap(columnGap);
 			self->Content(content);
 		}
 
 		//==================== 容器属性 ====================
 
-		CardNode &Direction(FlexDirection value) { layout->Direction(value); return *this; }
-		CardNode &Wrap(FlexWrap value) { layout->Wrap(value); return *this; }
-		CardNode &JustifyContent(FlexJustify value) { layout->JustifyContent(value); return *this; }
-		CardNode &AlignItems(FlexAlign value) { layout->AlignItems(value); return *this; }
-		CardNode &AlignContent(FlexAlign value) { layout->AlignContent(value); return *this; }
-		CardNode &RowGap(float value) { layout->RowGap(value); return *this; }
-		CardNode &ColumnGap(float value) { layout->ColumnGap(value); return *this; }
+		CardNode &FlexDirection(gui::FlexDirection value) { content->FlexDirection(value); return *this; }
+		CardNode &Wrap(FlexWrap value) { content->Wrap(value); return *this; }
+		CardNode &JustifyContent(FlexJustify value) { content->JustifyContent(value); return *this; }
+		CardNode &AlignItems(FlexAlign value) { content->AlignItems(value); return *this; }
+		CardNode &AlignContent(FlexAlign value) { content->AlignContent(value); return *this; }
+		CardNode &RowGap(float value) { content->RowGap(value); return *this; }
+		CardNode &ColumnGap(float value) { content->ColumnGap(value); return *this; }
 		/// 行间距与列间距一起设置
-		CardNode &Gap(float value) { layout->RowGap(value); layout->ColumnGap(value); return *this; }
+		CardNode &Gap(float value) { content->RowGap(value); content->ColumnGap(value); return *this; }
 
 		//==================== 子项 ====================
 
 		CardNode &Child(const FlexItem &item)
 		{
-			item.AttachTo(*layout);
+			item.Apply();
 			if (item.control) content->AddChild(item.control);
 			return *this;
 		}
@@ -672,104 +709,20 @@ namespace gui::ui
 	};
 
 	//==================================================================
-	// Grid 专用节点
-	//==================================================================
-
-	using gui::GridLength;
-
-	/// Grid 子项：承载 Row / Column / RowSpan / ColumnSpan 附加属性。
-	struct GridItem
-	{
-		std::shared_ptr<gui::Control> control;
-		int row = 0;
-		int column = 0;
-		int rowSpan = 1;
-		int columnSpan = 1;
-
-		GridItem(std::shared_ptr<gui::Control> c) : control(std::move(c)) {}
-
-		template <class T, class = std::enable_if_t<
-			std::is_convertible_v<decltype(std::declval<T>().self), std::shared_ptr<gui::Control>>>>
-		GridItem(T &&node) : control(std::forward<T>(node).self) {}
-
-		GridItem &Row(int value) { row = value; return *this; }
-		GridItem &Column(int value) { column = value; return *this; }
-		GridItem &RowSpan(int value) { rowSpan = value; return *this; }
-		GridItem &ColumnSpan(int value) { columnSpan = value; return *this; }
-
-		/// 把属性写给容器（GridNode 在添加子项时调用）
-		void AttachTo(gui::GridLayout &grid) const
-		{
-			if (!control) return;
-			grid.SetRow(*control, row);
-			grid.SetColumn(*control, column);
-			grid.SetRowSpan(*control, rowSpan);
-			grid.SetColumnSpan(*control, columnSpan);
-		}
-	};
-
-	/// Grid 容器节点：自带 Panel + GridLayout。
-	struct GridNode : public Node<GridNode>
-	{
-		std::shared_ptr<gui::Panel> self = std::make_shared<gui::Panel>();
-		std::shared_ptr<gui::GridLayout> layout = std::make_shared<gui::GridLayout>();
-
-		GridNode()
-		{
-			self->Layout(layout);
-		}
-
-		GridNode &Columns(std::initializer_list<gui::GridLength> definitions)
-		{
-			layout->ColumnDefinitions(std::vector<gui::GridLength>(definitions));
-			return *this;
-		}
-
-		GridNode &Rows(std::initializer_list<gui::GridLength> definitions)
-		{
-			layout->RowDefinitions(std::vector<gui::GridLength>(definitions));
-			return *this;
-		}
-
-		GridNode &RowSpacing(float value) { layout->RowSpacing(value); return *this; }
-		GridNode &ColumnSpacing(float value) { layout->ColumnSpacing(value); return *this; }
-		GridNode &Spacing(float value)
-		{
-			layout->RowSpacing(value);
-			layout->ColumnSpacing(value);
-			return *this;
-		}
-
-		GridNode &Child(const GridItem &item)
-		{
-			item.AttachTo(*layout);
-			if (item.control) self->AddChild(item.control);
-			return *this;
-		}
-
-		GridNode &Children(std::initializer_list<GridItem> items)
-		{
-			for (const GridItem &item : items) Child(item);
-			return *this;
-		}
-	};
-
-	//==================================================================
 	// 工厂函数
 	//==================================================================
 
 	/// 纯色块 / 矩形（底层就是 Control）
 	inline ControlNode Rect_() { return {}; }
 
-	/// 容器；不传布局时默认 FrameLayout（子元素叠加 + 按对齐定位），保证子元素能被排列
-	inline PanelNode Panel_(std::shared_ptr<gui::Layout> layout = nullptr)
+	/// 容器；默认 Column（与 React Native 一致），可传 Stack_ / Frame_ 预设
+	inline PanelNode Panel_(LayoutSpec spec = {})
 	{
 		PanelNode n;
-		if (!layout)
-		{
-			layout = std::make_shared<gui::FrameLayout>();
-		}
-		n.self->Layout(std::move(layout));
+		n.self->FlexDirection(spec.direction);
+		n.self->RowGap(spec.rowGap);
+		n.self->ColumnGap(spec.columnGap);
+		n.self->Overlay(spec.overlay);
 		return n;
 	}
 
@@ -825,19 +778,24 @@ namespace gui::ui
 
 	//==================== 布局工厂 ====================
 
-	/// 堆叠布局：orient 默认 Vertical，spacing 默认 0
-	inline std::shared_ptr<gui::StackLayout> Stack_(gui::Orientation orient = gui::Orientation::Vertical, float spacing = 0.0f)
+	/// 堆叠布局预设：orient 默认 Vertical，spacing 默认 0
+	inline LayoutSpec Stack_(gui::Orientation orient = gui::Orientation::Vertical, float spacing = 0.0f)
 	{
-		auto l = std::make_shared<gui::StackLayout>();
-		l->Orientation(orient);
-		l->Spacing(spacing);
-		return l;
+		LayoutSpec spec;
+		spec.direction = (orient == gui::Orientation::Vertical)
+			? FlexDirection::Column : FlexDirection::Row;
+		spec.rowGap = spacing;
+		spec.columnGap = spacing;
+		return spec;
 	}
 
-	/// 叠层布局（子元素共享整块空间，按对齐定位）
-	inline std::shared_ptr<gui::FrameLayout> Frame_()
+	/// 叠层布局预设：子元素共享整块空间，按对齐定位
+	inline LayoutSpec Frame_()
 	{
-		return std::make_shared<gui::FrameLayout>();
+		LayoutSpec spec;
+		spec.direction = FlexDirection::Column;
+		spec.overlay = true;
+		return spec;
 	}
 
 	/// Flex 容器节点：direction 默认 Row；gap 同时作为行间距与列间距
@@ -852,7 +810,7 @@ namespace gui::ui
 		return FlexNode(direction, rowGap, columnGap);
 	}
 
-	/// 卡片容器节点：默认 FlexLayout；gap 同时作为行间距与列间距
+	/// 卡片容器节点：默认 Row 方向的 flex 容器；gap 同时作为行间距与列间距
 	inline CardNode Card_(gui::FlexDirection direction = gui::FlexDirection::Row, float gap = 0.0f)
 	{
 		return CardNode(direction, gap, gap);
@@ -863,8 +821,5 @@ namespace gui::ui
 	{
 		return CardNode(direction, rowGap, columnGap);
 	}
-
-	/// Grid 容器节点（WinUI 语义：显式行列 + Auto/Pixel/Star）
-	inline GridNode Grid_() { return {}; }
 
 } // namespace gui::ui

@@ -138,6 +138,7 @@ namespace gui
         std::shared_ptr<Panel> m_panel;
         Size m_clientSize{ 0.0f, 0.0f };   ///< 最近一次 WM_SIZE 的客户区大小（物理像素）
         bool m_renderDirty = true;        ///< 需要重新同步视觉 / 重画 D2D
+        bool m_layoutDirty = true;        ///< 需要重新求解 Yoga 布局
         bool m_frameScheduled = false;    ///< 已排队的帧（WM_PAINT 待处理）
         bool m_inFrame = false;           ///< 正在执行帧回调（防止重入）
 

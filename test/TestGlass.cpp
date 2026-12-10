@@ -38,8 +38,7 @@ namespace
 	{
 		return Rect_()
 			.Size(size, size)
-			.HAlign_(HAlign::Left)
-			.VAlign_(VAlign::Top)
+			.AlignSelf(gui::FlexAlign::Start)
 			.Corner(size * 0.5f)
 			.Background(color)
 			.Margin(gui::Thickness{ x, y, 0.0f, 0.0f });
@@ -85,7 +84,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	wnd.RootPanel()->AddChild(
 		Panel_(Stack_(Orientation::Vertical, 18))
 			.Width(700)
-			.HAlign_(HAlign::Center)
+			.AlignSelf(gui::FlexAlign::Center)
 			.Padding(gui::Thickness{ 0.0f, 28.0f, 0.0f, 28.0f })
 			.Children({
 				//==================== 标题 ====================

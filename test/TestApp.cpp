@@ -6,13 +6,13 @@
 #include <winrt/base.h>
 #include <gui/Util/Colors.h>
 #include <gui/Controls/TextBlock.h>
-#include <gui/Layout/StackLayout.h>
 #include <gui/Controls/Button.h>
 #include <gui/Dsl.h>
 #include <iostream>
 #include <winrt/Windows.Foundation.h>
 #include <chrono>
 #include <gui/Rendering/D2D.h>
+#include <gui/Util/Util.h>
 
 #include <windows.ui.composition.interop.h>
 #include <winrt/windows.ui.composition.h>
@@ -115,15 +115,31 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	wnd.Show(nCmdShow);
 
 	auto stackPanel = std::make_shared<gui::Panel>();
-	stackPanel->Layout(std::make_shared<gui::StackLayout>());
+	stackPanel->FlexDirection(gui::FlexDirection::Column);
+	stackPanel->RowGap(0.0f);
+	stackPanel->Width(200);
+	stackPanel->Height(200);
+	stackPanel->Margin(gui::Thickness{20,20,20,20});
+	stackPanel->Padding(gui::Thickness{ 10 });
 
 	stackPanel->BorderThickness(10);
-	stackPanel->HorizontalAlignment(gui::HorizontalAlignment::Center);
-	stackPanel->VerticalAlignment(gui::VerticalAlignment::Center);
+	//stackPanel->AlignSelf(gui::FlexAlign::Center);
 	auto style = stackPanel->Style();
 	style.normal.BorderColor(gui::Colors::FromHex(L"#9649F2"));
 	stackPanel->Style(style);
 
+	//auto rect = Rect_().
+	//	Name(L"TestRect").
+	//	Corner(4).
+	//	Border(4, "#FF23F2").
+	//	Margin(gui::Thickness{ 10 }).
+	//	Size(40, 40).//Center().
+	//	Background("#20F90000");
+	//stackPanel->AddChild(rect);
+
+	//wnd.RootPanel()->AddChild(stackPanel);
+
+#if 1
 	std::vector<std::shared_ptr<gui::Control>> vec;
 
 	auto addBtn = Button_()
@@ -165,9 +181,10 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		.Center()
 		.Size(400, 800)
 		.Border(2, "#93FFF2")
-.Content(stackPanel);
+		.Content(stackPanel);
 
 	wnd.RootPanel()->AddChild(scrollview);
+#endif 
 
 	//wnd.RootPanel()->AddChild(
 	//	Panel_(Stack_(gui::Orientation::Vertical, 10))
@@ -181,7 +198,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 
 	//		Button_(L"注册成功后")
 	//		.Accent(true)
-	//		.HAlign_(HAlign::Center)
+	//		.AlignSelf(gui::FlexAlign::Center)
 	//		.OnClick([&wnd] {
 	//			using namespace winrt::Windows::UI::Composition::Diagnostics;
 	//			auto rootVisual = wnd.GetRootVisual();
@@ -193,13 +210,13 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	//			}),
 
 	//		Button_(L"导出")
-	//		.HAlign_(HAlign::Center)
+	//		.AlignSelf(gui::FlexAlign::Center)
 	//		.FontSize(14)
 	//		.Foreground("#000000")
 	//		.Background("#FFFFFF"),
 
 	//		Button_(L"导入")
-	//		.HAlign_(HAlign::Center)
+	//		.AlignSelf(gui::FlexAlign::Center)
 	//		.FontSize(14)
 	//		.Foreground("#000000")
 	//		.Background("#FFFFFF"),

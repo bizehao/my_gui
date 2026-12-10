@@ -141,7 +141,8 @@ void ScrollView::HorizontalScrollMode(ScrollMode value)
         return;
     }
     m_hMode = value;
-    // 可滚动轴改成了无限约束测量，必须重跑布局
+    // 可滚动轴影响 overflow / 主轴方向，直接把容器样式写回 Yoga
+    ApplyContainerFlex(YogaNode());
     InvalidateMeasure();
 }
 
@@ -152,6 +153,7 @@ void ScrollView::VerticalScrollMode(ScrollMode value)
         return;
     }
     m_vMode = value;
+    ApplyContainerFlex(YogaNode());
     InvalidateMeasure();
 }
 
@@ -163,7 +165,7 @@ void ScrollView::HorizontalScrollBarVisibility(ScrollBarVisibility value)
     }
     m_hBarVisibility = value;
     // Disabled 会影响可滚动性 → 重新夹紧并刷新滚动条
-    InvalidateLayout();
+    InvalidateMeasure();
     if (value == ScrollBarVisibility::Visible)
     {
         ShowBars();
@@ -181,7 +183,7 @@ void ScrollView::VerticalScrollBarVisibility(ScrollBarVisibility value)
         return;
     }
     m_vBarVisibility = value;
-    InvalidateLayout();
+    InvalidateMeasure();
     if (value == ScrollBarVisibility::Visible)
     {
         ShowBars();
@@ -291,8 +293,12 @@ void ScrollView::RaiseViewChanged()
 
 void ScrollView::ApplyScroll()
 {
-    // 偏移变了 → 内容视觉位置、命中坐标、滚动条都要跟着更新
-    InvalidateLayout();
+    // 偏移只做视觉平移（不触发 Yoga 重排），命中坐标由 PointToRoot 自动换算
+    if (m_content)
+    {
+        m_content->SetLayoutTranslation(Point{ -m_scroll.X, -m_scroll.Y });
+    }
+    UpdateBars();
     RaiseViewChanged();
 }
 
@@ -358,52 +364,43 @@ void ScrollView::TickScroll()
 }
 
 //====================================================================
-// Measure / Arrange
+// 布局
 //====================================================================
 
-Size ScrollView::MeasureOverride(Size availableSize)
+void ScrollView::ApplyContainerFlex(YGNodeRef node)
 {
-    if (!m_content)
-    {
-        m_extent = Size{};
-        return availableSize;
-    }
-
-    // 可滚动轴用无限约束，让内容按自然尺寸展开；不可滚动轴沿用视口约束
-    const float inf = std::numeric_limits<float>::infinity();
-    const Size constraint{
-        m_hMode == ScrollMode::Disabled ? availableSize.Width : inf,
-        m_vMode == ScrollMode::Disabled ? availableSize.Height : inf };
-
-    m_extent = m_content->Measure(constraint);
-
-    // 视口有限时撑满视口；被外层滚动容器测量（无限）时退回内容尺寸，避免无限膨胀
-    const float width = std::isfinite(availableSize.Width) ? availableSize.Width : m_extent.Width;
-    const float height = std::isfinite(availableSize.Height) ? availableSize.Height : m_extent.Height;
-    return Size{ width, height };
+    // overflow:scroll：滚动轴不再把容器内尺寸作为内容约束，内容按自然尺寸展开
+    const bool scrollable = (m_vMode != ScrollMode::Disabled) || (m_hMode != ScrollMode::Disabled);
+    YGNodeStyleSetOverflow(node, scrollable ? YGOverflowScroll : YGOverflowVisible);
+    // 竖向滚动优先；仅横向滚动时主轴用 Row
+    YGNodeStyleSetFlexDirection(node,
+        (m_vMode != ScrollMode::Disabled) ? YGFlexDirectionColumn : YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(node, YGAlignStretch);
 }
 
-Size ScrollView::ArrangeOverride(Size finalSize)
+void ScrollView::OnLayoutApplied()
 {
-    m_viewport = finalSize;
-    ClampOffsets();
+    m_viewport = ContentSize();
 
     if (m_content)
     {
-        // 不可滚动轴至少撑满视口，避免内容缩在左上角
-        const float contentWidth = m_hMode == ScrollMode::Disabled
-            ? std::max(finalSize.Width, m_extent.Width)
-            : m_extent.Width;
-        const float contentHeight = m_vMode == ScrollMode::Disabled
-            ? std::max(finalSize.Height, m_extent.Height)
-            : m_extent.Height;
-
-        // 负偏移把内容整体上移 / 左移；裁剪由 ClipToBounds 负责
-        m_content->Arrange(Rect{ -m_scroll.X, -m_scroll.Y, contentWidth, contentHeight });
+        m_extent = Size{
+            static_cast<float>(m_content->ActualWidth()),
+            static_cast<float>(m_content->ActualHeight()) };
+    }
+    else
+    {
+        m_extent = Size{};
     }
 
+    ClampOffsets();
+
+    // 滚动偏移只做视觉平移，Yoga 布局结果保持不动
+    if (m_content)
+    {
+        m_content->SetLayoutTranslation(Point{ -m_scroll.X, -m_scroll.Y });
+    }
     UpdateBars();
-    return finalSize;
 }
 
 Control *ScrollView::HitTest(Point pointInRoot)
@@ -521,8 +518,9 @@ void ScrollView::OnPointerMoved(PointerArgs &args)
         m_scroll.Y = std::clamp(
             m_dragStartScroll + delta / m_dragTrackTravel * m_dragMaxScroll, 0.0f, maxScroll);
         m_scrollTarget.Y = m_scroll.Y;
-        InvalidateLayout();
-        RaiseViewChanged();
+        // 拖拽只做视觉平移，必须立即落地：走布局会在下一次 WM_PAINT 才生效，
+        // 且每次拖动都触发整树重排，表现为内容跟不上指针的“不流畅”
+        ApplyScroll();
         args.Handled = true;
         return;
     }
@@ -534,8 +532,7 @@ void ScrollView::OnPointerMoved(PointerArgs &args)
         m_scroll.X = std::clamp(
             m_dragStartScroll + delta / m_dragTrackTravel * m_dragMaxScroll, 0.0f, maxScroll);
         m_scrollTarget.X = m_scroll.X;
-        InvalidateLayout();
-        RaiseViewChanged();
+        ApplyScroll();
         args.Handled = true;
     }
 }

@@ -109,6 +109,12 @@ namespace gui
 		{
 			MakeTextLayout();
 		}
+		// 尺寸被父级完全约束（例如 Frame 叠加里的绝对定位子项）时 Yoga 可能不调用 measure，
+		// 这里仍要容忍 layout 尚未建立。
+		if (!m_textLayout)
+		{
+			return {};
+		}
 		DWRITE_TEXT_METRICS m;
 		m_textLayout->GetMetrics(&m);
 		// DirectWrite 的文本尺寸与布局尺寸都使用 DIP，布局层不再换算成物理像素
@@ -122,6 +128,17 @@ namespace gui
 		const float width = contentSize.Width;
 		const float height = contentSize.Height;
 		if (width <= 0.0f || height <= 0.0f) return;
+
+		// Yoga 对尺寸已被父级完全约束的叶子可能不调用 measure，这里兜底建立文本布局，
+		// 否则 DrawTextLayout 会收到空的 layout 指针。
+		if (!m_textLayout)
+		{
+			MakeTextLayout();
+		}
+		if (!m_textLayout)
+		{
+			return;
+		}
 
 		D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, width, height, DpiScale());
 		if (!draw) return;

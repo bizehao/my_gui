@@ -1,7 +1,6 @@
 #pragma once
 
 #include "gui/Core/ContentControl.h"
-#include "gui/Core/Layout.h"
 
 #include <cstddef>
 #include <memory>
@@ -9,26 +8,18 @@
 
 namespace gui
 {
-    /// 容器控件：整合 WinUI3 的 Panel 与 LayoutPanel。
+    /// 容器控件：持有一组子元素，并作为 flex 容器参与 Yoga 布局。
     ///
-    /// 参考 Microsoft.UI.Xaml.Controls.Panel 与 LayoutPanel：
-    ///   * Panel：持有子元素集合，并负责组合视觉的父子关系；
-    ///   * LayoutPanel：持有一个可替换的 Layout，在 MeasureOverride / ArrangeOverride 中驱动它。
+    /// 参考 Microsoft.UI.Xaml.Controls.Panel 与 React Native 的 flex 容器：
+    ///   * 自身不再挂载可替换的 Layout 插件，flex 属性直接坐在 Panel 上；
+    ///   * 子元素按 Yoga 节点顺序参与主轴 / 交叉轴排布；
+    ///   * 全局只有这一种布局模型（flex）。
     ///
-    /// Panel 自身不实现 LayoutContext；它内部持有一个私有 Context
-    /// （实现在 src/Panel.cpp），把子元素集合与绝对原点暴露给 Layout，并在 Layout 失效时回调 Panel。
-    /// 一个 Panel 持有一个 Layout；同一个 Layout 实例可被多个 Panel 共享（1 : N）。
     /// 必须在 UI 线程使用。
-    ///
-    /// 本头文件只声明接口；实现见 src/Panel.cpp。
     class Panel final : public ContentControl
     {
     public:
         Panel();
-        ~Panel() override;
-
-        static const DependencyProperty& LayoutProperty();
-
         //==================== 子元素 ====================
 
         /// 添加子元素（已存在则忽略）；若 Panel 已挂载，会把该子元素视觉挂到自身视觉下
@@ -45,28 +36,53 @@ namespace gui
         /// 命中测试：后添加的子元素在上层优先命中，都不命中再测试自身
         Control *HitTest(Point pointInRoot) override;
 
-        //==================== 布局 ====================
+        //==================== Flex 容器属性 ====================
 
-        /// 设置布局：先从旧布局摘除自身，再挂到新布局。传 nullptr 退化为不排列子元素。
-        void Layout(std::shared_ptr<gui::Layout> layout);
-        /// 当前布局（不持有所有权），未设置返回 nullptr
-        std::shared_ptr<gui::Layout> Layout() const noexcept;
+        /// 主轴方向，默认 Column（与 React Native 一致）
+        void FlexDirection(gui::FlexDirection value);
+        gui::FlexDirection FlexDirection() const noexcept { return m_flexDirection; }
+
+        /// 换行策略，默认 NoWrap
+        void Wrap(FlexWrap value);
+        FlexWrap Wrap() const noexcept { return m_wrap; }
+
+        /// 主轴对齐，默认 Start
+        void JustifyContent(FlexJustify value);
+        FlexJustify JustifyContent() const noexcept { return m_justify; }
+
+        /// 单行内交叉轴对齐，默认 Stretch
+        void AlignItems(FlexAlign value);
+        FlexAlign AlignItems() const noexcept { return m_alignItems; }
+
+        /// 多行时行与行之间的对齐，默认 Start
+        void AlignContent(FlexAlign value);
+        FlexAlign AlignContent() const noexcept { return m_alignContent; }
+
+        /// 行间距，默认 0
+        void RowGap(float value);
+        float RowGap() const noexcept { return m_rowGap; }
+
+        /// 列间距，默认 0
+        void ColumnGap(float value);
+        float ColumnGap() const noexcept { return m_columnGap; }
+
+        /// 叠加模式：所有子元素绝对定位并铺满容器（替代旧 FrameLayout）
+        void Overlay(bool value);
+        bool Overlay() const noexcept { return m_overlay; }
 
     protected:
-        Size MeasureOverride(Size availableSize) override;
-        Size ArrangeOverride(Size finalSize) override;
-
-        void OnAttached() override;
-        void OnDetached() override;
+        void ApplyContainerFlex(YGNodeRef node) override;
 
     private:
-        class Context; ///< 私有布局上下文（实现 LayoutContext），定义见 Panel.cpp
-
-        /// 供内部 Context 在 Layout 失效时调用，请求宿主下一帧重新布局
-        void InvalidateMeasureFromContext();
-
         std::vector<std::shared_ptr<Control>> m_children;
-        std::shared_ptr<gui::Layout> m_layout;
-        std::unique_ptr<Context> m_context; ///< 桥接 Panel 与 Layout 的私有上下文
+
+        gui::FlexDirection m_flexDirection = gui::FlexDirection::Column;
+        FlexWrap m_wrap = FlexWrap::NoWrap;
+        FlexJustify m_justify = FlexJustify::Start;
+        FlexAlign m_alignItems = FlexAlign::Stretch;
+        FlexAlign m_alignContent = FlexAlign::Start;
+        float m_rowGap = 0.0f;
+        float m_columnGap = 0.0f;
+        bool m_overlay = false;
     };
 } // namespace gui

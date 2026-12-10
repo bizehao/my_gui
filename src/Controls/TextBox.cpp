@@ -271,17 +271,21 @@ namespace gui
 
     Size TextBox::MeasureOverride(Size availableSize)
     {
-        // 控件高度固定按 Yoga 给的约束；宽度也是；Measure 返回可用尺寸（足够容纳控件）
-        return {availableSize.Width, availableSize.Height};
+        // 文本框默认填满约束；约束未知时退回经验尺寸
+        const float width = (std::isfinite(availableSize.Width) && availableSize.Width > 0.0f)
+            ? availableSize.Width : 200.0f;
+        const float height = (std::isfinite(availableSize.Height) && availableSize.Height > 0.0f)
+            ? availableSize.Height : 32.0f;
+        return { width, height };
     }
 
-    Size TextBox::ArrangeOverride(Size finalSize)
+    void TextBox::OnContentSizeChanged(Size contentSize)
     {
+        (void)contentSize;
         // 布局拿到最终尺寸后：如果折行宽度变了，重建文本布局
         BuildLayout();
         ResetCaretPos(m_caretIndex);
         SetScrollY(m_scrollY);
-        return finalSize;
     }
 
     //====================================================================

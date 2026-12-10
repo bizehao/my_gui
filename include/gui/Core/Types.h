@@ -28,6 +28,71 @@ namespace gui
         Collapsed,
     };
 
+    /// 主轴方向（flex 容器）
+    enum class FlexDirection
+    {
+        Row,
+        Column,
+        RowReverse,
+        ColumnReverse,
+    };
+
+    /// 堆叠方向（DSL 的 Stack_ 使用，映射到 FlexDirection）
+    enum class Orientation
+    {
+        Horizontal,
+        Vertical,
+    };
+
+    /// 换行策略
+    enum class FlexWrap
+    {
+        NoWrap,
+        Wrap,
+        WrapReverse,
+    };
+
+    /// 主轴剩余空间的分配方式
+    enum class FlexJustify
+    {
+        Start,
+        End,
+        Center,
+        SpaceBetween,
+        SpaceAround,
+        SpaceEvenly,
+    };
+
+    /// 交叉轴对齐方式（AlignItems / AlignContent / 子元素 AlignSelf 共用）
+    enum class FlexAlign
+    {
+        Auto,         ///< 仅 AlignSelf 有意义：交由容器 AlignItems 决定
+        Start,
+        End,
+        Center,
+        Stretch,
+        Baseline,
+        SpaceBetween, ///< 仅 AlignContent 有意义
+        SpaceAround,  ///< 仅 AlignContent 有意义
+    };
+
+    /// 滚动方向模式（对齐 WinUI3 ScrollView 的 ScrollMode）
+    enum class ScrollMode
+    {
+        Enabled,   ///< 允许滚动
+        Disabled,  ///< 不滚动，内容按视口排布
+        Auto,      ///< 内容超出视口时才滚动（当前与 Enabled 行为一致）
+    };
+
+    /// 滚动条可见性（对齐 WinUI3 ScrollView 的 ScrollBarVisibility）
+    enum class ScrollBarVisibility
+    {
+        Auto,      ///< 内容超出视口时显示
+        Visible,   ///< 始终显示
+        Hidden,    ///< 可滚动但不显示滚动条
+        Disabled,  ///< 该方向不滚动，也不显示
+    };
+
     /// 字重，数值与 DWRITE_FONT_WEIGHT 一致（可直接 static_cast）
     enum class FontWeight
     {
@@ -41,24 +106,6 @@ namespace gui
         Bold = 700,
         ExtraBold = 800,
         Black = 900,
-    };
-
-    /// 水平对齐方式：控件在父容器分配的布局槽内如何水平放置
-    enum class HorizontalAlignment
-    {
-        Left,
-        Center,
-        Right,
-        Stretch, // 默认：填满分配的宽度
-    };
-
-    /// 垂直对齐方式：控件在父容器分配的布局槽内如何垂直放置
-    enum class VerticalAlignment
-    {
-        Top,
-        Center,
-        Bottom,
-        Stretch, // 默认：填满分配的高度
     };
 
     /// 内边距 外边距 边框厚度

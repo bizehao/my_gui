@@ -7,32 +7,15 @@
 
 namespace gui
 {
-    /// 滚动方向模式（对齐 WinUI3 ScrollView 的 ScrollMode）
-    enum class ScrollMode
-    {
-        Enabled,   ///< 允许滚动
-        Disabled,  ///< 不滚动，内容按视口排布
-        Auto,      ///< 内容超出视口时才滚动（当前与 Enabled 行为一致）
-    };
-
-    /// 滚动条可见性（对齐 WinUI3 ScrollView 的 ScrollBarVisibility）
-    enum class ScrollBarVisibility
-    {
-        Auto,      ///< 内容超出视口时显示
-        Visible,   ///< 始终显示
-        Hidden,    ///< 可滚动但不显示滚动条
-        Disabled,  ///< 该方向不滚动，也不显示
-    };
-
     /// 可滚动容器：单内容子元素 + 视口裁剪 + 滚轮 / 滚动条拖拽 / 像素缓动。
     ///
     /// 参考 WinUI3 的 ScrollView：
     ///   * Content 承载唯一子元素，自身尺寸即视口；
-    ///   * 可滚动轴用无限约束测量内容，视口剩余部分裁剪；
-    ///   * 滚轮、拖动滚动条、点击轨道翻页都只改偏移；
+    ///   * Yoga 节点设 overflow:scroll，滚动轴不再约束内容；
+    ///   * 滚轮、拖动滚动条、点击轨道翻页都只改偏移（纯视觉平移，不触发重排）；
     ///   * ScrollTo / ScrollBy / HorizontalOffset / ViewChanged 等对外 API。
     ///
-    /// 暂不支持：惯性、缩放（ZoomMode）、触摸平移、RTL。
+    /// 暂不支持：惯性、缩放（ZoomMode）、触摸平移、RTL、双向同时滚动。
     class ScrollView : public ContentControl
     {
     public:
@@ -93,8 +76,8 @@ namespace gui
         void ViewChanged(winrt::event_token token);
 
     protected:
-        Size MeasureOverride(Size availableSize) override;
-        Size ArrangeOverride(Size finalSize) override;
+        void ApplyContainerFlex(YGNodeRef node) override;
+        void OnLayoutApplied() override;
         Control *HitTest(Point pointInRoot) override;
 
         void OnPointerPressed(PointerArgs &args) override;

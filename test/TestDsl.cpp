@@ -5,7 +5,7 @@
 //       .Children({ ... })                 —— 子项列表
 //       FlexItem(node).Grow(1)             —— 子项 flex 属性
 //
-// 覆盖：Direction / Wrap / JustifyContent / AlignItems / AlignContent /
+// 覆盖：FlexDirection / Wrap / JustifyContent / AlignItems / AlignContent /
 //       RowGap / ColumnGap / grow / shrink / basis / align-self。
 //
 // 点击顶栏「切换侧栏」会隐藏左栏，可以直接看到 flex 如何把空间重新分给右侧。

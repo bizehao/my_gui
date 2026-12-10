@@ -2,9 +2,9 @@
 #include "gui/Core/CompositionHost.h"
 #include "gui/Core/Control.h"
 #include "gui/Core/Panel.h"
-#include "gui/Layout/FrameLayout.h"
 #include <windows.ui.composition.interop.h>
 #include "gui/Rendering/D2D.h"
+#include "gui/Util/Util.h"
 #include <cmath>
 
 namespace gui
@@ -78,7 +78,8 @@ namespace gui
 
 		m_panel = std::make_shared<Panel>();
 		m_panel->Name(L"RootPanel");
-		m_panel->Layout(std::make_shared<FrameLayout>());
+		// 根面板等价于旧 FrameLayout：子元素共享整块客户区并叠加
+		m_panel->Overlay(true);
 		m_panel->Attach(this, m_rootVisual); // 把本 host（UiHost）传给 Panel，子元素沿 Panel 拿到同一 host
 
 		RequestLayout();
@@ -121,8 +122,7 @@ namespace gui
 
 	void CompositionHost::RequestLayout()
 	{
-		// 控件侧已经冒泡 MarkMeasureDirty / MarkArrangeDirty 到根；
-		// 这里只排队 RunFrame，dirty 检查由 RunFrame 内部完成
+		m_layoutDirty = true;
 		ScheduleFrame();
 	}
 
@@ -238,23 +238,26 @@ namespace gui
 		}
 		m_inFrame = true;
 
-		const bool needMeasure = m_panel->IsMeasureDirty();
-		const bool needArrange = m_panel->IsArrangeDirty() || needMeasure; // Measure 后 DesiredSize 变了 → 必须 Arrange
+		const bool needLayout = m_layoutDirty;
 
-		if (needMeasure || needArrange)
+
+		if (needLayout)
 		{
 			// Win32 客户区尺寸是物理像素，进入布局前统一转换为 DIP
 			const auto clientSizeDip = PhysicalToLogicalMap(m_clientSize);
 
-			if (needMeasure)
-			{
-				m_panel->Measure(clientSizeDip);
-			}
+			// 全局 Yoga：一次求解整棵树，再把结果写回每个控件的 m_bounds
+			// 根节点锁定为窗口客户区，Yoga 一次求解整棵树
+			YGNodeStyleSetWidth(m_panel->m_yogaNode, clientSizeDip.Width);
+			YGNodeStyleSetHeight(m_panel->m_yogaNode, clientSizeDip.Height);
+			YGNodeCalculateLayout(m_panel->m_yogaNode, clientSizeDip.Width, clientSizeDip.Height, YGDirectionLTR);
 
-			if (needArrange)
-			{
-				m_panel->Arrange(Rect{ 0.0f, 0.0f, clientSizeDip.Width, clientSizeDip.Height });
-			}
+			m_panel->ApplyLayout();
+
+			m_layoutDirty = false;
+
+			//test
+			//Util::PrintYogaTree(m_panel->m_yogaNode, L"布局结果");
 		}
 
 		// Render pass：每个控件自己的 IsRenderDirty 决定是否重画 D2D surface
@@ -297,6 +300,7 @@ namespace gui
 		// 记下新客户区大小：下一帧的 Measure/Arrange 会用这个尺寸
 		m_clientSize = Size{ static_cast<float>(w), static_cast<float>(h) };
 		// 客户区尺寸变了：布局要重跑，D2D 自绘内容也要按新尺寸重画
+		m_layoutDirty = true;
 		RequestRender();
 	}
 

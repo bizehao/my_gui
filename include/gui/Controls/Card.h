@@ -51,8 +51,7 @@ namespace gui
         float BackdropBlur() const noexcept { return m_backdropBlur; }
 
     protected:
-        Size MeasureOverride(Size availableSize) override;
-        Size ArrangeOverride(Size finalSize) override;
+        void ApplyContainerFlex(YGNodeRef node) override;
         Control *HitTest(Point pointInRoot) override;
 
         void OnAttached() override;

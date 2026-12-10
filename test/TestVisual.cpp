@@ -6,7 +6,6 @@
 #include <winrt/base.h>
 #include <gui/Util/Colors.h>
 #include <gui/Controls/TextBlock.h>
-#include <gui/Layout/StackLayout.h>
 #include <gui/Controls/Button.h>
 #include <gui/Dsl.h>
 #include <iostream>

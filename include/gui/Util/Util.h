@@ -4,8 +4,11 @@
 #include <fstream>
 #include <vector>
 #include <sstream>
+#include <yoga/Yoga.h>
 
 namespace gui {
+class Control;
+
 #define COMPILE_TIME_RAND_STR(LEN) \
     []<size_t... I>(std::index_sequence<I...>) -> std::wstring { \
         constexpr std::wstring_view chars = L"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"; \
@@ -37,6 +40,13 @@ namespace gui {
         static std::array<int, 3> getVerNum(const std::wstring& exePath = L"");
         static std::wstring readTextFromBytes(const void* data, size_t size);
         static std::wstring readFileText(const std::filesystem::path& path);
+
+        /// 以树形文本导出 Yoga 节点树（需在 YGNodeCalculateLayout 之后调用才能看到计算结果）。
+        /// 每个节点展示：布局位置 left/top、尺寸、margin、border、padding 以及内容区矩形。
+        static std::wstring DumpYogaTree(YGNodeRef root);
+
+        /// 同 DumpYogaTree，并把结果输出到调试器（OutputDebugString）与标准输出。
+        static void PrintYogaTree(YGNodeRef root, const std::wstring& title = L"Yoga Tree");
 
         template <std::ranges::input_range Range, typename T>
         static int getIndex(const Range& range, const T& target) {

@@ -11,83 +11,12 @@ using winrt::Windows::UI::Composition::Visual;
 namespace gui
 {
 	//====================================================================
-	// Panel::Context —— 私有布局上下文
-	//
-	// 桥接 Panel 与 Layout：Layout 通过它拿到子元素集合、绝对原点，
-	// 并在自身失效时回调 Panel 请求重新布局。对应 WinUI3 LayoutPanel 内部的 LayoutPanelContext。
-	//====================================================================
-
-	class Panel::Context : public LayoutContext
-	{
-	public:
-		explicit Context(Panel& panel) : m_panel(panel) {}
-
-		std::span<const std::shared_ptr<Control>> Children() const override
-		{
-			return m_panel.m_children;
-		}
-
-		void InvalidateMeasure() override
-		{
-			m_panel.InvalidateMeasureFromContext();
-		}
-
-		void InvalidateArrange() override
-		{
-			m_panel.InvalidateMeasureFromContext();
-		}
-
-	private:
-		Panel& m_panel;
-	};
-
-	//====================================================================
 	// 构造 / 析构
 	//====================================================================
 
-	Panel::Panel() : m_context(std::make_unique<Context>(*this))
+	Panel::Panel()
 	{
-	}
-
-	Panel::~Panel()
-	{
-		// 先摘下所有子元素。子元素可能被子类事件（例如事件回调里捕获的 lambda）
-		// 延长生命周期、晚于父视觉销毁；若那时再访问合成对象，父视觉已释放，
-		// Parent() 会抛 RO_E_CLOSED，而析构期抛异常会直接 terminate。
-		for (auto& c : m_children)
-		{
-			DetachChild(*c);
-		}
-		m_children.clear();
-
-		auto layout = Layout();
-		if (layout && m_context)
-		{
-			layout->UninitializeForContext(*m_context);
-		}
-	}
-
-	const DependencyProperty& Panel::LayoutProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<std::shared_ptr<gui::Layout>, Panel>(
-			L"Layout",
-			nullptr, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs& args) {
-				auto& panel = static_cast<Panel&>(sender);
-				auto oldLayout = std::any_cast<std::shared_ptr<gui::Layout>>(args.OldValue);
-				auto newLayout = std::any_cast<std::shared_ptr<gui::Layout>>(args.NewValue);
-
-				if (oldLayout && panel.m_context)
-				{
-					oldLayout->UninitializeForContext(*panel.m_context);
-				}
-			
-				if (newLayout)
-				{
-					newLayout->InitializeForContext(*panel.m_context);
-				}
-				panel.InvalidateMeasure();
-				});
-		return p;
+		// 容器节点不注册 measure 回调，尺寸由 Yoga 从子节点推导
 	}
 
 	//====================================================================
@@ -101,7 +30,7 @@ namespace gui
 			return;
 		}
 		// 避免重复添加
-		if (std::ranges::contains(m_children, child))
+		if (std::ranges::find(m_children, child) != m_children.end())
 		{
 			return;
 		}
@@ -111,6 +40,12 @@ namespace gui
 		Control& added = *m_children.back();
 
 		AttachChild(added);
+
+		// 叠加模式下新加入的子元素也要立即绝对定位铺满
+		if (m_overlay)
+		{
+			ApplyContainerFlex(YogaNode());
+		}
 
 		Control::InvalidateMeasure();
 	}
@@ -179,69 +114,156 @@ namespace gui
 	}
 
 	//====================================================================
-	// 布局
+	// Flex 容器属性
 	//====================================================================
 
-	void Panel::Layout(std::shared_ptr<gui::Layout> layout)
+	void Panel::FlexDirection(gui::FlexDirection value)
 	{
-		SetValue(LayoutProperty(), layout);
+		if (m_flexDirection == value) return;
+		m_flexDirection = value;
+		ApplyContainerFlex(YogaNode());
+		InvalidateMeasure();
 	}
 
-	std::shared_ptr<gui::Layout> Panel::Layout() const noexcept
+	void Panel::Wrap(FlexWrap value)
 	{
-		return GetValue<std::shared_ptr<gui::Layout>>(LayoutProperty());
+		if (m_wrap == value) return;
+		m_wrap = value;
+		ApplyContainerFlex(YogaNode());
+		InvalidateMeasure();
 	}
 
-	void Panel::InvalidateMeasureFromContext()
+	void Panel::JustifyContent(FlexJustify value)
 	{
-		// Layout 失效 → 请求宿主下一帧重新布局
-		Control::InvalidateMeasure();
+		if (m_justify == value) return;
+		m_justify = value;
+		ApplyContainerFlex(YogaNode());
+		InvalidateMeasure();
 	}
 
-	//====================================================================
-	// Control 扩展点
-	//====================================================================
-
-	Size Panel::MeasureOverride(Size availableSize)
+	void Panel::AlignItems(FlexAlign value)
 	{
-		auto layout = Layout();
-		if (layout)
-		{
-			return layout->Measure(*m_context, availableSize);
-		}
-		else
-		{
-			// 没有 Layout 时不测量子元素，直接返回 availableSize
-			return availableSize;
-		}
+		if (m_alignItems == value) return;
+		m_alignItems = value;
+		ApplyContainerFlex(YogaNode());
+		InvalidateMeasure();
 	}
 
-	Size Panel::ArrangeOverride(Size finalSize)
+	void Panel::AlignContent(FlexAlign value)
 	{
-		auto layout = Layout();
-		if (layout)
-		{
-			return layout->Arrange(*m_context, finalSize);
-		}
-		else
-		{
-			return finalSize;
-		}
+		if (m_alignContent == value) return;
+		m_alignContent = value;
+		ApplyContainerFlex(YogaNode());
+		InvalidateMeasure();
 	}
 
-	void Panel::OnAttached()
+	void Panel::RowGap(float value)
 	{
-		for (auto& c : m_children)
-		{
-			AttachChild(*c);
-		}
+		const float clamped = std::max(0.0f, value);
+		if (m_rowGap == clamped) return;
+		m_rowGap = clamped;
+		ApplyContainerFlex(YogaNode());
+		InvalidateMeasure();
 	}
 
-	void Panel::OnDetached()
+	void Panel::ColumnGap(float value)
 	{
-		for (auto& c : m_children)
+		const float clamped = std::max(0.0f, value);
+		if (m_columnGap == clamped) return;
+		m_columnGap = clamped;
+		ApplyContainerFlex(YogaNode());
+		InvalidateMeasure();
+	}
+
+	void Panel::Overlay(bool value)
+	{
+		if (m_overlay == value) return;
+		m_overlay = value;
+		ApplyContainerFlex(YogaNode());
+		InvalidateMeasure();
+	}
+
+	void Panel::ApplyContainerFlex(YGNodeRef node)
+	{
+		YGNodeStyleSetFlexDirection(node, [&]() -> YGFlexDirection
 		{
-			DetachChild(*c);
+			switch (m_flexDirection)
+			{
+			case gui::FlexDirection::Column:        return YGFlexDirectionColumn;
+			case gui::FlexDirection::RowReverse:    return YGFlexDirectionRowReverse;
+			case gui::FlexDirection::ColumnReverse: return YGFlexDirectionColumnReverse;
+			case gui::FlexDirection::Row:
+			default:                           return YGFlexDirectionRow;
+			}
+		}());
+
+		YGNodeStyleSetFlexWrap(node, [&]() -> YGWrap
+		{
+			switch (m_wrap)
+			{
+			case FlexWrap::Wrap:        return YGWrapWrap;
+			case FlexWrap::WrapReverse: return YGWrapWrapReverse;
+			case FlexWrap::NoWrap:
+			default:                    return YGWrapNoWrap;
+			}
+		}());
+
+		YGNodeStyleSetJustifyContent(node, [&]() -> YGJustify
+		{
+			switch (m_justify)
+			{
+			case FlexJustify::End:          return YGJustifyFlexEnd;
+			case FlexJustify::Center:       return YGJustifyCenter;
+			case FlexJustify::SpaceBetween: return YGJustifySpaceBetween;
+			case FlexJustify::SpaceAround:  return YGJustifySpaceAround;
+			case FlexJustify::SpaceEvenly:  return YGJustifySpaceEvenly;
+			case FlexJustify::Start:
+			default:                        return YGJustifyFlexStart;
+			}
+		}());
+
+		const auto toYogaAlign = [](FlexAlign value) -> YGAlign
+		{
+			switch (value)
+			{
+			case FlexAlign::Start:        return YGAlignFlexStart;
+			case FlexAlign::End:          return YGAlignFlexEnd;
+			case FlexAlign::Center:       return YGAlignCenter;
+			case FlexAlign::Stretch:      return YGAlignStretch;
+			case FlexAlign::Baseline:     return YGAlignBaseline;
+			case FlexAlign::SpaceBetween: return YGAlignSpaceBetween;
+			case FlexAlign::SpaceAround:  return YGAlignSpaceAround;
+			case FlexAlign::Auto:
+			default:                      return YGAlignAuto;
+			}
+		};
+		YGNodeStyleSetAlignItems(node, toYogaAlign(m_alignItems));
+		YGNodeStyleSetAlignContent(node, toYogaAlign(m_alignContent));
+		YGNodeStyleSetGap(node, YGGutterRow, m_rowGap);
+		YGNodeStyleSetGap(node, YGGutterColumn, m_columnGap);
+
+		// 叠加模式：所有子元素绝对定位并铺满容器（旧 FrameLayout 的等价物）
+		const size_t childCount = YGNodeGetChildCount(node);
+		for (size_t i = 0; i < childCount; ++i)
+		{
+			YGNodeRef child = YGNodeGetChild(node, i);
+			if (m_overlay)
+			{
+				YGNodeStyleSetPositionType(child, YGPositionTypeAbsolute);
+				YGNodeStyleSetPosition(child, YGEdgeLeft, 0.0f);
+				YGNodeStyleSetPosition(child, YGEdgeTop, 0.0f);
+				YGNodeStyleSetPosition(child, YGEdgeRight, 0.0f);
+				YGNodeStyleSetPosition(child, YGEdgeBottom, 0.0f);
+			}
+			else
+			{
+				// 关闭叠加时还原为普通 flex 子项，否则会残留绝对定位
+				YGNodeStyleSetPositionType(child, YGPositionTypeRelative);
+				YGNodeStyleSetPosition(child, YGEdgeLeft, YGUndefined);
+				YGNodeStyleSetPosition(child, YGEdgeTop, YGUndefined);
+				YGNodeStyleSetPosition(child, YGEdgeRight, YGUndefined);
+				YGNodeStyleSetPosition(child, YGEdgeBottom, YGUndefined);
+			}
 		}
 	}
 } // namespace gui

@@ -6,6 +6,9 @@
 
 #include <winrt/Windows.UI.Composition.h>
 #include "UiHost.h"
+
+#include <yoga/Yoga.h>
+
 #include <memory>
 #include <functional>
 #include <limits>
@@ -44,17 +47,26 @@ namespace gui
 		// 全部控件属性集中在这里，便于快速了解 Control 有哪些属性；
 		// 注册、默认值与变化回调在 Control.cpp 末尾。
 
-		// 尺寸约束
-		static const DependencyProperty& PreferredWidthProperty();
-		static const DependencyProperty& PreferredHeightProperty();
+		// 尺寸约束（对齐 React Native 的 width / height / min* / max* / aspectRatio）
+		static const DependencyProperty& WidthProperty();
+		static const DependencyProperty& HeightProperty();
 		static const DependencyProperty& MinWidthProperty();
 		static const DependencyProperty& MinHeightProperty();
 		static const DependencyProperty& MaxWidthProperty();
 		static const DependencyProperty& MaxHeightProperty();
+		static const DependencyProperty& WidthPercentProperty();
+		static const DependencyProperty& HeightPercentProperty();
+		static const DependencyProperty& MinWidthPercentProperty();
+		static const DependencyProperty& MinHeightPercentProperty();
+		static const DependencyProperty& MaxWidthPercentProperty();
+		static const DependencyProperty& MaxHeightPercentProperty();
+		static const DependencyProperty& AspectRatioProperty();
+		static const DependencyProperty& FlexGrowProperty();
+		static const DependencyProperty& FlexShrinkProperty();
+		static const DependencyProperty& FlexBasisProperty();
+		static const DependencyProperty& AlignSelfProperty();
 
 		// 对齐与外边距
-		static const DependencyProperty& HorizontalAlignmentProperty();
-		static const DependencyProperty& VerticalAlignmentProperty();
 		static const DependencyProperty& MarginProperty();
 
 		// 视觉样式
@@ -71,43 +83,80 @@ namespace gui
 
 		//==================== 尺寸约束 ====================
 
-		/// 期望宽度，NaN/0 表示 Auto（由 MeasureOverride / 父容器决定）
-		void PreferredWidth(double value);
-		double PreferredWidth() const;
+		/// 宽度（DIP），NaN/0 表示 auto（RN 的 width: 'auto'，由内容 / 容器决定）
+		void Width(double value);
+		double Width() const;
 
-		/// 期望高度，NaN/0 表示 Auto（由 MeasureOverride / 父容器决定）
-		void PreferredHeight(double value);
-		double PreferredHeight() const;
+		/// 宽度百分比（0..100，相对父内容区）；NaN 表示 auto。
+		/// 与 Width() 共用同一个 Yoga 尺寸槽位：后设置的一方生效。
+		void WidthPercent(double percent);
+		double WidthPercent() const;
+
+		/// 高度（DIP），NaN/0 表示 auto
+		void Height(double value);
+		double Height() const;
+
+		/// 高度百分比（0..100）；NaN 表示 auto。后设置的一方生效
+		void HeightPercent(double percent);
+		double HeightPercent() const;
 
 		/// 最小宽度，默认 0
 		void MinWidth(double value);
 		double MinWidth() const;
 
+		/// 最小宽度百分比（0..100）；NaN 表示未设置
+		void MinWidthPercent(double percent);
+		double MinWidthPercent() const;
+
 		/// 最小高度，默认 0
 		void MinHeight(double value);
 		double MinHeight() const;
+
+		/// 最小高度百分比（0..100）；NaN 表示未设置
+		void MinHeightPercent(double percent);
+		double MinHeightPercent() const;
 
 		/// 最大宽度，默认不限（PositiveInfinity）
 		void MaxWidth(double value);
 		double MaxWidth() const;
 
+		/// 最大宽度百分比（0..100）；NaN 表示未设置
+		void MaxWidthPercent(double percent);
+		double MaxWidthPercent() const;
+
 		/// 最大高度，默认不限（PositiveInfinity）
 		void MaxHeight(double value);
 		double MaxHeight() const;
 
-		//==================== 对齐与外边距 ====================
+		/// 最大高度百分比（0..100）；NaN 表示未设置
+		void MaxHeightPercent(double percent);
+		double MaxHeightPercent() const;
 
-		/// 水平对齐方式（在父容器分配的空间内如何对齐），默认 Stretch
-		void HorizontalAlignment(gui::HorizontalAlignment value);
-		gui::HorizontalAlignment HorizontalAlignment() const;
+		/// 宽高比（width / height），NaN 表示不限制；与 RN 的 aspectRatio 等价。
+		/// 只给一边尺寸时，另一边按该比例推导。
+		void AspectRatio(double value);
+		double AspectRatio() const;
 
-		/// 垂直对齐方式，默认 Stretch
-		void VerticalAlignment(gui::VerticalAlignment value);
-		gui::VerticalAlignment VerticalAlignment() const;
+		//==================== 外边距 ====================
 
 		/// 外边距（控件与父容器或兄弟元素之间的距离），默认 0
 		void Margin(Thickness value);
 		Thickness Margin() const;
+
+		/// 单边外边距（DIP），等价于 RN 的 marginLeft / marginTop / marginRight / marginBottom
+		void MarginLeft(float value);
+		float MarginLeft() const;
+		void MarginTop(float value);
+		float MarginTop() const;
+		void MarginRight(float value);
+		float MarginRight() const;
+		void MarginBottom(float value);
+		float MarginBottom() const;
+
+		/// 左右外边距同时设置，等价于 RN 的 marginHorizontal
+		void MarginHorizontal(float value);
+		/// 上下外边距同时设置，等价于 RN 的 marginVertical
+		void MarginVertical(float value);
 
 		//==================== 视觉样式 ====================
 
@@ -122,25 +171,6 @@ namespace gui
 		/// 是否参与命中测试，默认 true
 		void IsHitTestVisible(bool value);
 		bool IsHitTestVisible() const;
-
-		//==================== 伪类与样式 ====================
-
-		/// 当前伪类状态集合（PointerOver / Pressed / Disabled 的组合）
-		PseudoClass PseudoClasses() const noexcept { return m_pseudoClasses; }
-
-		/// 是否处于指定伪类
-		bool HasPseudoClass(PseudoClass value) const noexcept
-		{
-			return PseudoClassContains(m_pseudoClasses, value);
-		}
-
-		/// 应用四态样式表。所有外观值只从样式解析：
-		/// 命中状态 > Normal > 类型默认值，不保留独立属性或历史基线。
-		void Style(ControlStyle style);
-		const ControlStyle& Style() const noexcept { return m_style; }
-
-		/// 是否已应用样式表
-		bool HasStyle() const noexcept { return m_hasStyle; }
 
 		//==================== 标识与内边距 ====================
 
@@ -166,23 +196,43 @@ namespace gui
 		void CornerRadius(float value);
 		float CornerRadius() const;
 
+		/// 主轴剩余空间的放大比例，默认 0（不放大）
+		void FlexGrow(float value);
+		float FlexGrow() const;
+
+		/// 空间不足时的收缩比例，默认 0（Yoga / React Native 语义）。
+		/// 只有显式设为可伸缩（flex:1 或 .Shrink(1)）的项才会被压缩；
+		/// 否则文本、按钮等保持自身尺寸，超出部分由滚动容器或父级裁剪。
+		void FlexShrink(float value);
+		float FlexShrink() const;
+
+		/// 主轴基准尺寸（像素）；NaN 表示 auto（由内容决定）
+		void FlexBasis(double pixels);
+		double FlexBasis() const;
+
+		/// 交叉轴对齐（对应 RN 的 alignSelf）；Auto 表示沿用容器的 AlignItems
+		void AlignSelf(gui::FlexAlign value);
+		gui::FlexAlign AlignSelf() const;
+
 		//==================== 测量与排列 ====================
 
-		/// 最近一次测量的结果（Measure 阶段算出的期望尺寸）。
-		/// 语义对齐 WinUI：**包含 Margin**，可直接当作该控件在父容器中占用的槽位尺寸。
+		/// 最近一次布局的结果（Yoga 计算出的控件尺寸 + 外边距）。
+		/// 语义沿用 WinUI：**包含 Margin**，可当作该控件在父容器中占用的槽位尺寸。
+		/// 只在布局完成后有效。
 		Size DesiredSize() const noexcept { return m_desiredSize; }
 
 		/// 父控件；未挂载到父容器时为 nullptr
 		Control* Parent() const noexcept { return m_parent; }
 
-		/// 已排列的实际宽度（最近一次 Arrange 的结果），只读
+		/// 已排列的实际宽度（最近一次布局的结果），只读
 		double ActualWidth() const noexcept { return m_bounds.Width; }
-		/// 已排列的实际高度（最近一次 Arrange 的结果），只读
+		/// 已排列的实际高度（最近一次布局的结果），只读
 		double ActualHeight() const noexcept { return m_bounds.Height; }
-		/// 已排列的实际位置（相对父容器，最近一次 Arrange 的结果），只读
+		/// 已排列的实际位置（相对父容器，最近一次布局的结果），只读
 		Point ActualOffset() const noexcept { return Point{ m_bounds.X, m_bounds.Y }; }
 
-		/// 本控件本地坐标 → 根坐标：沿父链累加各控件相对父内容区的偏移与 padding
+		/// 本控件本地坐标 → 根坐标：沿父链累加各控件相对父内容区的偏移、padding
+		/// 以及滚动容器施加的视觉平移
 		Point PointToRoot(Point local) const;
 		/// 根坐标 → 本控件本地坐标（PointToRoot 的逆变换）
 		Point PointFromRoot(Point pointInRoot) const;
@@ -191,19 +241,29 @@ namespace gui
 		/// 已挂到窗口宿主时返回物理像素屏幕矩形；未挂载（无宿主）时返回 DIP 根坐标矩形。
 		Rect Bound() const;
 
-		/// 测量：把期望尺寸换算成约束，调用 MeasureOverride，返回期望尺寸。
-		/// availableSize 是父容器分配的可用空间（含 margin 占位）；Margin 计入返回值。
-		Size Measure(Size availableSize);
+		//==================== 伪类与样式 ====================
 
-		/// 排列：finalRect 是父容器分配的槽位（含 margin）。
-		/// 内部先扣掉 margin，再按 HorizontalAlignment / VerticalAlignment 在槽内定位，
-		/// 最后以元素自身矩形调用 ArrangeBounds —— 语义对齐 WinUI FrameworkElement.ArrangeCore。
-		/// 父容器只需按内容算法分配槽位，无需自己处理 margin 与对齐。
-		void Arrange(Rect finalRect);
+		/// 当前伪类状态集合（PointerOver / Pressed / Disabled 的组合）
+		PseudoClass PseudoClasses() const noexcept { return m_pseudoClasses; }
 
-		/// 直接以 finalRect 作为控件自身（边框盒）矩形放置，不再应用 margin / 对齐。
-		/// 供已自行完成外部定位的算法（如 FlexLayout 的 Yoga）使用。
-		void ArrangeBounds(Rect finalRect);
+		/// 是否处于指定伪类
+		bool HasPseudoClass(PseudoClass value) const noexcept
+		{
+			return PseudoClassContains(m_pseudoClasses, value);
+		}
+
+		/// 应用四态样式表。所有外观值只从样式解析：
+		/// 命中状态 > Normal > 类型默认值，不保留独立属性或历史基线。
+		void Style(ControlStyle style);
+		const ControlStyle& Style() const noexcept { return m_style; }
+
+		/// 是否已应用样式表
+		bool HasStyle() const noexcept { return m_hasStyle; }
+
+		//==================== Yoga ====================
+
+		/// 本控件对应的 Yoga 节点（构造时即创建）。布局与子元素挂接都基于它。
+		YGNodeRef YogaNode() noexcept;
 
 		/// 渲染：入口点。自身脏则画自己的 surface，子树脏则遍历子元素，
 		/// 两者互相独立——容器自己是否有自绘内容，不影响它是否要遍历子元素。
@@ -248,26 +308,17 @@ namespace gui
 
 		bool IsAttached() const noexcept { return m_uiHost != nullptr; }
 
-		//==================== Dirty 剪枝（性能优化）================
+		//==================== Yoga 布局内部 ====================
 
-		/// 标记本控件需要重新 Measure，并冒泡到父容器
+		/// 标记 Yoga 节点需要重新测量（样式变化），并请求宿主重新布局
 		void MarkMeasureDirty();
-		/// 标记本控件需要重新 Arrange，并冒泡到父容器
-		void MarkArrangeDirty();
 		/// 标记本控件自身需要重新 Render（D2D 自绘内容）；同时让祖先知道有后代脏
 		void MarkRenderDirty();
-
-		/// 本控件或子树是否需要重新 Measure
-		bool IsMeasureDirty() const noexcept { return m_measureDirty; }
-		/// 本控件或子树是否需要重新 Arrange
-		bool IsArrangeDirty() const noexcept { return m_arrangeDirty; }
 
 		//---------------- 失效 ----------------
 
 		/// 期望尺寸或布局相关属性变化，请求重新布局
 		void InvalidateMeasure();
-		/// 仅请求重新布局（Measure/Arrange），不触发 Render
-		void InvalidateLayout();
 		/// 仅请求重绘
 		void InvalidateRender();
 
@@ -290,13 +341,37 @@ namespace gui
 
 		//---------------- 子类实现 ----------------
 
-		/// 根据可用空间计算期望尺寸；父容器通过 Measure 调用
+		/// 内在尺寸：Yoga measure 回调调用，availableSize 是**内容区**约束（已扣除
+		/// border + padding），返回**内容区**尺寸。border / padding / min / max /
+		/// Width / Height 及百分比均由 Yoga 统一处理，这里不要重复扣加。
+		/// 只有叶子控件需要 override；容器由 Yoga 从子节点推导尺寸。
 		virtual Size MeasureOverride(Size availableSize);
 
-		/// 排列传递的扩展点：在 finalSize（内容区尺寸，已扣除 padding）内定位子元素，
-		/// 返回实际使用的内容尺寸。默认实现直接返回 finalSize；容器类（Panel）override
-		/// 以驱动 Layout 排列子元素。
-		virtual Size ArrangeOverride(Size finalSize);
+		/// 布局结果落地：本控件实际尺寸变化时调用（Yoga 求解后）。
+		/// 用于需要按最终尺寸重建内部状态的控件（如 TextBox 的文本折行）。
+		virtual void OnContentSizeChanged(Size contentSize) { (void)contentSize; }
+
+		/// 每次 Yoga 求解并写回几何后调用（子节点已递归完成）。
+		/// 滚动容器用它读取内容 extent、夹紧偏移并施加视觉平移。
+		virtual void OnLayoutApplied() {}
+
+		/// 容器扩展点：把容器自身的 flex 样式写入 Yoga 根节点。
+		/// 容器类（Panel / ScrollView）override；叶子控件不需要。
+		virtual void ApplyContainerFlex(YGNodeRef node) { (void)node; }
+
+		/// 本控件是否是布局容器（可以有 Yoga 子节点）。容器不注册 measure 回调。
+		virtual bool IsLayoutContainer() const noexcept { return false; }
+
+		/// 把 Yoga 计算结果写回 m_bounds / 视觉，并递归子节点
+		void ApplyLayout();
+
+		/// Yoga measure 回调入口
+		static YGSize YogaMeasureCallback(YGNodeConstRef node,
+		                                  float width, YGMeasureMode widthMode,
+		                                  float height, YGMeasureMode heightMode);
+
+		/// 滚动容器使用的视觉平移：不改布局结果，只平移视觉与命中坐标
+		void SetLayoutTranslation(Point value);
 
 		/// 渲染扩展点：只画本控件自己的 D2D 自绘内容（容器通常没有自绘内容）。
 		///   * 基类默认空实现
@@ -374,8 +449,9 @@ namespace gui
 
 		friend class ContentControl; // 内容容器基类：挂接子元素时需设置子控件的父指针并挂载其视觉
 		friend class Window;
-		friend class Dialog; // Dialog 与 Window 对齐，需要 Attach / MarkMeasureDirty / IsMeasureDirty 等受保护成员
-		friend class CompositionHost; // Window / Dialog 共享的渲染宿主，需要 Attach / IsMeasureDirty / IsArrangeDirty
+		friend class Dialog; // Dialog 与 Window 对齐，需要 Attach / MarkMeasureDirty 等受保护成员
+		friend class CompositionHost; // Window / Dialog 共享的渲染宿主，需要 Attach / Layout
+		friend class ScrollView; // 滚动容器直接给内容子元素施加视觉平移
 
 		UiHost* m_uiHost = nullptr;
 		// 控件视觉。用 ShapeVisual 而不是 SpriteVisual：底色和边框是合成层图元，
@@ -390,13 +466,19 @@ namespace gui
 		winrt::Windows::UI::Composition::SpriteVisual m_contentVisual{ nullptr };
 
 		// 布局结果
-		Rect m_bounds{}; // 相对父容器内容区
+		Rect m_bounds{}; // 相对父容器内容区（不含滚动平移）
+		Thickness m_border{};
+		Thickness m_padding{};
+		Thickness m_margin{};
+
 		Size m_desiredSize{};
-		// 最近一次 Measure 使用的可用空间。Measure 结果依赖它：约束变了（Grid / Flex
-		// 多趟测量：先宽松约束探测内容，再按最终约束重测）即使属性没变也必须重跑。
-		Size m_lastMeasureAvailable{};
-		bool m_hasMeasured = false;
 		Control* m_parent = nullptr;
+
+		// Yoga 布局
+		YGNodeRef m_yogaNode = nullptr;
+		Point m_layoutTranslation{}; // 滚动容器施加的视觉平移
+
+		// Flex 子项属性已迁移为依赖属性（FlexGrowProperty 等），此处不再缓存成员
 
 		// 伪类 / 样式
 		ControlStyle m_style{};
@@ -405,9 +487,7 @@ namespace gui
 		/// 伪类变化观察者（附加行为使用，默认空）
 		std::function<void(Control&, PseudoClass, bool)> m_pseudoClassObserver{};
 
-		// Dirty 标志（剪枝用）
-		bool m_measureDirty = true;   // 构造后首次布局必须 Measure
-		bool m_arrangeDirty = true;   // 构造后首次布局必须 Arrange
+		// Render 脏标记
 		bool m_renderDirty = true;    // 自身 surface 需要重画
 		bool m_renderSubtreeDirty = true; // 后代有脏；向祖先冒泡，决定容器是否遍历
 	};

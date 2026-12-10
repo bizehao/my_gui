@@ -47,6 +47,8 @@ namespace gui
         {
             return;
         }
+        // 内容铺满卡片：主轴靠 flexGrow，交叉轴靠默认 Stretch
+        m_content->FlexGrow(1.0f);
         // 与 ScrollView 一致：先建立父指针（dirty 冒泡），再把子视觉挂到本控件的内容视觉下
         AttachChild(*m_content);
     }
@@ -64,23 +66,11 @@ namespace gui
     // 布局 / 命中 / 渲染（单内容子元素）
     //====================================================================
 
-    Size Card::MeasureOverride(Size availableSize)
+    void Card::ApplyContainerFlex(YGNodeRef node)
     {
-        if (!m_content)
-        {
-            return availableSize;
-        }
-        return m_content->Measure(availableSize);
-    }
-
-    Size Card::ArrangeOverride(Size finalSize)
-    {
-        // 内容铺满内容区（finalSize 已扣除 padding）
-        if (m_content)
-        {
-            m_content->Arrange(Rect{ 0.0f, 0.0f, finalSize.Width, finalSize.Height });
-        }
-        return finalSize;
+        // 单内容容器：Row + flexGrow(1) 让内容同时铺满宽高
+        YGNodeStyleSetFlexDirection(node, YGFlexDirectionRow);
+        YGNodeStyleSetAlignItems(node, YGAlignStretch);
     }
 
     Control *Card::HitTest(Point pointInRoot)
@@ -154,14 +144,30 @@ namespace gui
 
     void Card::DetachEffects()
     {
-        if (m_shadowVisual)
+        // 窗口先于控件树销毁时，合成视觉可能已经被关闭，移除会抛 RO_E_CLOSED；
+        // 此时清理已无意义，吞掉异常并继续把成员置空即可。
+        try
         {
-            if (const Visual parent = m_shadowVisual.Parent())
+            if (m_shadowVisual)
             {
-                parent.as<ContainerVisual>().Children().Remove(m_shadowVisual);
+                if (const Visual parent = m_shadowVisual.Parent())
+                {
+                    parent.as<ContainerVisual>().Children().Remove(m_shadowVisual);
+                }
             }
-            m_shadowVisual = nullptr;
+            if (m_glassVisual)
+            {
+                if (const Visual parent = m_glassVisual.Parent())
+                {
+                    parent.as<ContainerVisual>().Children().Remove(m_glassVisual);
+                }
+            }
         }
+        catch (const winrt::hresult_error&)
+        {
+        }
+
+        m_shadowVisual = nullptr;
         m_dropShadow = nullptr;
         m_shadowMaskBrush = nullptr;
         m_shadowMaskSurface = nullptr;
@@ -171,14 +177,7 @@ namespace gui
         m_shadowMaskWidth = 0;
         m_shadowMaskHeight = 0;
 
-        if (m_glassVisual)
-        {
-            if (const Visual parent = m_glassVisual.Parent())
-            {
-                parent.as<ContainerVisual>().Children().Remove(m_glassVisual);
-            }
-            m_glassVisual = nullptr;
-        }
+        m_glassVisual = nullptr;
         m_glassBrush = nullptr;
         m_glassClip = nullptr;
         m_glassClipGeometry = nullptr;

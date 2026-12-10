@@ -2,11 +2,134 @@
 #include <string>
 #include <sstream>
 #include <array>
+#include <algorithm>
+#include <cstdio>
+#include <typeinfo>
+#include <iostream>
 #include "gui/Util/Util.h"
+#include "gui/Core/Control.h"
 #include <filesystem>
 #include <winver.h>
 
 namespace gui {
+namespace
+{
+    /// 从 Yoga 节点 context（每个 Control 构造时写入）取控件，拼出 "类型 \"名称\"" 标签
+    std::wstring YogaNodeLabel(YGNodeRef node)
+    {
+        auto* control = static_cast<Control*>(YGNodeGetContext(node));
+        if (!control)
+        {
+            return L"YogaNode";
+        }
+
+        // typeid().name() 形如 "class gui::TextBlock"，剥掉修饰只留短类型名
+        std::string type = typeid(*control).name();
+        if (const auto space = type.rfind(' '); space != std::string::npos)
+        {
+            type.erase(0, space + 1);
+        }
+        if (const auto scope = type.rfind("::"); scope != std::string::npos)
+        {
+            type.erase(0, scope + 2);
+        }
+
+        std::wstring label(type.begin(), type.end());
+        if (const std::wstring name = control->Name(); !name.empty())
+        {
+            label += L" \"" + name + L"\"";
+        }
+        return label;
+    }
+
+    /// 一行节点信息：位置 / 尺寸 / margin / border / padding / 内容区
+    std::wstring FormatYogaNode(YGNodeRef node)
+    {
+        const float left = YGNodeLayoutGetLeft(node);
+        const float top = YGNodeLayoutGetTop(node);
+        const float width = YGNodeLayoutGetWidth(node);
+        const float height = YGNodeLayoutGetHeight(node);
+
+        float margin[4], border[4], padding[4];
+        for (int i = 0; i < 4; ++i)
+        {
+            const auto edge = static_cast<YGEdge>(i);
+            margin[i] = YGNodeLayoutGetMargin(node, edge);
+            border[i] = YGNodeLayoutGetBorder(node, edge);
+            padding[i] = YGNodeLayoutGetPadding(node, edge);
+        }
+
+        // edge 顺序：Left, Top, Right, Bottom
+        const float contentX = left + border[0] + padding[0];
+        const float contentY = top + border[1] + padding[1];
+        const float contentW = std::max(0.0f, width - border[0] - border[2] - padding[0] - padding[2]);
+        const float contentH = std::max(0.0f, height - border[1] - border[3] - padding[1] - padding[3]);
+
+        wchar_t buffer[512];
+        swprintf_s(buffer,
+            L"%s  pos=(%.1f, %.1f) size=(%.1f x %.1f) "
+            L"margin=(%.1f,%.1f,%.1f,%.1f) border=(%.1f,%.1f,%.1f,%.1f) padding=(%.1f,%.1f,%.1f,%.1f) "
+            L"content=(x=%.1f, y=%.1f, %.1f x %.1f)",
+            YogaNodeLabel(node).c_str(),
+            left, top, width, height,
+            margin[0], margin[1], margin[2], margin[3],
+            border[0], border[1], border[2], border[3],
+            padding[0], padding[1], padding[2], padding[3],
+            contentX, contentY, contentW, contentH);
+        return buffer;
+    }
+
+    void AppendYogaNode(YGNodeRef node, const std::wstring& prefix, bool isLast, bool isRoot,
+                        std::wostringstream& out)
+    {
+        if (!node)
+        {
+            return;
+        }
+
+        out << prefix;
+        if (!isRoot)
+        {
+            out << (isLast ? L"└─ " : L"├─ ");
+        }
+        out << FormatYogaNode(node) << L"\n";
+
+        const size_t childCount = YGNodeGetChildCount(node);
+        std::wstring childPrefix = prefix;
+        if (!isRoot)
+        {
+            childPrefix += isLast ? L"   " : L"│  ";
+        }
+        for (size_t i = 0; i < childCount; ++i)
+        {
+            AppendYogaNode(YGNodeGetChild(node, i), childPrefix, i + 1 == childCount, false, out);
+        }
+    }
+} // namespace
+
+    std::wstring Util::DumpYogaTree(YGNodeRef root)
+    {
+        if (!root)
+        {
+            return L"";
+        }
+        std::wostringstream out;
+        AppendYogaNode(root, L"", true, true, out);
+        return out.str();
+    }
+
+    void Util::PrintYogaTree(YGNodeRef root, const std::wstring& title)
+    {
+        const std::wstring text = DumpYogaTree(root);
+        if (text.empty())
+        {
+            return;
+        }
+        const std::wstring output = title.empty() ? text : title + L"\n" + text;
+        OutputDebugStringW(output.c_str());
+        std::wcout << output;
+    }
+
     bool Util::isWin11()
     {
         RTL_OSVERSIONINFOW osInfo = { 0 };

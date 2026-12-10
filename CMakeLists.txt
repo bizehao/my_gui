@@ -55,13 +55,6 @@ add_library(gui STATIC
     src/Core/ContentControl.cpp
     # Window / Dialog 共享的 Composition 渲染宿主（管线 + 帧循环 + 指针分发）
     src/Core/CompositionHost.cpp
-    # Layout：布局基类与具体布局
-    src/Layout/FrameLayout.cpp
-    "src/Core/Layout.cpp"
-    src/Layout/StackLayout.cpp
-    src/Layout/FlexLayout.cpp
-    src/Layout/WrapLayout.cpp
-    src/Layout/GridLayout.cpp
     # Rendering：渲染设备
     src/Rendering/D2D.cpp
     # Animation：附加属性（HoverAnimation 等）
@@ -108,7 +101,7 @@ target_compile_definitions(gui PUBLIC
 target_link_libraries(gui PUBLIC
     windowsapp user32 version dwmapi yoga::yogacore Imm32)
 
-#================================ StackLayout headless 测试
+#================================ 测试程序
 
 function(add_custom_test test_name)
     add_executable(${test_name} ${ARGN})

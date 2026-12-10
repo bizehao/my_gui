@@ -1,6 +1,6 @@
-// FlexLayout 示例：一个「仪表盘」界面，覆盖 FlexLayout 的主要能力：
+﻿// FlexLayout 示例：一个「仪表盘」界面，覆盖 FlexLayout 的主要能力：
 //
-//   * Direction        —— 整页用 Column，局部用 Row / Column 嵌套
+//   * FlexDirection    —— 整页用 Column，局部用 Row / Column 嵌套
 //   * JustifyContent   —— 顶栏 / 底栏 SpaceBetween，对齐条 SpaceEvenly
 //   * AlignItems       —— 柱状图 End（柱子贴底）、其余 Center / Stretch
 //   * AlignContent     —— Wrap 标签云按 Start 排列
@@ -14,7 +14,6 @@
 
 #include <gui/Core/App.h>
 #include <gui/Core/Window.h>
-#include <gui/Layout/FlexLayout.h>
 #include <gui/Controls/TextBlock.h>
 #include <gui/Controls/Button.h>
 #include <gui/Dsl.h>
@@ -35,20 +34,20 @@ namespace
 	// 小工具
 	//====================================================================
 
-	/// 创建一个 FlexLayout，并同时设置主轴方向与行 / 列 gap
-	std::shared_ptr<gui::FlexLayout> Flex(FlexDirection direction, float gap = 0.0f)
+	/// flex 容器预设：主轴方向与行 / 列 gap
+	LayoutSpec Flex(FlexDirection direction, float gap = 0.0f)
 	{
-		auto layout = std::make_shared<gui::FlexLayout>();
-		layout->Direction(direction);
-		layout->RowGap(gap);
-		layout->ColumnGap(gap);
-		return layout;
+		LayoutSpec spec;
+		spec.direction = direction;
+		spec.rowGap = gap;
+		spec.columnGap = gap;
+		return spec;
 	}
 
 	/// 白底圆角卡片（统一的内边距 / 描边）
-	PanelNode Card(std::shared_ptr<gui::Layout> layout)
+	PanelNode Card(LayoutSpec spec)
 	{
-		return Panel_(std::move(layout))
+		return Panel_(spec)
 			.Background("#FFFFFFFF")
 			.Corner(12)
 			.Border(1, "#14000000")
@@ -66,10 +65,9 @@ namespace
 	//====================================================================
 	PanelNode MakeHeader(winrt::delegate<> toggleSidebar)
 	{
-		auto brandLayout = Flex(FlexDirection::Row, 12);
-		brandLayout->AlignItems(FlexAlign::Center);
-
-		auto brand = Panel_(brandLayout).Children({
+		auto brand = Panel_(Flex(FlexDirection::Row, 12));
+		brand.AlignItems(FlexAlign::Center);
+		brand.Children({
 			Rect_().Size(44, 44).Corner(12).Background("#FF4F6BED"),
 			Panel_(Flex(FlexDirection::Column, 2)).Children({
 				Text_(L"FlexLayout 演示").FontSize(20).Foreground("#FF1B2333"),
@@ -77,20 +75,19 @@ namespace
 			}),
 		});
 
-		auto actionLayout = Flex(FlexDirection::Row, 8);
-		actionLayout->AlignItems(FlexAlign::Center);
-
-		auto actions = Panel_(actionLayout).Children({
+		auto actions = Panel_(Flex(FlexDirection::Row, 8));
+		actions.AlignItems(FlexAlign::Center);
+		actions.Children({
 			Button_(L"切换侧栏").OnClick(std::move(toggleSidebar)),
 			Button_(L"设置"),
 			Button_(L"帮助"),
 		});
 
-		auto headerLayout = Flex(FlexDirection::Row, 12);
-		headerLayout->AlignItems(FlexAlign::Center);
-		headerLayout->JustifyContent(FlexJustify::SpaceBetween);
-
-		return Panel_(headerLayout).Height(64).Children({ brand, actions });
+		auto header = Panel_(Flex(FlexDirection::Row, 12)).Height(64);
+		header.AlignItems(FlexAlign::Center);
+		header.JustifyContent(FlexJustify::SpaceBetween);
+		header.Children({ brand, actions });
+		return header;
 	}
 
 	//====================================================================
@@ -98,8 +95,7 @@ namespace
 	//====================================================================
 	PanelNode MakeSidebar()
 	{
-		auto layout = Flex(FlexDirection::Column, 10);
-		auto sidebar = Card(layout);
+		auto sidebar = Card(Flex(FlexDirection::Column, 10));
 
 		sidebar->AddChild(Caption(L"导航"));
 
@@ -120,7 +116,7 @@ namespace
 
 		// 弹性占位：grow = 1，吃掉侧栏剩余高度
 		auto spacer = Rect_().Background("#00000000");
-		layout->SetGrow(*spacer, 1);
+		spacer.Grow(1);
 		sidebar->AddChild(spacer);
 
 		sidebar->AddChild(Caption(L"v0.1 · Yoga"));
@@ -145,20 +141,18 @@ namespace
 			{ L"平均耗时", L"182 ms", L"#FFEA580C" },
 		};
 
-		auto rowLayout = Flex(FlexDirection::Row, 14);
-		auto row = Panel_(rowLayout).Height(112);
+		auto row = Panel_(Flex(FlexDirection::Row, 14)).Height(112);
 
 		for (const Stat& stat : stats)
 		{
-			auto cardLayout = Flex(FlexDirection::Column, 6);
-			cardLayout->JustifyContent(FlexJustify::Center);
-
-			auto card = Card(cardLayout).Children({
+			auto card = Card(Flex(FlexDirection::Column, 6));
+			card.JustifyContent(FlexJustify::Center);
+			card.Children({
 				Caption(stat.label),
 				Text_(stat.value).FontSize(26).Foreground(stat.color),
 			});
 
-			rowLayout->SetGrow(*card, 1);
+			card.Grow(1);
 			row->AddChild(card);
 		}
 
@@ -170,17 +164,14 @@ namespace
 	//====================================================================
 	PanelNode MakeChart()
 	{
-		auto cardLayout = Flex(FlexDirection::Column, 10);
-		auto card = Card(cardLayout);
+		auto card = Card(Flex(FlexDirection::Column, 10));
 
 		card->AddChild(Text_(L"每周活跃度").FontSize(14).Foreground("#FF1B2333"));
 
-		auto barsLayout = Flex(FlexDirection::Row, 14);
-		barsLayout->AlignItems(FlexAlign::End);
-		barsLayout->JustifyContent(FlexJustify::SpaceBetween);
-
-		auto bars = Panel_(barsLayout);
-		cardLayout->SetGrow(*bars, 1); // 占满标题以下的全部高度
+		auto bars = Panel_(Flex(FlexDirection::Row, 14));
+		bars.AlignItems(FlexAlign::End);
+		bars.JustifyContent(FlexJustify::SpaceBetween);
+		bars.Grow(1); // 占满标题以下的全部高度
 
 		const float heights[] = { 45.0f, 78.0f, 62.0f, 104.0f, 70.0f, 122.0f, 96.0f };
 		for (int i = 0; i < 7; ++i)
@@ -202,18 +193,15 @@ namespace
 	//====================================================================
 	PanelNode MakeTagCard()
 	{
-		auto cardLayout = Flex(FlexDirection::Column, 10);
-		auto card = Card(cardLayout);
+		auto card = Card(Flex(FlexDirection::Column, 10));
 
 		card->AddChild(Text_(L"热门标签").FontSize(14).Foreground("#FF1B2333"));
 
-		auto tagsLayout = Flex(FlexDirection::Row, 8);
-		tagsLayout->Wrap(FlexWrap::Wrap);
-		tagsLayout->AlignContent(FlexAlign::Start);
-		tagsLayout->AlignItems(FlexAlign::Center);
-
-		auto tags = Panel_(tagsLayout);
-		cardLayout->SetGrow(*tags, 1);
+		auto tags = Panel_(Flex(FlexDirection::Row, 8));
+		tags.Wrap(FlexWrap::Wrap);
+		tags.AlignContent(FlexAlign::Start);
+		tags.AlignItems(FlexAlign::Center);
+		tags.Grow(1);
 
 		const wchar_t* names[] = {
 			L"C++23", L"WinUI", L"Composition", L"Yoga", L"Direct2D",
@@ -239,8 +227,7 @@ namespace
 	//====================================================================
 	PanelNode MakeTaskCard()
 	{
-		auto cardLayout = Flex(FlexDirection::Column, 12);
-		auto card = Card(cardLayout);
+		auto card = Card(Flex(FlexDirection::Column, 12));
 
 		card->AddChild(Text_(L"任务进度").FontSize(14).Foreground("#FF1B2333"));
 
@@ -258,28 +245,25 @@ namespace
 
 		for (const Task& task : tasks)
 		{
-			auto rowLayout = Flex(FlexDirection::Row, 12);
-			rowLayout->AlignItems(FlexAlign::Center);
-
-			auto row = Panel_(rowLayout).Height(20);
+			auto row = Panel_(Flex(FlexDirection::Row, 12)).Height(20);
+			row.AlignItems(FlexAlign::Center);
 			row->AddChild(Caption(task.name));
 			row->AddChild(
 				Text_(std::to_wstring(static_cast<int>(task.percent * 100)) + L"%")
 					.FontSize(12)
 					.Foreground("#FF6B7280"));
 
-			auto trackLayout = Flex(FlexDirection::Row, 0);
-			auto track = Panel_(trackLayout)
+			auto track = Panel_(Flex(FlexDirection::Row, 0))
 				.Height(8)
 				.Corner(4)
 				.Background("#FFE8ECF4")
 				.ClipToBounds(true);
-			rowLayout->SetGrow(*track, 1); // 轨道填满名字与百分比之间的空隙
+			track.Grow(1); // 轨道填满名字与百分比之间的空隙
 
 			auto fill = Rect_().Height(8).Corner(4).Background(task.color);
-			trackLayout->SetBasis(*fill, task.percent * 160.0f); // 固定像素宽度
+			fill.Basis(task.percent * 160.0f); // 固定像素宽度
 			auto rest = Rect_().Background("#00000000");
-			trackLayout->SetGrow(*rest, 1);
+			rest.Grow(1);
 
 			track->AddChild(fill);
 			track->AddChild(rest);
@@ -296,19 +280,17 @@ namespace
 	//====================================================================
 	PanelNode MakeAlignSelfStrip()
 	{
-		auto layout = Flex(FlexDirection::Row, 16);
-		layout->AlignItems(FlexAlign::Center);
-		layout->JustifyContent(FlexJustify::SpaceEvenly);
-
-		auto strip = Card(layout).Height(90);
+		auto strip = Card(Flex(FlexDirection::Row, 16)).Height(90);
+		strip.AlignItems(FlexAlign::Center);
+		strip.JustifyContent(FlexJustify::SpaceEvenly);
 		strip->AddChild(Caption(L"align-self 演示"));
 
 		auto top = Rect_().Size(64, 20).Corner(6).Background("#FF9FB3F7");
 		auto middle = Rect_().Size(64, 40).Corner(6).Background("#FF4F6BED");
 		auto bottom = Rect_().Size(64, 56).Corner(6).Background("#FF243B8F");
 
-		layout->SetAlignSelf(*top, FlexAlign::Start);
-		layout->SetAlignSelf(*bottom, FlexAlign::End);
+		top.AlignSelf(FlexAlign::Start);
+		bottom.AlignSelf(FlexAlign::End);
 		// middle 保持 Auto → 沿用容器 AlignItems（Center）
 
 		strip->AddChild(top);
@@ -322,14 +304,14 @@ namespace
 	//====================================================================
 	PanelNode MakeFooter()
 	{
-		auto layout = Flex(FlexDirection::Row, 12);
-		layout->JustifyContent(FlexJustify::SpaceBetween);
-		layout->AlignItems(FlexAlign::Center);
-
-		return Panel_(layout).Height(24).Children({
+		auto footer = Panel_(Flex(FlexDirection::Row, 12)).Height(24);
+		footer.JustifyContent(FlexJustify::SpaceBetween);
+		footer.AlignItems(FlexAlign::Center);
+		footer.Children({
 			Caption(L"提示：拖动窗口边缘，观察 grow / basis 如何重新分配空间"),
-			Caption(L"FlexLayout + Yoga"),
+			Caption(L"Flex + Yoga"),
 		});
+		return footer;
 	}
 
 	//====================================================================
@@ -337,8 +319,7 @@ namespace
 	//====================================================================
 	void BuildUi(gui::Panel& host)
 	{
-		auto rootLayout = Flex(FlexDirection::Column, 14);
-		auto root = Panel_(rootLayout)
+		auto root = Panel_(Flex(FlexDirection::Column, 14))
 			.Padding(18)
 			.Background("#99EEF2F7");
 
@@ -354,35 +335,31 @@ namespace
 		});
 
 		// ---- 主体：左固定侧栏 + 右自适应内容区 ----
-		auto bodyLayout = Flex(FlexDirection::Row, 14);
-		auto body = Panel_(bodyLayout);
-		rootLayout->SetGrow(*body, 1);           // 吃掉窗口剩余高度
+		auto body = Panel_(Flex(FlexDirection::Row, 14));
+		body.Grow(1);                            // 吃掉窗口剩余高度
 
-		bodyLayout->SetBasis(*sidebar, 220);     // 主轴（水平）基准 220，不参与伸缩
-		bodyLayout->SetShrink(*sidebar, 0);      // 窗口太窄时也不压缩侧栏
+		sidebar.Basis(220);                      // 主轴（水平）基准 220
+		sidebar.Shrink(0);                       // 窗口太窄时也不压缩侧栏
 
-		auto mainLayout = Flex(FlexDirection::Column, 14);
-		auto main = Panel_(mainLayout);
-		bodyLayout->SetGrow(*main, 1);
+		auto main = Panel_(Flex(FlexDirection::Column, 14));
+		main.Grow(1);
 
 		main->AddChild(MakeStats());
 
 		// ---- 中间行：图表 grow 2，右列 grow 1 ----
-		auto midLayout = Flex(FlexDirection::Row, 14);
-		auto mid = Panel_(midLayout);
-		mainLayout->SetGrow(*mid, 1);
+		auto mid = Panel_(Flex(FlexDirection::Row, 14));
+		mid.Grow(1);
 
 		auto chart = MakeChart();
-		midLayout->SetGrow(*chart, 2);
+		chart.Grow(2);
 
-		auto rightLayout = Flex(FlexDirection::Column, 14);
-		auto right = Panel_(rightLayout);
-		midLayout->SetGrow(*right, 1);
+		auto right = Panel_(Flex(FlexDirection::Column, 14));
+		right.Grow(1);
 
 		auto tags = MakeTagCard();
 		auto tasks = MakeTaskCard();
-		rightLayout->SetGrow(*tags, 1);          // 两张卡片各占右列一半高度
-		rightLayout->SetGrow(*tasks, 1);
+		tags.Grow(1);                            // 两张卡片各占右列一半高度
+		tasks.Grow(1);
 
 		right->AddChild(tags);
 		right->AddChild(tasks);

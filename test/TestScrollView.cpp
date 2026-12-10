@@ -42,12 +42,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	// 内容：30 张卡片，总高度远超视口
 	auto content = Flex_(gui::FlexDirection::Column, 10);
 	content.Padding(20);
+	content.self->Name(L"content");
 	for (int i = 0; i < 30; ++i)
 	{
 		content.Child(FlexItem(MakeSection(i)));
 	}
 
-	auto scroll = ScrollView_()
+	auto scrollNode = ScrollView_()
 		.VerticalScrollMode(gui::ScrollMode::Enabled)
 		.VerticalScrollBarVisibility(gui::ScrollBarVisibility::Auto)
 		.Content(content)
@@ -55,20 +56,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		{
 			info.self->Text(std::format(L"offset = {:.0f} px", verticalOffset));
 		});
+	scrollNode.self->Name(L"scroll");
+
+	auto headerRow = Flex_(gui::FlexDirection::Row, 12)
+		.AlignItems(gui::FlexAlign::Center)
+		.Children({
+			Text_(L"ScrollView").FontSize(22).Foreground("#FF111827"),
+			info,
+		});
+	headerRow.self->Name(L"header");
+
+	auto footer = Text_(L"滚轮滚动 / 拖动右侧滚动条 / 点击轨道翻页").FontSize(12).Foreground("#FF9CA3AF");
+	footer.self->Name(L"footer");
 
 	auto root = Flex_(gui::FlexDirection::Column, 12)
 		.Padding(20)
 		.Background("#FFF3F5F9")
 		.Children({
-			Flex_(gui::FlexDirection::Row, 12)
-				.AlignItems(gui::FlexAlign::Center)
-				.Children({
-					Text_(L"ScrollView").FontSize(22).Foreground("#FF111827"),
-					info,
-				}),
-			FlexItem(scroll).Grow(1),
-			Text_(L"滚轮滚动 / 拖动右侧滚动条 / 点击轨道翻页").FontSize(12).Foreground("#FF9CA3AF"),
+			headerRow,
+			FlexItem(scrollNode).Grow(1),
+			footer,
 		});
+	root.self->Name(L"root");
 
 	wnd.RootPanel()->AddChild(root);
 

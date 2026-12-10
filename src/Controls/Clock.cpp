@@ -23,8 +23,8 @@ namespace gui
     Clock::Clock()
     {
         // 默认 180x180 的正方形表盘；调用方可用 Size/Width/Height 覆盖
-        PreferredWidth(180.0);
-        PreferredHeight(180.0);
+        Width(180.0);
+        Height(180.0);
     }
 
     Clock::~Clock()
@@ -131,7 +131,7 @@ namespace gui
     Size Clock::MeasureOverride(Size availableSize)
     {
         float side = std::min(availableSize.Width, availableSize.Height);
-        if (!(side > 0.0f))
+        if (!std::isfinite(side) || !(side > 0.0f))
         {
             side = 180.0f;  // 约束未知时给默认尺寸
         }

@@ -20,7 +20,6 @@
 #include <gui/Core/App.h>
 #include <gui/Core/Window.h>
 #include <gui/Dsl.h>
-#include <gui/Layout/WrapLayout.h>
 
 #include <algorithm>
 #include <chrono>
@@ -201,12 +200,10 @@ namespace
 
 			auto stageNode = Panel_();
 			stage = stageNode.self;
-			{
-				auto layout = std::make_shared<gui::WrapLayout>();
-				layout->RowGap(kCellGap);
-				layout->ColumnGap(kCellGap);
-				stage->Layout(layout);
-			}
+			stage->FlexDirection(gui::FlexDirection::Row);
+			stage->Wrap(gui::FlexWrap::Wrap);
+			stage->RowGap(kCellGap);
+			stage->ColumnGap(kCellGap);
 
 			auto scroll = ScrollView_()
 				.HorizontalScrollBarVisibility(gui::ScrollBarVisibility::Disabled)
@@ -442,8 +439,8 @@ namespace
 					{
 						const float phase = (static_cast<float>(frame) + static_cast<float>(i) * 0.13f) * 0.08f;
 						const float s = kCellSize + std::sin(phase) * 8.0f;
-						rects[i]->PreferredWidth(s);
-						rects[i]->PreferredHeight(s);
+						rects[i]->Width(s);
+						rects[i]->Height(s);
 					}
 					break;
 				}

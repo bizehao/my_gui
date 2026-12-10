@@ -1,10 +1,11 @@
 //====================================================================
-//  GridLayout 演示（WinUI3 Grid 语义）
+//  Flex 布局演示（原 Grid 场景，用嵌套 flex 表达）
 //
-//  * Columns: Pixel(220) + Star(1) + Star(2)
-//  * Rows: Auto(header) + Star + Star + Auto(footer)
-//  * 标题 / 底栏跨 3 列；侧栏跨 2 行
-//  * 显式定位，不做 CSS 自动流
+//  * 外层 Column：Header / 主体 / Footer
+//  * 主体 Row：侧栏固定 220（Basis + Shrink 0），右侧 Grow(1)
+//  * 右侧 Column：图表 Grow(1) + 两张指标卡并排
+//
+//  全局只有 flex 一种布局模型（Yoga），不再提供 Grid。
 //====================================================================
 
 #include <gui/Core/App.h>
@@ -40,11 +41,11 @@ namespace
 			.Padding(gui::Thickness{ 16, 12, 16, 12 })
 			.Shadow(14.0f, 0.10f, 4.0f)
 			.Children({
-				Flex_(gui::FlexDirection::Column, 2)
+				FlexItem(Flex_(gui::FlexDirection::Column, 2)
 					.Children({
-						Text_(L"GridLayout").FontSize(20).Foreground("#FF111827"),
-						Caption(L"Auto / Pixel / Star 轨道 + RowSpan / ColumnSpan"),
-					}),
+						Text_(L"Flex 布局").FontSize(20).Foreground("#FF111827"),
+						Caption(L"嵌套 flex：Basis / Grow / Shrink"),
+					})).Grow(1),
 				Rect_().Size(1, 24).Background("#FFE5E7EB"),
 				Button_(L"新建").Accent(),
 				Button_(L"刷新"),
@@ -59,7 +60,7 @@ namespace
 				Button_(L"概览"),
 				Button_(L"活动"),
 				Button_(L"设置"),
-				Caption(L"侧栏：Column(0), Row(1), RowSpan(2)"),
+				Caption(L"侧栏：Column + Basis(220)"),
 			});
 	}
 
@@ -79,8 +80,8 @@ namespace
 		return Card(gui::FlexDirection::Column, 12)
 			.Children({
 				Text_(L"周活跃度").FontSize(15).Foreground("#FF111827"),
-				Caption(L"Column(1), ColumnSpan(2)"),
-				bars,
+				Caption(L"主体区域 Grow(1) 吃掉剩余空间"),
+				FlexItem(bars).Grow(1),
 			});
 	}
 
@@ -102,7 +103,7 @@ namespace
 			.Padding(gui::Thickness{ 14, 10, 14, 10 })
 			.Children({
 				Caption(L"Footer"),
-				Caption(L"Row(3), ColumnSpan(3)"),
+				Caption(L"由外层 Column 的 flexGrow 决定"),
 			});
 	}
 } // namespace
@@ -112,36 +113,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	gui::App::Init();
 	gui::App &app = gui::App::Get();
 
-	gui::Window wnd(L"GridLayout 演示 —— WinUI3 风格");
+	gui::Window wnd(L"Flex 布局演示 —— 原 Grid 场景");
 	wnd.SetMinSize(860, 560);
 	wnd.SetSize(1120, 720);
 	wnd.SetCenter();
 
-	auto grid = Grid_()
-		.Columns({
-			gui::GridLength::Pixel(220),
-			gui::GridLength::Star(1.0),
-			gui::GridLength::Star(2.0),
-		})
-		.Rows({
-			gui::GridLength::Auto(),
-			gui::GridLength::Star(1.4),
-			gui::GridLength::Star(1.0),
-			gui::GridLength::Auto(),
-		})
-		.Spacing(16)
+	auto root = Flex_(gui::FlexDirection::Column, 16)
 		.Padding(20)
 		.Background("#FFF1F4FA")
 		.Children({
-			GridItem(Header()).Column(0).ColumnSpan(3),
-			GridItem(Sidebar()).Row(1).Column(0).RowSpan(2),
-			GridItem(ChartCard()).Row(1).Column(1).ColumnSpan(2),
-			GridItem(StatCard(L"今日访问", L"12,480", "#FF3B82F6")).Row(2).Column(1),
-			GridItem(StatCard(L"转化率", L"4.72%", "#FF10B981")).Row(2).Column(2),
-			GridItem(Footer()).Row(3).Column(0).ColumnSpan(3),
+			FlexItem(Header()),
+			FlexItem(Flex_(gui::FlexDirection::Row, 16).Children({
+				FlexItem(Sidebar()).Basis(220).Shrink(0),
+				FlexItem(Flex_(gui::FlexDirection::Column, 16).Children({
+					FlexItem(ChartCard()).Grow(1),
+					FlexItem(Flex_(gui::FlexDirection::Row, 16).Children({
+						FlexItem(StatCard(L"今日访问", L"12,480", "#FF3B82F6")).Grow(1),
+						FlexItem(StatCard(L"转化率", L"4.72%", "#FF10B981")).Grow(1),
+					})).Grow(1),
+				})).Grow(1),
+			})).Grow(1),
+			FlexItem(Footer()),
 		});
 
-	wnd.RootPanel()->AddChild(grid);
+	wnd.RootPanel()->AddChild(root);
 
 	wnd.Show(nCmdShow);
 	return app.Run();
