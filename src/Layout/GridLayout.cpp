@@ -161,7 +161,6 @@ Size GridLayout::MeasureOverride(LayoutContext &context, Size availableSize)
     {
         Control *control = nullptr;
         ChildProps props;
-        Thickness margin;
         Size desired{};
     };
 
@@ -178,7 +177,6 @@ Size GridLayout::MeasureOverride(LayoutContext &context, Size availableSize)
         Item item;
         item.control = child.get();
         item.props = PropsFor(child.get());
-        item.margin = child->Margin();
         items.push_back(item);
 
         columnCount = std::max(columnCount, item.props.column + item.props.columnSpan);
@@ -221,8 +219,8 @@ Size GridLayout::MeasureOverride(LayoutContext &context, Size availableSize)
     {
         const int first = std::min(item.props.column, columnCount - 1);
         const int last = std::min(first + item.props.columnSpan, columnCount);
-        const float marginH = NonNegative(item.margin.Left + item.margin.Right);
-        const float needed = NonNegative(item.desired.Width) + marginH;
+        // DesiredSize 已含 margin，直接作为占位尺寸参与轨道分配
+        const float needed = NonNegative(item.desired.Width);
 
         float fixed = 0.0f;
         int autoCount = 0;
@@ -301,8 +299,8 @@ Size GridLayout::MeasureOverride(LayoutContext &context, Size availableSize)
     // 第二遍：按最终列宽测量，得到用于行高的内容高度
     for (Item &item : items)
     {
-        const float marginH = NonNegative(item.margin.Left + item.margin.Right);
-        const float width = NonNegative(spanWidth(item.props.column, item.props.columnSpan) - marginH);
+        // 槽宽直接作为可用空间（margin 由 Control::Measure 内部扣减）
+        const float width = NonNegative(spanWidth(item.props.column, item.props.columnSpan));
         item.desired = context.MeasureChild(*item.control, Size{ width, PositiveInfinity });
     }
 
@@ -330,8 +328,8 @@ Size GridLayout::MeasureOverride(LayoutContext &context, Size availableSize)
     {
         const int first = std::min(item.props.row, rowCount - 1);
         const int last = std::min(first + item.props.rowSpan, rowCount);
-        const float marginV = NonNegative(item.margin.Top + item.margin.Bottom);
-        const float needed = NonNegative(item.desired.Height) + marginV;
+        // DesiredSize 已含 margin，直接作为占位高度参与行高分配
+        const float needed = NonNegative(item.desired.Height);
 
         float fixed = 0.0f;
         int autoCount = 0;
@@ -402,12 +400,11 @@ Size GridLayout::MeasureOverride(LayoutContext &context, Size availableSize)
     };
 
     // 第三遍：按最终单元格重测，保证 DesiredSize 与排布一致
+    //（可用空间直接用单元格尺寸，margin 由 Control::Measure 内部扣减）
     for (Item &item : items)
     {
-        const float marginH = NonNegative(item.margin.Left + item.margin.Right);
-        const float marginV = NonNegative(item.margin.Top + item.margin.Bottom);
-        const float width = NonNegative(spanWidth(item.props.column, item.props.columnSpan) - marginH);
-        const float height = NonNegative(spanHeight(item.props.row, item.props.rowSpan) - marginV);
+        const float width = NonNegative(spanWidth(item.props.column, item.props.columnSpan));
+        const float height = NonNegative(spanHeight(item.props.row, item.props.rowSpan));
         item.desired = context.MeasureChild(*item.control, Size{ width, height });
     }
 
@@ -521,46 +518,9 @@ Size GridLayout::ArrangeOverride(LayoutContext &context, Size finalSize)
             slotHeight += rowSizes[static_cast<size_t>(r)];
         }
 
-        const Thickness margin = child->Margin();
-        const float availableWidth = NonNegative(slotWidth - margin.Left - margin.Right);
-        const float availableHeight = NonNegative(slotHeight - margin.Top - margin.Bottom);
-
-        const Size desired = child->DesiredSize();
-        const float width = child->HorizontalAlignment() == gui::HorizontalAlignment::Stretch
-                                ? availableWidth
-                                : std::min(NonNegative(desired.Width), availableWidth);
-        const float height = child->VerticalAlignment() == gui::VerticalAlignment::Stretch
-                                 ? availableHeight
-                                 : std::min(NonNegative(desired.Height), availableHeight);
-
-        float x = columnOffsets[static_cast<size_t>(col)] + static_cast<float>(margin.Left);
-        float y = rowOffsets[static_cast<size_t>(row)] + static_cast<float>(margin.Top);
-
-        switch (child->HorizontalAlignment())
-        {
-        case gui::HorizontalAlignment::Center:
-            x += (availableWidth - width) * 0.5f;
-            break;
-        case gui::HorizontalAlignment::Right:
-            x += availableWidth - width;
-            break;
-        default:
-            break;
-        }
-
-        switch (child->VerticalAlignment())
-        {
-        case gui::VerticalAlignment::Center:
-            y += (availableHeight - height) * 0.5f;
-            break;
-        case gui::VerticalAlignment::Bottom:
-            y += availableHeight - height;
-            break;
-        default:
-            break;
-        }
-
-        child->Arrange(Rect{ x, y, width, height });
+        // 只分配单元格槽位；margin 与单元格内对齐由 Control::Arrange 统一处理
+        child->Arrange(Rect{ columnOffsets[static_cast<size_t>(col)],
+                             rowOffsets[static_cast<size_t>(row)], slotWidth, slotHeight });
     }
 
     float totalWidth = m_columnSpacing * static_cast<float>(std::max(0, columnCount - 1));

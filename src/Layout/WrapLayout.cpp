@@ -24,7 +24,6 @@ namespace gui
                        ? value
                        : std::numeric_limits<float>::infinity();
         }
-
     } // namespace
 
     //====================================================================
@@ -96,8 +95,9 @@ namespace gui
     //====================================================================
     // 测量
     //
-    // 子元素按自然尺寸测量（主轴受限、交叉轴不限），然后按主轴可用空间逐行累加：
-    // 放不下且当前行已有元素时换行。容器期望尺寸 = 最宽一行 × 所有行高之和（含行间距）。
+    // DesiredSize 已包含 Margin，这里直接按占位尺寸分行：
+    // 子元素主轴受限、交叉轴不限地测量，放不下且当前行已有元素时换行。
+    // 容器期望尺寸 = 最宽一行 × 所有行高之和（含行间距）。
     //====================================================================
 
     Size WrapLayout::MeasureOverride(LayoutContext &context, Size availableSize)
@@ -122,18 +122,13 @@ namespace gui
                 continue;
             }
 
-            const Thickness margin = child->Margin();
-
             // 主轴受限、交叉轴不限，保证 DesiredSize 反映内容自然尺寸
             child->Measure(horizontal ? Size{ availMain, PositiveInfinity }
                                       : Size{ PositiveInfinity, availMain });
 
-            const Size desired = child->DesiredSize();
-            const float marginMain = horizontal ? (margin.Left + margin.Right) : (margin.Top + margin.Bottom);
-            const float marginCross = horizontal ? (margin.Top + margin.Bottom) : (margin.Left + margin.Right);
-
-            const float childMain = (horizontal ? desired.Width : desired.Height) + marginMain;
-            const float childCross = (horizontal ? desired.Height : desired.Width) + marginCross;
+            const Size desired = child->DesiredSize(); // 含 margin
+            const float childMain = horizontal ? desired.Width : desired.Height;
+            const float childCross = horizontal ? desired.Height : desired.Width;
 
             // 当前行已有元素且放不下 → 换行
             if (lineHasItems && lineMain + mainGap + childMain > availMain)
@@ -165,8 +160,9 @@ namespace gui
     //====================================================================
     // 排列
     //
-    // 以 finalSize 的主轴长度重新分行（与测量同一换行规则），再逐行放置：
-    // 交叉轴按子元素对齐方式 + margin 定位，行高/列宽取该行最大值。
+    // 以 finalSize 的主轴长度重新分行（与测量同一换行规则），再逐行放置。
+    // 只分配槽位，margin 与交叉轴对齐由 Control::Arrange 统一处理：
+    //   主轴槽位 = 子元素占位尺寸；交叉轴槽位 = 行高 / 列宽。
     //====================================================================
 
     Size WrapLayout::ArrangeOverride(LayoutContext &context, Size finalSize)
@@ -177,7 +173,7 @@ namespace gui
 
         const float availMain = WrapExtent(horizontal ? finalSize.Width : finalSize.Height);
 
-        // 第一遍：按换行规则分组，得到每行/列的主轴长度与交叉轴长度
+        // 第一遍：按换行规则分组，得到每行的主轴长度与交叉轴长度
         std::vector<LineInfo> lines;
         {
             LineInfo current;
@@ -190,13 +186,9 @@ namespace gui
                     continue;
                 }
 
-                const Thickness margin = child->Margin();
-                const Size desired = child->DesiredSize();
-                const float marginMain = horizontal ? (margin.Left + margin.Right) : (margin.Top + margin.Bottom);
-                const float marginCross = horizontal ? (margin.Top + margin.Bottom) : (margin.Left + margin.Right);
-
-                const float childMain = (horizontal ? desired.Width : desired.Height) + marginMain;
-                const float childCross = (horizontal ? desired.Height : desired.Width) + marginCross;
+                const Size desired = child->DesiredSize(); // 含 margin
+                const float childMain = horizontal ? desired.Width : desired.Height;
+                const float childCross = horizontal ? desired.Height : desired.Width;
 
                 if (lineHasItems && current.main + mainGap + childMain > availMain)
                 {
@@ -217,7 +209,7 @@ namespace gui
             }
         }
 
-        // 第二遍：逐行放置
+        // 第二遍：逐行分配槽位
         float crossPos = 0.0f;
         float mainPos = 0.0f;
         size_t lineIndex = 0;
@@ -244,72 +236,13 @@ namespace gui
                 break;
             }
 
-            const Thickness margin = child->Margin();
             const Size desired = child->DesiredSize();
+            const Rect slot = horizontal
+                ? Rect{ mainPos, crossPos, desired.Width, lines[lineIndex].cross }
+                : Rect{ crossPos, mainPos, lines[lineIndex].cross, desired.Height };
 
-            float x = 0.0f;
-            float y = 0.0f;
-            float width = 0.0f;
-            float height = 0.0f;
-
-            if (horizontal)
-            {
-                // 主轴 = 水平，交叉轴 = 垂直
-                const float slotCross = std::max(0.0f, lines[lineIndex].cross - margin.Top - margin.Bottom);
-
-                width = desired.Width;
-                height = desired.Height;
-                x = mainPos + margin.Left;
-                y = crossPos + margin.Top;
-
-                switch (child->VerticalAlignment())
-                {
-                case gui::VerticalAlignment::Stretch:
-                    height = slotCross;
-                    break;
-                case gui::VerticalAlignment::Center:
-                    y = crossPos + margin.Top + (slotCross - height) * 0.5f;
-                    break;
-                case gui::VerticalAlignment::Bottom:
-                    y = crossPos + margin.Top + (slotCross - height);
-                    break;
-                case gui::VerticalAlignment::Top:
-                default:
-                    break;
-                }
-
-                mainPos += margin.Left + width + margin.Right + mainGap;
-            }
-            else
-            {
-                // 主轴 = 垂直，交叉轴 = 水平
-                const float slotCross = std::max(0.0f, lines[lineIndex].cross - margin.Left - margin.Right);
-
-                width = desired.Width;
-                height = desired.Height;
-                x = crossPos + margin.Left;
-                y = mainPos + margin.Top;
-
-                switch (child->HorizontalAlignment())
-                {
-                case gui::HorizontalAlignment::Stretch:
-                    width = slotCross;
-                    break;
-                case gui::HorizontalAlignment::Center:
-                    x = crossPos + margin.Left + (slotCross - width) * 0.5f;
-                    break;
-                case gui::HorizontalAlignment::Right:
-                    x = crossPos + margin.Left + (slotCross - width);
-                    break;
-                case gui::HorizontalAlignment::Left:
-                default:
-                    break;
-                }
-
-                mainPos += margin.Top + height + margin.Bottom + mainGap;
-            }
-
-            child->Arrange(Rect{ x, y, width, height });
+            child->Arrange(slot);
+            mainPos += (horizontal ? desired.Width : desired.Height) + mainGap;
             ++placedInLine;
         }
 

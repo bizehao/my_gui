@@ -253,14 +253,22 @@ namespace gui
         const float availHeight = (heightMode == YGMeasureModeUndefined)
                                       ? static_cast<float>(PositiveInfinity) : height;
 
-        control->Measure(Size{ availWidth, availHeight });
+        // Yoga 已把 margin 计入测量约束与排列位置；而 Control::Measure 内部也会扣减
+        // margin（DesiredSize 含 margin），这里补回以避免双重扣减。
+        const Thickness margin = control->Margin();
+        const float marginWidth = margin.Left + margin.Right;
+        const float marginHeight = margin.Top + margin.Bottom;
+
+        control->Measure(Size{ availWidth + marginWidth, availHeight + marginHeight });
 
         const Size desired = control->DesiredSize();
-        const float measuredWidth = (std::isfinite(desired.Width) && desired.Width >= 0.0f)
-                                        ? desired.Width
+        const float desiredWidth = desired.Width - marginWidth;
+        const float desiredHeight = desired.Height - marginHeight;
+        const float measuredWidth = (std::isfinite(desiredWidth) && desiredWidth >= 0.0f)
+                                        ? desiredWidth
                                         : NonNegative(width);
-        const float measuredHeight = (std::isfinite(desired.Height) && desired.Height >= 0.0f)
-                                         ? desired.Height
+        const float measuredHeight = (std::isfinite(desiredHeight) && desiredHeight >= 0.0f)
+                                         ? desiredHeight
                                          : NonNegative(height);
         return YGSize{ measuredWidth, measuredHeight };
     }
@@ -486,7 +494,8 @@ namespace gui
             const float y = YGNodeLayoutGetTop(entry.node);
             const float w = NonNegative(YGNodeLayoutGetWidth(entry.node));
             const float h = NonNegative(YGNodeLayoutGetHeight(entry.node));
-            entry.control->Arrange(Rect{ x, y, w, h });
+            // Yoga 已完成 margin + 对齐与最终定位，这里直接写入边框盒
+            entry.control->ArrangeBounds(Rect{ x, y, w, h });
         }
 
         return Size{ width, height };

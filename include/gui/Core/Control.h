@@ -168,7 +168,8 @@ namespace gui
 
 		//==================== 测量与排列 ====================
 
-		/// 最近一次测量的结果（Measure 阶段算出的期望尺寸）
+		/// 最近一次测量的结果（Measure 阶段算出的期望尺寸）。
+		/// 语义对齐 WinUI：**包含 Margin**，可直接当作该控件在父容器中占用的槽位尺寸。
 		Size DesiredSize() const noexcept { return m_desiredSize; }
 
 		/// 父控件；未挂载到父容器时为 nullptr
@@ -190,12 +191,19 @@ namespace gui
 		/// 已挂到窗口宿主时返回物理像素屏幕矩形；未挂载（无宿主）时返回 DIP 根坐标矩形。
 		Rect Bound() const;
 
-		/// 测量：把期望尺寸换算成约束，调用 MeasureOverride，返回期望尺寸
+		/// 测量：把期望尺寸换算成约束，调用 MeasureOverride，返回期望尺寸。
+		/// availableSize 是父容器分配的可用空间（含 margin 占位）；Margin 计入返回值。
 		Size Measure(Size availableSize);
 
-		/// 排列：设置最终位置/尺寸（相对父容器），并触发 ArrangeOverride 排列子元素。
-		/// 根坐标（命中测试用）由父控件链自动推导，无需调用方传入。
+		/// 排列：finalRect 是父容器分配的槽位（含 margin）。
+		/// 内部先扣掉 margin，再按 HorizontalAlignment / VerticalAlignment 在槽内定位，
+		/// 最后以元素自身矩形调用 ArrangeBounds —— 语义对齐 WinUI FrameworkElement.ArrangeCore。
+		/// 父容器只需按内容算法分配槽位，无需自己处理 margin 与对齐。
 		void Arrange(Rect finalRect);
+
+		/// 直接以 finalRect 作为控件自身（边框盒）矩形放置，不再应用 margin / 对齐。
+		/// 供已自行完成外部定位的算法（如 FlexLayout 的 Yoga）使用。
+		void ArrangeBounds(Rect finalRect);
 
 		/// 渲染：入口点。自身脏则画自己的 surface，子树脏则遍历子元素，
 		/// 两者互相独立——容器自己是否有自绘内容，不影响它是否要遍历子元素。

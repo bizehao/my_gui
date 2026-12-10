@@ -57,8 +57,8 @@ namespace gui
     //====================================================================
     // 测量
     //
-    // 主轴：累加每个可见子元素的（期望尺寸 + margin），子元素之间加 spacing；
-    // 交叉轴：取所有可见子元素（期望尺寸 + margin）的最大值。
+    // DesiredSize 已包含 Margin，因此这里直接累加即可：
+    // 主轴：子元素期望尺寸之和 + spacing；交叉轴：取最大值。
     //====================================================================
 
     Size StackLayout::MeasureOverride(LayoutContext &context, Size availableSize)
@@ -68,8 +68,8 @@ namespace gui
         const float availSizeMain = horizontal ? availableSize.Width : availableSize.Height;
         const float availSizeCross = horizontal ? availableSize.Height : availableSize.Width;
 
-        float mainUsed = 0.0f; // 主轴已用（含之前子元素的 margin 与 spacing）
-        float crossMax = 0.0f; // 交叉轴最大（含 margin）
+        float mainUsed = 0.0f; // 主轴已用（含之前子元素的占位与 spacing）
+        float crossMax = 0.0f; // 交叉轴最大值
         int visibleCount = 0;
 
         for (const std::shared_ptr<Control> &child : context.Children())
@@ -79,29 +79,21 @@ namespace gui
                 continue;
             }
 
-            // 子元素之间的间距（第一个前面不加）：计入本元素之前的已用主轴空间
+            // 子元素之间的间距（第一个前面不加）
             if (visibleCount > 0)
             {
                 mainUsed += m_spacing;
             }
 
-            const Thickness margin = child->Margin();
-            const float marginMain = horizontal ? (margin.Left + margin.Right) : (margin.Top + margin.Bottom);
-            const float marginCross = horizontal ? (margin.Top + margin.Bottom) : (margin.Left + margin.Right);
-
-            // 剩余主轴空间（扣已用与本元素 margin），交叉轴空间（扣本元素 margin）
-            const float availMain = std::max(0.0f, availSizeMain - mainUsed - marginMain);
-            const float availCross = std::max(0.0f, availSizeCross - marginCross);
-
-            const Size childAvail = horizontal ? Size{ availMain, availCross } : Size{ availCross, availMain };
+            // 剩余主轴空间直接作为子元素可用空间（margin 由 Control::Measure 内部扣减）
+            const float availMain = std::max(0.0f, availSizeMain - mainUsed);
+            const Size childAvail = horizontal ? Size{ availMain, availSizeCross }
+                                               : Size{ availSizeCross, availMain };
             child->Measure(childAvail);
 
             const Size desired = child->DesiredSize();
-            const float childMain = (horizontal ? desired.Width : desired.Height) + marginMain;
-            const float childCross = (horizontal ? desired.Height : desired.Width) + marginCross;
-
-            mainUsed += childMain;
-            crossMax = std::max(crossMax, childCross);
+            mainUsed += horizontal ? desired.Width : desired.Height;
+            crossMax = std::max(crossMax, horizontal ? desired.Height : desired.Width);
             ++visibleCount;
         }
 
@@ -111,10 +103,9 @@ namespace gui
     //====================================================================
     // 排列
     //
-    // 排列范围取"所有可见子元素的包围盒"，而不是父容器给的 finalSize：
+    // 排列范围取“所有可见子元素的包围盒”，而不是父容器给的 finalSize：
     // 否则交叉轴上的 Stretch 会把子元素撑到整个容器大小。
-    // 主轴：从起点开始依次放置，每个子元素占（实际尺寸 + margin），之间加 spacing；
-    // 交叉轴：按子元素的对齐方式（Stretch 填满内容区，其余按 desired 定位）+ margin 放置。
+    // 每个子元素只分配槽位：margin 与交叉轴对齐由 Control::Arrange 统一处理。
     //====================================================================
 
     Size StackLayout::ArrangeOverride(LayoutContext &context, Size finalSize)
@@ -123,7 +114,7 @@ namespace gui
 
         const bool horizontal = (m_orientation == gui::Orientation::Horizontal);
 
-        // 第一遍：按 DesiredSize 累加出内容整体的主轴长度与交叉轴最大值
+        // 第一遍：按 DesiredSize（含 margin）累加内容包围盒
         float contentMain = 0.0f;
         float contentCross = 0.0f;
         int visibleCount = 0;
@@ -140,21 +131,16 @@ namespace gui
                 contentMain += m_spacing;
             }
 
-            const Thickness margin = child->Margin();
             const Size desired = child->DesiredSize();
-            const float marginMain = horizontal ? (margin.Left + margin.Right) : (margin.Top + margin.Bottom);
-            const float marginCross = horizontal ? (margin.Top + margin.Bottom) : (margin.Left + margin.Right);
-
-            contentMain += (horizontal ? desired.Width : desired.Height) + marginMain;
-            contentCross = std::max(contentCross, (horizontal ? desired.Height : desired.Width) + marginCross);
+            contentMain += horizontal ? desired.Width : desired.Height;
+            contentCross = std::max(contentCross, horizontal ? desired.Height : desired.Width);
             ++visibleCount;
         }
 
-        // 排列范围 = 内容包围盒
-        const float finalMain = contentMain;
-        const float finalCross = contentCross;
-
-        float mainPos = 0.0f; // 当前主轴位置（相对容器内容区左上角）
+        // 第二遍：沿主轴依次分配槽位
+        //   主轴：期望尺寸（保证元素完整放下）
+        //   交叉轴：内容包围盒尺寸（供 Stretch / Center / Bottom 等在 Control::Arrange 内使用）
+        float mainPos = 0.0f;
         visibleCount = 0;
 
         for (const std::shared_ptr<Control> &child : context.Children())
@@ -164,89 +150,23 @@ namespace gui
                 continue;
             }
 
-            // 子元素之间的间距（第一个前面不加）：本元素之前推进的主轴位置
             if (visibleCount > 0)
             {
                 mainPos += m_spacing;
             }
 
-            const Thickness margin = child->Margin();
             const Size desired = child->DesiredSize();
+            const float mainExtent = horizontal ? desired.Width : desired.Height;
 
-            float x = 0.0f;
-            float y = 0.0f;
-            float width = 0.0f;
-            float height = 0.0f;
+            const Rect slot = horizontal
+                ? Rect{ mainPos, 0.0f, mainExtent, contentCross }
+                : Rect{ 0.0f, mainPos, contentCross, mainExtent };
 
-            if (horizontal)
-            {
-                // 主轴 = 水平，交叉轴 = 垂直
-                const float crossSlot = std::max(0.0f, finalCross - margin.Top - margin.Bottom);
-
-                x = mainPos + margin.Left;
-                width = desired.Width;
-
-                y = margin.Top;
-                height = desired.Height;
-                switch (child->VerticalAlignment())
-                {
-                case gui::VerticalAlignment::Stretch:
-                    height = crossSlot;
-                    break;
-                case gui::VerticalAlignment::Center:
-                    y = margin.Top + (crossSlot - desired.Height) * 0.5f;
-                    break;
-                case gui::VerticalAlignment::Bottom:
-                    y = margin.Top + (crossSlot - desired.Height);
-                    break;
-                case gui::VerticalAlignment::Top:
-                default:
-                    break;
-                }
-
-                // 不超出剩余主轴空间与交叉轴槽
-                width = std::min(width, std::max(0.0f, finalMain - mainPos - margin.Left - margin.Right));
-                height = std::min(height, crossSlot);
-            }
-            else
-            {
-                // 主轴 = 垂直，交叉轴 = 水平
-                const float crossSlot = std::max(0.0f, finalCross - margin.Left - margin.Right);
-
-                y = mainPos + margin.Top;
-                height = desired.Height;
-
-                x = margin.Left;
-                width = desired.Width;
-                switch (child->HorizontalAlignment())
-                {
-                case gui::HorizontalAlignment::Stretch:
-                    width = crossSlot;
-                    break;
-                case gui::HorizontalAlignment::Center:
-                    x = margin.Left + (crossSlot - desired.Width) * 0.5f;
-                    break;
-                case gui::HorizontalAlignment::Right:
-                    x = margin.Left + (crossSlot - desired.Width);
-                    break;
-                case gui::HorizontalAlignment::Left:
-                default:
-                    break;
-                }
-
-                height = std::min(height, std::max(0.0f, finalMain - mainPos - margin.Top - margin.Bottom));
-                width = std::min(width, crossSlot);
-            }
-
-            child->Arrange(Rect{ x, y, width, height });
-
-            // 推进主轴位置：本元素占（margin + 实际尺寸 + margin）
-            mainPos += horizontal ? (margin.Left + width + margin.Right)
-                                  : (margin.Top + height + margin.Bottom);
+            child->Arrange(slot);
+            mainPos += mainExtent;
             ++visibleCount;
         }
 
-        // 返回内容包围盒，而不是父容器给的 finalSize
         return horizontal ? Size{ contentMain, contentCross } : Size{ contentCross, contentMain };
     }
 

@@ -38,6 +38,7 @@ namespace gui
 
     Size FrameLayout::ArrangeOverride(LayoutContext &context, Size finalSize)
     {
+        // 所有可见子元素共享同一槽位；margin 与对齐由 Control::Arrange 统一处理
         for (const std::shared_ptr<Control>& child : context.Children())
         {
             if (!child || child->Visibility() == gui::Visibility::Collapsed)
@@ -45,57 +46,7 @@ namespace gui
                 continue;
             }
 
-            const Thickness margin = child->Margin();
-            const Size desired = child->DesiredSize();
-
-            // 子元素在容器内的可用槽（扣除 margin），坐标相对容器内容区左上角
-            const float slotX = margin.Left;
-            const float slotY = margin.Top;
-            const float slotW = std::max(0.0f, finalSize.Width - (margin.Left + margin.Right));
-            const float slotH = std::max(0.0f, finalSize.Height - (margin.Top + margin.Bottom));
-
-            float x = slotX;
-            float width = desired.Width;
-            switch (child->HorizontalAlignment())
-            {
-            case gui::HorizontalAlignment::Stretch:
-                width = slotW;
-                break;
-            case gui::HorizontalAlignment::Center:
-                x = slotX + (slotW - desired.Width) * 0.5f;
-                break;
-            case gui::HorizontalAlignment::Right:
-                x = slotX + (slotW - desired.Width);
-                break;
-            case gui::HorizontalAlignment::Left:
-            default:
-                break;
-            }
-
-            float y = slotY;
-            float height = desired.Height;
-            switch (child->VerticalAlignment())
-            {
-            case gui::VerticalAlignment::Stretch:
-                height = slotH;
-                break;
-            case gui::VerticalAlignment::Center:
-                y = slotY + (slotH - desired.Height) * 0.5f;
-                break;
-            case gui::VerticalAlignment::Bottom:
-                y = slotY + (slotH - desired.Height);
-                break;
-            case gui::VerticalAlignment::Top:
-            default:
-                break;
-            }
-
-            // 不超出可用槽
-            width = std::min(width, slotW);
-            height = std::min(height, slotH);
-
-            // rect 相对容器内容区；子元素的根坐标由父控件链在 Control::Arrange 内推导
-            child->Arrange(Rect{ x, y, width, height });
+            child->Arrange(Rect{ 0.0f, 0.0f, finalSize.Width, finalSize.Height });
         }
 
         return finalSize;

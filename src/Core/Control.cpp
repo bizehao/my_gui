@@ -381,12 +381,20 @@ namespace gui
 		const double maxWidth = MaxWidth();
 		const double maxHeight = MaxHeight();
 
+		// Margin 计入 DesiredSize（对齐 WinUI）：可用空间先扣掉 margin，
+		// Preferred / Min / Max 仍作用于元素自身尺寸（不含 margin）。
+		const Thickness margin = Margin();
+		const float marginWidth = margin.Left + margin.Right;
+		const float marginHeight = margin.Top + margin.Bottom;
+		const float availableWidth = std::max(0.0f, availableSize.Width - marginWidth);
+		const float availableHeight = std::max(0.0f, availableSize.Height - marginHeight);
+
 		const float constraintWidth = preferredWidth > 0.0
 			? ClampSize(static_cast<float>(preferredWidth), minWidth, maxWidth)
-			: ClampSize(availableSize.Width, minWidth, maxWidth);
+			: ClampSize(availableWidth, minWidth, maxWidth);
 		const float constraintHeight = preferredHeight > 0.0
 			? ClampSize(static_cast<float>(preferredHeight), minHeight, maxHeight)
-			: ClampSize(availableSize.Height, minHeight, maxHeight);
+			: ClampSize(availableHeight, minHeight, maxHeight);
 
 		// 内容区 = 约束去掉 border + padding；子类只负责内容尺寸，
 		// border/padding 由这里统一扣减和加回。
@@ -415,6 +423,10 @@ namespace gui
 		desired.Width = ClampSize(desired.Width, minWidth, maxWidth);
 		desired.Height = ClampSize(desired.Height, minHeight, maxHeight);
 
+		// 最后加回 margin，使 DesiredSize 成为“占位尺寸”（含 margin）
+		desired.Width = std::max(0.0f, desired.Width + marginWidth);
+		desired.Height = std::max(0.0f, desired.Height + marginHeight);
+
 		m_desiredSize = desired;
 		m_lastMeasureAvailable = availableSize;
 		m_hasMeasured = true;
@@ -426,6 +438,65 @@ namespace gui
 	}
 
 	void Control::Arrange(Rect finalRect)
+	{
+		// finalRect 是父容器分配的槽位（含 margin）。先扣掉 margin 得到元素可占区域，
+		// 再按对齐方式在其中定位，语义对齐 WinUI FrameworkElement.ArrangeCore：
+		// 布局只需给出槽位，margin 与对齐由基类统一处理。
+		const Thickness margin = Margin();
+		const float marginWidth = static_cast<float>(margin.Left + margin.Right);
+		const float marginHeight = static_cast<float>(margin.Top + margin.Bottom);
+
+		const float slotX = static_cast<float>(finalRect.X) + margin.Left;
+		const float slotY = static_cast<float>(finalRect.Y) + margin.Top;
+		const float slotWidth = std::max(0.0f, static_cast<float>(finalRect.Width) - marginWidth);
+		const float slotHeight = std::max(0.0f, static_cast<float>(finalRect.Height) - marginHeight);
+
+		// DesiredSize 含 margin，元素自身期望尺寸要扣掉
+		const float desiredWidth = std::max(0.0f, m_desiredSize.Width - marginWidth);
+		const float desiredHeight = std::max(0.0f, m_desiredSize.Height - marginHeight);
+
+		// 非 Stretch 时元素采用期望尺寸（不超过槽位），Stretch 时填满槽位
+		float x = slotX;
+		float y = slotY;
+		float width = std::min(desiredWidth, slotWidth);
+		float height = std::min(desiredHeight, slotHeight);
+
+		switch (HorizontalAlignment())
+		{
+		case gui::HorizontalAlignment::Stretch:
+			width = slotWidth;
+			break;
+		case gui::HorizontalAlignment::Center:
+			x = slotX + (slotWidth - width) * 0.5f;
+			break;
+		case gui::HorizontalAlignment::Right:
+			x = slotX + (slotWidth - width);
+			break;
+		case gui::HorizontalAlignment::Left:
+		default:
+			break;
+		}
+
+		switch (VerticalAlignment())
+		{
+		case gui::VerticalAlignment::Stretch:
+			height = slotHeight;
+			break;
+		case gui::VerticalAlignment::Center:
+			y = slotY + (slotHeight - height) * 0.5f;
+			break;
+		case gui::VerticalAlignment::Bottom:
+			y = slotY + (slotHeight - height);
+			break;
+		case gui::VerticalAlignment::Top:
+		default:
+			break;
+		}
+
+		ArrangeBounds(Rect{ x, y, width, height });
+	}
+
+	void Control::ArrangeBounds(Rect finalRect)
 	{
 		// 剪枝：Arrange 自身不做 dirty 检查。
 		// 父容器 Arrange 时所有子元素都必须重排（finalRect 可能变了）。
