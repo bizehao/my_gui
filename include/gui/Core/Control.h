@@ -64,19 +64,38 @@ namespace gui
 		static const DependencyProperty& FlexGrowProperty();
 		static const DependencyProperty& FlexShrinkProperty();
 		static const DependencyProperty& FlexBasisProperty();
+		static const DependencyProperty& FlexBasisPercentProperty();
 		static const DependencyProperty& AlignSelfProperty();
+
+		// 定位（对齐 React Native 的 position / top / right / bottom / left）
+		static const DependencyProperty& PositionProperty();
+		static const DependencyProperty& TopProperty();
+		static const DependencyProperty& RightProperty();
+		static const DependencyProperty& BottomProperty();
+		static const DependencyProperty& LeftProperty();
+		static const DependencyProperty& TopPercentProperty();
+		static const DependencyProperty& RightPercentProperty();
+		static const DependencyProperty& BottomPercentProperty();
+		static const DependencyProperty& LeftPercentProperty();
 
 		// 对齐与外边距
 		static const DependencyProperty& MarginProperty();
+		static const DependencyProperty& MarginPercentProperty();
 
 		// 视觉样式
 		static const DependencyProperty& VisibilityProperty();
 		static const DependencyProperty& IsEnabledProperty();
 		static const DependencyProperty& IsHitTestVisibleProperty();
+		static const DependencyProperty& OverflowProperty();
+		static const DependencyProperty& ZIndexProperty();
+		static const DependencyProperty& DirectionProperty();
+		static const DependencyProperty& BoxSizingProperty();
+		static const DependencyProperty& DisplayProperty();
 
 		// 标识与内边距
 		static const DependencyProperty& NameProperty();
 		static const DependencyProperty& PaddingProperty();
+		static const DependencyProperty& PaddingPercentProperty();
 		static const DependencyProperty& BorderThicknessProperty();
 		static const DependencyProperty& ClipToBoundsProperty();
 		static const DependencyProperty& CornerRadiusProperty();
@@ -158,6 +177,22 @@ namespace gui
 		/// 上下外边距同时设置，等价于 RN 的 marginVertical
 		void MarginVertical(float value);
 
+		/// 单边 margin:auto（吃掉主轴剩余空间，例如 marginLeft auto 右推）
+		void MarginLeftAuto();
+		void MarginTopAuto();
+		void MarginRightAuto();
+		void MarginBottomAuto();
+		/// 查询某边是否处于 margin:auto 状态（供代码生成使用）
+		bool MarginLeftIsAuto() const;
+		bool MarginTopIsAuto() const;
+		bool MarginRightIsAuto() const;
+		bool MarginBottomIsAuto() const;
+
+		/// 外边距百分比（0..100，相对父内容区对应边长），各边独立。
+		/// 与 Margin() 共用 Yoga 槽位；默认 0 表示未设置。
+		void MarginPercent(gui::Thickness value);
+		gui::Thickness MarginPercent() const;
+
 		//==================== 视觉样式 ====================
 
 		/// 控件可见性；Collapsed 不参与布局也不命中测试
@@ -172,6 +207,28 @@ namespace gui
 		void IsHitTestVisible(bool value);
 		bool IsHitTestVisible() const;
 
+		/// 溢出处理，默认 Visible。Hidden / Scroll 会打开视觉裁剪；Scroll 同时
+		/// 告诉 Yoga 该节点是滚动容器（允许子节点溢出且不压缩）。
+		void Overflow(gui::Overflow value);
+		gui::Overflow Overflow() const;
+
+		/// 叠放层级，默认 0。数值越大越靠上；同值按添加顺序，后添加者在上。
+		/// 纯视觉 / 命中顺序属性，不影响布局。
+		void ZIndex(int value);
+		int ZIndex() const;
+
+		/// 布局方向，默认 Inherit（跟随父节点）。
+		void Direction(gui::Direction value);
+		gui::Direction Direction() const;
+
+		/// 盒模型，默认 BorderBox（width/height 含 padding + border）。
+		void BoxSizing(gui::BoxSizing value);
+		gui::BoxSizing BoxSizing() const;
+
+		/// 显示方式，默认 Flex。None 不参与布局；Contents 自身不生成盒子。
+		void Display(gui::DisplayMode value);
+		gui::DisplayMode Display() const;
+
 		//==================== 标识与内边距 ====================
 
 		/// 控件名称（供父容器按名查找），默认空
@@ -181,6 +238,11 @@ namespace gui
 		/// 内边距（内容与控件边界之间的距离），默认 0
 		void Padding(gui::Thickness value);
 		gui::Thickness Padding() const;
+
+		/// 内边距百分比（0..100，相对父内容区对应边长），各边独立。
+		/// 与 Padding() 共用 Yoga 槽位；默认 0 表示未设置。
+		void PaddingPercent(gui::Thickness value);
+		gui::Thickness PaddingPercent() const;
 
 		/// 边框厚度（等边，默认 0）。参与布局：扣入内容区、加回期望尺寸，
 		/// 与 padding 同流，属于布局属性所以不放进伪类切换。
@@ -210,9 +272,42 @@ namespace gui
 		void FlexBasis(double pixels);
 		double FlexBasis() const;
 
+		/// 主轴基准尺寸百分比（0..100，相对父内容区内主轴长度）；NaN 表示未设置。
+		/// 与 FlexBasis() 共用同一个 Yoga 槽位：后设置的一方生效。
+		void FlexBasisPercent(double percent);
+		double FlexBasisPercent() const;
+
 		/// 交叉轴对齐（对应 RN 的 alignSelf）；Auto 表示沿用容器的 AlignItems
 		void AlignSelf(gui::FlexAlign value);
 		gui::FlexAlign AlignSelf() const;
+
+		//==================== 定位 ====================
+
+		/// 定位方式，默认 Relative；Absolute 时脱离流式布局，按下面四个内偏移定位。
+		void Position(gui::PositionType value);
+		gui::PositionType Position() const;
+
+		/// 相对父内容区的内偏移（DIP）；NaN 表示 auto（不参与定位）。
+		/// 在 Absolute 下配合 right / bottom 可实现右 / 下对齐。
+		void Top(double value);
+		double Top() const;
+		void Right(double value);
+		double Right() const;
+		void Bottom(double value);
+		double Bottom() const;
+		void Left(double value);
+		double Left() const;
+
+		/// 内偏移百分比（0..100，相对父内容区对应边长）；NaN 表示未设置。
+		/// 与同名像素值共用 Yoga 槽位：后设置的一方生效。
+		void TopPercent(double percent);
+		double TopPercent() const;
+		void RightPercent(double percent);
+		double RightPercent() const;
+		void BottomPercent(double percent);
+		double BottomPercent() const;
+		void LeftPercent(double percent);
+		double LeftPercent() const;
 
 		//==================== 测量与排列 ====================
 
@@ -354,6 +449,9 @@ namespace gui
 		/// 每次 Yoga 求解并写回几何后调用（子节点已递归完成）。
 		/// 滚动容器用它读取内容 extent、夹紧偏移并施加视觉平移。
 		virtual void OnLayoutApplied() {}
+
+		/// 子控件的 ZIndex 变化通知：容器据此重排视觉叠放与命中顺序。
+		virtual void OnChildZIndexChanged(Control& child) { (void)child; }
 
 		/// 容器扩展点：把容器自身的 flex 样式写入 Yoga 根节点。
 		/// 容器类（Panel / ScrollView）override；叶子控件不需要。

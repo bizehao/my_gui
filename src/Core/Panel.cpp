@@ -36,6 +36,8 @@ namespace gui
 		}
 
 		m_children.push_back(std::move(child));
+		m_spatialIndexDirty = true;
+		InvalidateHitOrder();
 
 		Control& added = *m_children.back();
 
@@ -62,6 +64,8 @@ namespace gui
 			{
 				DetachChild(**it);
 				m_children.erase(it);
+				m_spatialIndexDirty = true;
+				InvalidateHitOrder();
 
 				Control::InvalidateMeasure();
 				return;
@@ -80,6 +84,8 @@ namespace gui
 			DetachChild(*c);
 		}
 		m_children.clear();
+		m_spatialIndexDirty = true;
+		InvalidateHitOrder();
 		Control::InvalidateMeasure();
 	}
 
@@ -101,16 +107,260 @@ namespace gui
 			return nullptr;
 		}
 
-		// 后添加的子元素在上层，反向遍历优先命中
-		for (auto it = m_children.rbegin(); it != m_children.rend(); ++it)
+		// 子元素多时用四叉树先筛出包含该点的候选，避免逐个子元素做坐标换算
+		if (m_children.size() >= kSpatialIndexThreshold)
 		{
-			if (Control* hit = (*it)->HitTest(pointInRoot))
+			RebuildSpatialIndexIfNeeded();
+
+			// 转到 Panel 内容区本地坐标（子元素 m_bounds 的坐标系）：
+			// 先切到 Panel 边框盒本地，再扣掉 border + padding
+			const Point local = PointFromRoot(pointInRoot);
+			const Point contentPoint{
+				local.X - BorderThickness() - Padding().Left,
+				local.Y - BorderThickness() - Padding().Top };
+
+			m_hitCandidates.clear();
+			m_spatialIndex.Query(contentPoint, m_hitCandidates);
+
+			// 按 (ZIndex, 添加顺序) 升序重排候选，再从顶到底逐个确认
+			std::sort(m_hitCandidates.begin(), m_hitCandidates.end(),
+				[this](std::size_t a, std::size_t b)
+				{
+					const int za = m_children[a]->ZIndex();
+					const int zb = m_children[b]->ZIndex();
+					return za != zb ? za < zb : a < b;
+				});
+			for (auto it = m_hitCandidates.rbegin(); it != m_hitCandidates.rend(); ++it)
+			{
+				if (Control* hit = m_children[*it]->HitTest(pointInRoot))
+				{
+					return hit;
+				}
+			}
+			return Control::HitTest(pointInRoot);
+		}
+
+		// 从顶层（命中顺序末尾）到底层逐个尝试
+		const std::vector<std::size_t>& order = HitOrder();
+		for (auto it = order.rbegin(); it != order.rend(); ++it)
+		{
+			if (Control* hit = m_children[*it]->HitTest(pointInRoot))
 			{
 				return hit;
 			}
 		}
 
 		return Control::HitTest(pointInRoot);
+	}
+
+	const std::vector<std::size_t>& Panel::HitOrder()
+	{
+		if (!m_hitOrderDirty)
+		{
+			return m_hitOrder;
+		}
+		m_hitOrderDirty = false;
+
+		m_hitOrder.resize(m_children.size());
+		for (std::size_t i = 0; i < m_hitOrder.size(); ++i)
+		{
+			m_hitOrder[i] = i;
+		}
+		// 稳定排序：ZIndex 相同时保持添加顺序（后添加者在上层）
+		std::stable_sort(m_hitOrder.begin(), m_hitOrder.end(),
+			[this](std::size_t a, std::size_t b) {
+				return m_children[a]->ZIndex() < m_children[b]->ZIndex();
+			});
+		return m_hitOrder;
+	}
+
+	//====================================================================
+	// 命中测试四叉树
+	//====================================================================
+
+	void Panel::OnLayoutApplied()
+	{
+		// 子元素边框盒已在本次布局中更新完毕，命中索引失效
+		m_spatialIndexDirty = true;
+	}
+
+	void Panel::OnChildZIndexChanged(Control& child)
+	{
+		InvalidateHitOrder();
+		ContentControl::OnChildZIndexChanged(child);
+	}
+
+	void Panel::RebuildSpatialIndexIfNeeded()
+	{
+		if (!m_spatialIndexDirty)
+		{
+			return;
+		}
+		m_spatialIndexDirty = false;
+
+		std::vector<Rect> rects;
+		rects.reserve(m_children.size());
+		for (const auto& child : m_children)
+		{
+			const Point offset = child->ActualOffset();
+			rects.push_back(Rect{
+				offset.X, offset.Y,
+				static_cast<float>(child->ActualWidth()),
+				static_cast<float>(child->ActualHeight()) });
+		}
+		m_spatialIndex.Build(rects);
+	}
+
+	bool Panel::ChildQuadTree::ContainsPoint(const Rect& rect, Point point) noexcept
+	{
+		return point.X >= rect.X && point.X <= rect.X + rect.Width &&
+			point.Y >= rect.Y && point.Y <= rect.Y + rect.Height;
+	}
+
+	bool Panel::ChildQuadTree::ContainsRect(const Rect& outer, const Rect& inner) noexcept
+	{
+		return inner.X >= outer.X && inner.Y >= outer.Y &&
+			inner.X + inner.Width <= outer.X + outer.Width &&
+			inner.Y + inner.Height <= outer.Y + outer.Height;
+	}
+
+	void Panel::ChildQuadTree::Build(const std::vector<Rect>& rects)
+	{
+		m_rects = rects;
+		m_root.reset();
+
+		// 根节点取所有有效边框盒的并集
+		bool hasAny = false;
+		float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
+		for (const Rect& rect : m_rects)
+		{
+			if (rect.Width <= 0.0f || rect.Height <= 0.0f)
+			{
+				continue;
+			}
+			if (!hasAny)
+			{
+				minX = rect.X;
+				minY = rect.Y;
+				maxX = rect.X + rect.Width;
+				maxY = rect.Y + rect.Height;
+				hasAny = true;
+			}
+			else
+			{
+				minX = std::min(minX, rect.X);
+				minY = std::min(minY, rect.Y);
+				maxX = std::max(maxX, rect.X + rect.Width);
+				maxY = std::max(maxY, rect.Y + rect.Height);
+			}
+		}
+
+		if (!hasAny)
+		{
+			return;
+		}
+
+		m_root = std::make_unique<Node>();
+		m_root->bounds = Rect{ minX, minY, maxX - minX, maxY - minY };
+		for (std::size_t i = 0; i < m_rects.size(); ++i)
+		{
+			if (m_rects[i].Width > 0.0f && m_rects[i].Height > 0.0f)
+			{
+				Insert(*m_root, i, 0);
+			}
+		}
+	}
+
+	void Panel::ChildQuadTree::Subdivide(Node& node)
+	{
+		const Rect bounds = node.bounds;
+		const float halfWidth = bounds.Width * 0.5f;
+		const float halfHeight = bounds.Height * 0.5f;
+
+		const Rect quadrants[4] = {
+			{ bounds.X, bounds.Y, halfWidth, halfHeight },                                      // 左上
+			{ bounds.X + halfWidth, bounds.Y, halfWidth, halfHeight },                          // 右上
+			{ bounds.X, bounds.Y + halfHeight, halfWidth, halfHeight },                         // 左下
+			{ bounds.X + halfWidth, bounds.Y + halfHeight, halfWidth, halfHeight } };           // 右下
+
+		for (int i = 0; i < 4; ++i)
+		{
+			node.children[i] = std::make_unique<Node>();
+			node.children[i]->bounds = quadrants[i];
+		}
+		node.leaf = false;
+	}
+
+	void Panel::ChildQuadTree::Insert(Node& node, std::size_t index, int depth)
+	{
+		const Rect& rect = m_rects[index];
+
+		// 已细分的节点：能完整放进某个象限就下放，否则留在本节点
+		if (!node.leaf)
+		{
+			for (auto& child : node.children)
+			{
+				if (child && ContainsRect(child->bounds, rect))
+				{
+					Insert(*child, index, depth + 1);
+					return;
+				}
+			}
+			node.items.push_back(index);
+			return;
+		}
+
+		node.items.push_back(index);
+
+		// 叶子超容量则细分后重新分配
+		if (node.items.size() > kLeafCapacity && depth < kMaxDepth &&
+			node.bounds.Width >= kMinNodeSize && node.bounds.Height >= kMinNodeSize)
+		{
+			Subdivide(node);
+			std::vector<std::size_t> moved = std::move(node.items);
+			node.items.clear();
+			for (std::size_t movedIndex : moved)
+			{
+				Insert(node, movedIndex, depth);
+			}
+		}
+	}
+
+	void Panel::ChildQuadTree::QueryNode(const Node& node, Point point,
+	                                     const std::vector<Rect>& rects, std::vector<std::size_t>& out)
+	{
+		if (!ContainsPoint(node.bounds, point))
+		{
+			return;
+		}
+
+		for (std::size_t index : node.items)
+		{
+			if (ContainsPoint(rects[index], point))
+			{
+				out.push_back(index);
+			}
+		}
+
+		if (node.leaf)
+		{
+			return;
+		}
+		for (const auto& child : node.children)
+		{
+			if (child)
+			{
+				QueryNode(*child, point, rects, out);
+			}
+		}
+	}
+
+	void Panel::ChildQuadTree::Query(Point point, std::vector<std::size_t>& out) const
+	{
+		if (m_root)
+		{
+			QueryNode(*m_root, point, m_rects, out);
+		}
 	}
 
 	//====================================================================
@@ -233,6 +483,7 @@ namespace gui
 			case FlexAlign::Baseline:     return YGAlignBaseline;
 			case FlexAlign::SpaceBetween: return YGAlignSpaceBetween;
 			case FlexAlign::SpaceAround:  return YGAlignSpaceAround;
+			case FlexAlign::SpaceEvenly:  return YGAlignSpaceEvenly;
 			case FlexAlign::Auto:
 			default:                      return YGAlignAuto;
 			}

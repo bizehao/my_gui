@@ -72,9 +72,65 @@ namespace gui
 
     protected:
         void ApplyContainerFlex(YGNodeRef node) override;
+        /// 布局完成：子元素边框盒发生变化，命中索引需要重建
+        void OnLayoutApplied() override;
+        /// 子元素 ZIndex 变化：重排视觉叠放并让命中顺序失效
+        void OnChildZIndexChanged(Control &child) override;
 
     private:
+        /// 命中测试加速：按子元素边框盒建立的四叉树。
+        /// 坐标与子元素 m_bounds 一致（Panel 内容区本地坐标），滚动平移不影响索引。
+        class ChildQuadTree
+        {
+        public:
+            /// 用一批子元素边框盒重建整棵树
+            void Build(const std::vector<Rect> &rects);
+            /// 收集包含 point 的子元素下标（重叠时返回多个，顺序不保证）
+            void Query(Point point, std::vector<std::size_t> &out) const;
+
+        private:
+            struct Node
+            {
+                Rect bounds{};
+                std::vector<std::size_t> items;
+                std::unique_ptr<Node> children[4];
+                bool leaf = true;
+            };
+
+            static constexpr int kMaxDepth = 10;              ///< 最大细分深度
+            static constexpr std::size_t kLeafCapacity = 8;   ///< 单节点最多容纳的元素数
+            static constexpr float kMinNodeSize = 8.0f;       ///< 小于该尺寸不再细分
+
+            void Insert(Node &node, std::size_t index, int depth);
+            void Subdivide(Node &node);
+            static void QueryNode(const Node &node, Point point,
+                                  const std::vector<Rect> &rects, std::vector<std::size_t> &out);
+            static bool ContainsPoint(const Rect &rect, Point point) noexcept;
+            static bool ContainsRect(const Rect &outer, const Rect &inner) noexcept;
+
+            std::unique_ptr<Node> m_root;
+            std::vector<Rect> m_rects; ///< 与子元素下标一一对应
+        };
+
+        /// 子元素数量达到该值时启用四叉树，少于该值线性扫描更快
+        static constexpr std::size_t kSpatialIndexThreshold = 16;
+
+        /// 布局 / 子元素变化后按需重建命中索引
+        void RebuildSpatialIndexIfNeeded();
+
+        /// 命中顺序（低 ZIndex 在前，同值按添加顺序）：从后往前遍历即从顶层到底层。
+        /// 仅当存在非 0 ZIndex 时与添加顺序不同，构建一次后缓存。
+        const std::vector<std::size_t> &HitOrder();
+        /// 命中顺序缓存失效（子元素增删或 ZIndex 变化）
+        void InvalidateHitOrder() noexcept { m_hitOrderDirty = true; }
+
         std::vector<std::shared_ptr<Control>> m_children;
+
+        ChildQuadTree m_spatialIndex;
+        bool m_spatialIndexDirty = true;
+        std::vector<std::size_t> m_hitCandidates; ///< 查询候选缓冲，避免每次命中都分配
+        std::vector<std::size_t> m_hitOrder;      ///< 按 ZIndex 排序的命中顺序
+        bool m_hitOrderDirty = true;
 
         gui::FlexDirection m_flexDirection = gui::FlexDirection::Column;
         FlexWrap m_wrap = FlexWrap::NoWrap;

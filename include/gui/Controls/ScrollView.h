@@ -115,7 +115,6 @@ namespace gui
 
         /// 挂载 / 摘下唯一内容子元素的视觉（对齐 Panel::AttachChildVisual 的职责）
         void AttachContentVisual();
-        void DetachContentVisual();
 
         BarMetrics VerticalBarMetrics() const;
         BarMetrics HorizontalBarMetrics() const;

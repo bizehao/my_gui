@@ -74,6 +74,47 @@ namespace gui
         Baseline,
         SpaceBetween, ///< 仅 AlignContent 有意义
         SpaceAround,  ///< 仅 AlignContent 有意义
+        SpaceEvenly,  ///< 仅 AlignContent 有意义
+    };
+
+    /// 溢出处理（对应 RN / Yoga 的 overflow）。
+    /// Hidden / Scroll 同时会打开视觉裁剪；Scroll 额外告诉 Yoga 该节点是滚动容器。
+    enum class Overflow
+    {
+        Visible,
+        Hidden,
+        Scroll,
+    };
+
+    /// 布局方向（对应 RN direction / Yoga direction）
+    enum class Direction
+    {
+        Inherit, ///< 继承父节点（默认）
+        LTR,
+        RTL,
+    };
+
+    /// 盒模型尺寸计算方式（对应 CSS box-sizing）
+    enum class BoxSizing
+    {
+        BorderBox,  ///< width/height 含 padding + border（Yoga 默认）
+        ContentBox, ///< width/height 只含内容，padding/border 额外增加
+    };
+
+    /// 显示方式（对应 CSS display）
+    enum class DisplayMode
+    {
+        Flex,     ///< 正常生成盒子（默认）
+        None,     ///< 不参与布局也不显示
+        Contents, ///< 自身不生成盒子，子节点按父容器布局
+    };
+
+    /// 定位方式（对应 RN / Yoga 的 position）
+    enum class PositionType
+    {
+        Relative, ///< 参与流式布局，top/left 等仅作相对偏移（默认）
+        Absolute, ///< 脱离流式布局，按 top/right/bottom/left 相对父内容区定位
+        Static,   ///< 不参与定位（Yoga 语义）
     };
 
     /// 滚动方向模式（对齐 WinUI3 ScrollView 的 ScrollMode）

@@ -126,6 +126,7 @@ add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
 add_custom_test("TestFont" WIN32 test/TestFont.cpp res/Resource.rct)
 add_custom_test("TestVisual" WIN32 test/TestVisual.cpp res/Resource.rct)
 add_custom_test("TestPerf" WIN32 test/TestPerf.cpp res/Resource.rct)
+add_custom_test("TestYogaPlayground" WIN32 test/TestYogaPlayground.cpp res/Resource.rct)
 
 # 依赖属性 / 依赖对象的控制台演示。
 # 独立编译运行：只引入 DP/DO 头文件，不链接 gui 库，

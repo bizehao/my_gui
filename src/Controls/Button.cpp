@@ -299,8 +299,10 @@ namespace gui
 
     bool Button::IsInBounds(Point pointLocal) const
     {
-        return pointLocal.X >= 0.0f && pointLocal.X <= static_cast<float>(ActualWidth())
-            && pointLocal.Y >= 0.0f && pointLocal.Y <= static_cast<float>(ActualHeight());
+        // 右 / 下边界取开区间：相邻兄弟控件共用边界线，若两侧都算“在内”，
+        // 指针从上一个控件滑入下一个控件时，旧控件会收到一条“仍在内部”的离开事件而残留 hover
+        return pointLocal.X >= 0.0f && pointLocal.X < static_cast<float>(ActualWidth())
+            && pointLocal.Y >= 0.0f && pointLocal.Y < static_cast<float>(ActualHeight());
     }
 
 } // namespace gui

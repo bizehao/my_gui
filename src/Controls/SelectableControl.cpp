@@ -333,8 +333,9 @@ namespace gui
 
     bool SelectableControl::IsInBounds(Point pointLocal) const
     {
-        return pointLocal.X >= 0.0f && pointLocal.X <= static_cast<float>(ActualWidth())
-            && pointLocal.Y >= 0.0f && pointLocal.Y <= static_cast<float>(ActualHeight());
+        // 右 / 下边界取开区间，避免相邻兄弟控件共用边界线时同时保持 hover
+        return pointLocal.X >= 0.0f && pointLocal.X < static_cast<float>(ActualWidth())
+            && pointLocal.Y >= 0.0f && pointLocal.Y < static_cast<float>(ActualHeight());
     }
 
 } // namespace gui

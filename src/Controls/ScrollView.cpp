@@ -82,7 +82,6 @@ ScrollView::~ScrollView()
 {
     CancelBarHideTimer();
     StopScrollAnimation();
-    DetachContentVisual();
 }
 
 //====================================================================
@@ -96,9 +95,13 @@ void ScrollView::Content(std::shared_ptr<Control> content)
         return;
     }
 
-    DetachContentVisual();
+    if (m_content)
+    {
+        DetachChild(*m_content);
+    }
+    
     m_content = std::move(content);
-    AttachContentVisual();
+    AttachChild(*m_content);
 
     StopScrollAnimation();
     m_scroll = Point{};
@@ -109,25 +112,6 @@ void ScrollView::Content(std::shared_ptr<Control> content)
 Control *ScrollView::Content() const noexcept
 {
     return m_content.get();
-}
-
-void ScrollView::AttachContentVisual()
-{
-    if (!m_content)
-    {
-        return;
-    }
-    // 与 Panel 一致：先建立父指针（dirty 冒泡），再把子视觉挂到本控件的内容视觉下
-    AttachChild(*m_content);
-}
-
-void ScrollView::DetachContentVisual()
-{
-    if (!m_content)
-    {
-        return;
-    }
-    DetachChild(*m_content);
 }
 
 //====================================================================
@@ -901,13 +885,15 @@ void ScrollView::SetBarsVisible(bool visible)
 
 void ScrollView::OnAttached()
 {
-    AttachContentVisual();
+    ContentControl::OnAttached();
     EnsureBarVisuals();
     UpdateBars();
 }
 
 void ScrollView::OnDetached()
 {
+    ContentControl::OnDetached();
+
     CancelBarHideTimer();
     StopScrollAnimation();
     m_drag = DragTarget::None;
@@ -923,7 +909,7 @@ void ScrollView::OnDetached()
     m_vBarBrush = nullptr;
     m_hBarBrush = nullptr;
 
-    DetachContentVisual();
+    m_content = nullptr;
 }
 
 } // namespace gui

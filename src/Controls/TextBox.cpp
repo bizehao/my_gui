@@ -193,16 +193,18 @@ namespace gui
     {
         if (!IsAttached()) return 0.f;
         auto pad = Padding();
+        const float border2 = BorderThickness() * 2.0f;
         const float totalW = static_cast<float>(ActualWidth());
-        return std::max(0.f, totalW - (pad.Left + pad.Right));
+        return std::max(0.f, totalW - border2 - (pad.Left + pad.Right));
     }
 
     float TextBox::ContentH() const
     {
         if (!IsAttached()) return 0.f;
         auto pad = Padding();
+        const float border2 = BorderThickness() * 2.0f;
         const float totalH = static_cast<float>(ActualHeight());
-        return std::max(0.f, totalH - (pad.Top + pad.Bottom));
+        return std::max(0.f, totalH - border2 - (pad.Top + pad.Bottom));
     }
 
     float TextBox::TextH() const
@@ -310,9 +312,10 @@ namespace gui
         if (!m_textLayout) return 0;
         auto pad = Padding();
 		auto rootOrigin = PointToRoot(Point{});
-        // pointInRoot 是根坐标（客户区坐标）；减去控件原点与 padding，再加回滚动量
-        const float ox = pointInRoot.X - rootOrigin.X - pad.Left;
-        const float oy = pointInRoot.Y - rootOrigin.Y - pad.Top + m_scrollY - VCenterOffset();
+        // pointInRoot 是根坐标（客户区坐标）；内容区原点是 控件原点 + border + padding
+        const float border = BorderThickness();
+        const float ox = pointInRoot.X - rootOrigin.X - border - pad.Left;
+        const float oy = pointInRoot.Y - rootOrigin.Y - border - pad.Top + m_scrollY - VCenterOffset();
         BOOL isTrailingHit{ FALSE }, isInside{ FALSE };
         DWRITE_HIT_TEST_METRICS hm{};
         m_textLayout->HitTestPoint(ox, oy, &isTrailingHit, &isInside, &hm);
@@ -427,18 +430,26 @@ namespace gui
     {
         if (!NeedScrollBar()) return false;
         auto rootOrigin = PointToRoot(Point{});
-        auto pad = Padding();
-        const float right = rootOrigin.X + static_cast<float>(ActualWidth());
-        const float bottom = rootOrigin.Y + static_cast<float>(ActualHeight());
+        const auto pad = Padding();
+        const float border = BorderThickness();
+        // 绘制与命中统一使用内容区坐标：滚动条位于内容区右缘，
+        // 视觉位置与命中区域严格一致
+        const float left = rootOrigin.X + border + pad.Left;
+        const float top = rootOrigin.Y + border + pad.Top;
+        const float right = left + ContentW();
+        const float bottom = top + ContentH();
         return pointInRoot.X >= right - ScrollBarW && pointInRoot.X < right
-            && pointInRoot.Y >= rootOrigin.Y && pointInRoot.Y < bottom;
+            && pointInRoot.Y >= top && pointInRoot.Y < bottom;
     }
 
     bool TextBox::IsPosInThumb(Point pointInRoot) const
     {
         if (!IsPosInScrollBar(pointInRoot)) return false;
         auto rootOrigin = PointToRoot(Point{});
-        const float top = rootOrigin.Y + ThumbY();
+        const auto pad = Padding();
+        const float border = BorderThickness();
+        // ThumbY 是相对内容区的偏移，需补上内容区原点（边框 + 内边距）
+        const float top = rootOrigin.Y + border + pad.Top + ThumbY();
         return pointInRoot.Y >= top && pointInRoot.Y < top + ThumbH();
     }
 
@@ -466,7 +477,10 @@ namespace gui
             if (!IsPosInThumb(args.PositionInRoot) && trackFree > 0.f)
             {
                 auto rootOrigin = PointToRoot(Point{});
-                SetScrollY(std::round(args.PositionInRoot.Y - rootOrigin.Y - ThumbH() * 0.5f));
+                const auto pad = Padding();
+                const float border = BorderThickness();
+                const float contentTop = rootOrigin.Y + border + pad.Top;
+                SetScrollY(std::round(args.PositionInRoot.Y - contentTop - ThumbH() * 0.5f));
             }
             m_dragStartY = args.PositionInRoot.Y;
             m_dragStartScrollY = m_scrollY;
@@ -503,9 +517,14 @@ namespace gui
             return;
         }
 
-        // 普通 hover 态：指针是否落在滚动条上 —— 用于光标形状切换
+        // 普通 hover 态：指针是否落在滚动条上 —— 用于光标形状切换与滚动条显隐
         m_hover = HitTest(args.PositionInRoot);
-        m_hoverScrollBar = m_hover && IsPosInScrollBar(args.PositionInRoot);
+        const bool hoveringBar = m_hover && IsPosInScrollBar(args.PositionInRoot);
+        if (hoveringBar != m_hoverScrollBar)
+        {
+            m_hoverScrollBar = hoveringBar;
+            InvalidateRender();
+        }
     }
 
     void TextBox::OnPointerReleased(PointerArgs &args)
@@ -514,7 +533,12 @@ namespace gui
         {
             m_scrollBarDragging = false;
             m_hover = HitTest(args.PositionInRoot);
-            m_hoverScrollBar = m_hover && IsPosInScrollBar(args.PositionInRoot);
+            const bool hoveringBar = m_hover && IsPosInScrollBar(args.PositionInRoot);
+            if (hoveringBar != m_hoverScrollBar)
+            {
+                m_hoverScrollBar = hoveringBar;
+                InvalidateRender();
+            }
             args.Handled = true;
             return;
         }
@@ -528,9 +552,11 @@ namespace gui
     {
         if (!HitTest(args.PositionInRoot)) return;
         if (MaxScrollY() <= 0.f) return;
-        // args.Delta 是 WHEEL_DELTA 的倍数（正 = 向上）；滚轮一格通常是 ±WHEEL_DELTA
-        // 上滚：内容向下走 → scrollY 减小
-        SetScrollY(m_scrollY - static_cast<float>(args.Delta) * 0.05f);
+        // args.Delta 是 WHEEL_DELTA 的倍数（正 = 向上），滚轮一格通常是 ±WHEEL_DELTA。
+        // 按"每格 3 行"换算，行高取光标高度，避免原来固定 0.05 系数导致一格只滚 6px
+        const float lineHeight = m_caretHeight > 0.0f ? m_caretHeight : 16.0f;
+        const float deltaLines = static_cast<float>(args.Delta) / static_cast<float>(WHEEL_DELTA) * 3.0f;
+        SetScrollY(m_scrollY - deltaLines * lineHeight);
         args.Handled = true;
     }
 
@@ -732,8 +758,9 @@ namespace gui
         const float scale = DpiScale();
         // ImmSet* 使用窗口客户区的物理像素坐标；控件布局与光标位置均为 DIP
         auto rootOrigin = PointToRoot(Point{});
-        const LONG ox = std::lround((rootOrigin.X + pad.Left) * scale);
-        const LONG oy = std::lround((rootOrigin.Y + pad.Top + m_caretPos.y - m_scrollY + VCenterOffset()) * scale);
+        const float border = BorderThickness();
+        const LONG ox = std::lround((rootOrigin.X + border + pad.Left) * scale);
+        const LONG oy = std::lround((rootOrigin.Y + border + pad.Top + m_caretPos.y - m_scrollY + VCenterOffset()) * scale);
         const LONG caretW = std::lround(CaretW * scale);
         const LONG caretH = std::lround(m_caretHeight * scale);
 
@@ -762,18 +789,18 @@ namespace gui
 
     void TextBox::RenderOverride()
     {
-        const float w = static_cast<float>(ActualWidth());
-        const float h = static_cast<float>(ActualHeight());
-        if (w <= 0.0f || h <= 0.0f) return;
-
-        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, w, h, DpiScale());
-        if (!draw) return;
-
-        auto pad = Padding();
-        const float ox = pad.Left;
-        const float oy = pad.Top;
+        // 绘制坐标系就是内容区（contentVisual 已按 border + padding 内缩），
+        // surface 尺寸必须按内容区分配：若按控件全尺寸分配，合成器会把位图
+        // 拉伸进内容视觉，绘制位置与命中/点击坐标就不再一一对应
         const float cw = ContentW();
         const float ch = ContentH();
+        if (cw <= 0.0f || ch <= 0.0f) return;
+
+        D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, cw, ch, DpiScale());
+        if (!draw) return;
+
+        const float ox = 0.0f;
+        const float oy = 0.0f;
         const float vcOff = VCenterOffset();
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
@@ -838,10 +865,12 @@ namespace gui
 
         draw->PopAxisAlignedClip();
 
-        // 滚动条：只在内容溢出时画
+        // 滚动条：只在内容溢出时画。
+        // 绘制坐标系是"内容区"（contentVisual 已被裁剪到 padding 之内），
+        // 所以右缘要用内容宽 cw 而不是控件宽 w，否则滚动条会落在内容区之外被裁掉
         if (NeedScrollBar())
         {
-            const float left = w - ScrollBarW;
+            const float left = cw - ScrollBarW;
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> sbBrush;
             const Color trackColor = m_hoverScrollBar ? Color{ 0x88, 0x88, 0x88, 0x33 }
                                                       : Color{ 0x88, 0x88, 0x88, 0x00 };
@@ -850,11 +879,11 @@ namespace gui
             draw->CreateSolidColorBrush(Colors::ToD2DColor(trackColor), sbBrush.GetAddressOf());
             if (m_hoverScrollBar)
             {
-                draw->FillRectangle(D2D1::RectF(left, 0.f, w, h), sbBrush.Get());
+                draw->FillRectangle(D2D1::RectF(left, 0.f, cw, ch), sbBrush.Get());
             }
             sbBrush->SetColor(Colors::ToD2DColor(thumbColor));
             const float top = ThumbY();
-            auto rc = D2D1::RoundedRect(D2D1::RectF(left, top, w, top + ThumbH()),
+            auto rc = D2D1::RoundedRect(D2D1::RectF(left, top, cw, top + ThumbH()),
                 ScrollBarW * 0.5f, ScrollBarW * 0.5f);
             draw->FillRoundedRectangle(rc, sbBrush.Get());
         }

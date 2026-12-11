@@ -75,7 +75,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		.Children({
 			headerRow,
 			FlexItem(scrollNode).Grow(1),
-			footer,
+			//footer,
 		});
 	root.self->Name(L"root");
 

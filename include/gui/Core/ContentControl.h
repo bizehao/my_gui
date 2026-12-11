@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gui/Core/Control.h"
-#include <unordered_set>
+#include <vector>
 
 namespace gui
 {
@@ -16,12 +16,19 @@ namespace gui
     class ContentControl : public Control
     {
     public:
+        ~ContentControl() override;
         /// 枚举参与渲染的逻辑子控件，供递归失效等基类行为遍历。
         void VisitTree(const std::function<void(Control&)>& visitor) override;
     protected:
 
         void OnAttached() override;
         void OnDetached() override;
+
+        /// 子控件 ZIndex 变化：重排视觉叠放
+        void OnChildZIndexChanged(Control& child) override;
+
+        /// 按 ZIndex 重排子元素视觉叠放（稳定排序，不改变 Yoga / 添加顺序）
+        void SyncVisualOrder();
 
         /// 把 child 挂到本控件的内容视觉（m_contentVisual）下：建立父指针并创建其视觉。
         void AttachChild(Control& child);
@@ -34,6 +41,8 @@ namespace gui
 
         void DispatchRender() override;
 
-        std::unordered_set<Control*> m_attachedChildren;
+        /// 按挂接顺序保存子控件：顺序决定 Yoga 子节点顺序与视觉叠放顺序，
+        /// 不能使用无序容器，否则每次启动布局顺序可能不同
+        std::vector<Control*> m_attachedChildren;
     };
 } // namespace gui

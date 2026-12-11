@@ -330,6 +330,7 @@ namespace gui
 		{
 			::KillTimer(m_hwnd, static_cast<UINT_PTR>(kv.first));
 		}
+		m_panel->Detach();
 		m_timers.clear();
 		m_pointerTarget = nullptr;
 		m_hoverTarget = nullptr;
