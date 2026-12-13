@@ -44,6 +44,15 @@ namespace gui
 		D2D::Get().AddFonts(fontNames);
     }
 
+    void App::SetDebugHighlightEnabled(bool enabled) noexcept
+    {
+        m_debugHighlightEnabled = enabled;
+    }
+
+    bool App::DebugHighlightEnabled() const noexcept
+    {
+        return m_debugHighlightEnabled;
+    }
     int App::Run()
     {
         MSG msg{};

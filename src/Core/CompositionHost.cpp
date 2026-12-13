@@ -1,6 +1,7 @@
 #include <windowsx.h>
 #include "gui/Core/CompositionHost.h"
 #include "gui/Core/Control.h"
+#include "gui/Core/App.h"
 #include "gui/Core/Panel.h"
 #include <windows.ui.composition.interop.h>
 #include "gui/Rendering/D2D.h"
@@ -340,6 +341,7 @@ namespace gui
 		m_pointerTarget = nullptr;
 		m_hoverTarget = nullptr;
 		m_keyboardTarget = nullptr;
+		m_debugHighlightTarget = nullptr;
 	}
 
 	//====================================================================
@@ -348,9 +350,45 @@ namespace gui
 
 	void CompositionHost::HandleKeyDown(UINT vk)
 	{
+		if (vk == VK_MENU)
+		{
+			UpdateDebugHighlight(m_hoverTarget);
+		}
+
 		if (m_keyboardTarget)
 		{
 			m_keyboardTarget->OnKeyDown(vk);
+		}
+	}
+
+	void CompositionHost::HandleKeyUp(UINT vk)
+	{
+		if (vk == VK_MENU)
+		{
+			UpdateDebugHighlight(m_hoverTarget);
+		}
+	}
+
+	void CompositionHost::UpdateDebugHighlight(Control* candidate)
+	{
+		Control* target = nullptr;
+		if (App::Get().DebugHighlightEnabled() && candidate &&
+			(::GetAsyncKeyState(VK_MENU) & 0x8000) != 0)
+		{
+			target = candidate;
+		}
+		if (target == m_debugHighlightTarget)
+		{
+			return;
+		}
+		if (m_debugHighlightTarget)
+		{
+			m_debugHighlightTarget->SetDebugHighlight(false);
+		}
+		m_debugHighlightTarget = target;
+		if (m_debugHighlightTarget)
+		{
+			m_debugHighlightTarget->SetDebugHighlight(true);
 		}
 	}
 
@@ -397,6 +435,7 @@ namespace gui
 
 		// 命中测试得到当前指针下的控件（未按下时的分发目标）
 		Control* hit = m_panel->HitTest(args.PositionInRoot);
+		UpdateDebugHighlight(hit);
 
 		// 悬停目标变化：旧目标不再被悬停，给它补发一次 move（本地坐标落在界外 → 它会退出 hover 态）。
 		// 若旧目标正是按下捕获目标，则不单独补发——下面统一派发给捕获目标即可，避免重复。
@@ -432,6 +471,7 @@ namespace gui
 			m_hoverTarget->RaisePointerMoved(args);
 		}
 		m_hoverTarget = nullptr;
+		UpdateDebugHighlight(nullptr);
 	}
 
 	void CompositionHost::HandleMouseDown(UINT uMsg, LPARAM lParam)

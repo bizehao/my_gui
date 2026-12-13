@@ -269,6 +269,11 @@ namespace gui
 		/// 容器类（Panel / ScrollView / Card）override 以递归命中子元素。
 		virtual Control* HitTest(Point pointInRoot);
 
+		//==================== 调试高亮 ====================
+		/// 给元素视觉叠加 / 移除一层半透明红色覆盖，用于检视控件边界。
+		/// 宿主在 Alt + 鼠标悬浮时驱动；也可手动调用。
+		void SetDebugHighlight(bool on);
+
 		//==================== 附加属性 / 行为 ====================
 
 		/// 控件内容层的合成视觉；未挂载时为空。
@@ -463,6 +468,9 @@ namespace gui
 		winrt::Windows::UI::Composition::CompositionColorBrush m_backgroundBrush{ nullptr };
 		winrt::Windows::UI::Composition::CompositionColorBrush m_borderBrush{ nullptr };
 		winrt::Windows::UI::Composition::SpriteVisual m_contentVisual{ nullptr };
+		// 调试高亮：半透明红色覆盖视觉（Alt+悬浮时显示），挂在 m_elementVisual 最上层
+		winrt::Windows::UI::Composition::SpriteVisual m_debugHighlightVisual{ nullptr };
+		bool m_debugHighlightOn = false;
 
 		// 布局结果
 		Rect m_bounds{}; // 相对父容器内容区（不含滚动平移）

@@ -42,6 +42,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	gui::App::Init();
 	gui::App& app = gui::App::Get();
 	app.AddFonts({ L"IDR_ICON_FONT" });
+	app.SetDebugHighlightEnabled(true);
 	//todo:
 	//gui::D2D::Get().AddFonts({ L"IDR_ICON_FONT" });
 
@@ -57,10 +58,10 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	auto stackPanel = std::make_shared<gui::Panel>();
 	stackPanel->FlexDirection(gui::FlexDirection::Column);
 	stackPanel->RowGap(0.0f);
-	//stackPanel->Width(gui::DimensionValue::Auto()); //Point(200)
-	//stackPanel->Height(gui::DimensionValue::Auto()); //Point(200)
-	stackPanel->Width(gui::DimensionValue::Point(200)); //Point(200)
-	stackPanel->Height(gui::DimensionValue::Point(796)); //Point(200)
+	stackPanel->Width(gui::DimensionValue::Auto()); //Point(200)
+	stackPanel->Height(gui::DimensionValue::Auto()); //Point(200)
+	//stackPanel->Width(gui::DimensionValue::Point(200)); //Point(200)
+	//stackPanel->Height(gui::DimensionValue::Point(796)); //Point(200)
 	{
 		const auto margin = gui::DimensionValue::Point(20);
 		stackPanel->Margin(gui::DimensionThickness{ margin, margin, margin, margin });

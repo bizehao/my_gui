@@ -178,6 +178,8 @@ namespace gui
 			MESSAGE_HANDLER(WM_SETCURSOR, OnSetCursorMsg)
 			MESSAGE_HANDLER(WM_KEYDOWN, OnKeyDownMsg)
 			MESSAGE_HANDLER(WM_KEYUP, OnKeyUpMsg)
+			MESSAGE_HANDLER(WM_SYSKEYDOWN, OnSysKeyDownMsg)
+			MESSAGE_HANDLER(WM_SYSKEYUP, OnSysKeyUpMsg)
 			MESSAGE_HANDLER(WM_CHAR, OnCharMsg)
 			MESSAGE_HANDLER(WM_IME_STARTCOMPOSITION, OnImeStartMsg)
 			MESSAGE_HANDLER(WM_SETFOCUS, OnFocusMsg)
@@ -209,6 +211,8 @@ namespace gui
 		LRESULT OnSetCursorMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnKeyDownMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnKeyUpMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+		LRESULT OnSysKeyDownMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+		LRESULT OnSysKeyUpMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnCharMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnImeStartMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
 		LRESULT OnFocusMsg(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);

@@ -91,6 +91,8 @@ namespace gui
         void HandleImeStart();
         /// WM_KILLFOCUS：宿主窗口失焦，键盘目标一并失焦。
         void HandleHostBlur();
+        /// WM_KEYUP / WM_SYSKEYUP：当前用于在 Alt 抬起时即时清除调试高亮。
+        void HandleKeyUp(UINT vk);
 
         /// WM_MOUSEMOVE：派发到命中的控件（拖拽期间固定给按下目标）。
         void HandleMouseMove(WPARAM wParam, LPARAM lParam);
@@ -104,6 +106,8 @@ namespace gui
         void HandleMouseUp(UINT uMsg, LPARAM lParam);
         /// WM_MOUSEWHEEL：派发到指针下的控件。
         void HandleMouseWheel(WPARAM wParam, LPARAM lParam);
+        /// 根据 Alt 状态与指针下控件更新调试高亮（Alt+悬浮时显示红色覆盖）。
+        void UpdateDebugHighlight(Control* candidate);
 
         void HandleDpiChanged(UINT dpi);
 
@@ -150,6 +154,8 @@ namespace gui
 
         /// 当前接收键盘 / IME 输入的控件。SetKeyboardTarget 登记；窗口失焦或重新登记别的控件时自动解除。
         Control *m_keyboardTarget = nullptr;
+        /// Alt+悬浮调试高亮当前命中的控件。
+        Control *m_debugHighlightTarget = nullptr;
 
         /// 控件登记的周期回调：定时器 id -> 回调。
         std::unordered_map<uintptr_t, std::function<void()>> m_timers;

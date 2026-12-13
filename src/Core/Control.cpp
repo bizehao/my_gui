@@ -248,6 +248,8 @@ namespace gui
 
 		// 清空所有与宿主相关的引用，避免脱离后仍持有悬空指针
 		m_contentVisual = nullptr;
+		m_debugHighlightVisual = nullptr;
+		m_debugHighlightOn = false;
 		m_chromeShape = nullptr;
 		m_chromeGeometry = nullptr;
 		m_backgroundBrush = nullptr;
@@ -328,6 +330,49 @@ namespace gui
 		m_elementVisual.Opacity(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity));
 		m_backgroundBrush.Color(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor));
 		m_borderBrush.Color(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor));
+	}
+
+	//====================================================================
+	// 调试高亮
+	//====================================================================
+
+
+	void Control::SetDebugHighlight(bool on)
+	{
+		if (m_debugHighlightOn == on)
+		{
+			return;
+		}
+		m_debugHighlightOn = on;
+
+		if (!m_elementVisual)
+		{
+			// 未挂载：视觉尚未创建；Attach 后由宿主重新驱动
+			return;
+		}
+
+		if (on)
+		{
+			auto compositor = m_elementVisual.Compositor();
+			if (!m_debugHighlightVisual)
+			{
+				m_debugHighlightVisual = compositor.CreateSpriteVisual();
+				// 跟随元素尺寸自动缩放，覆盖整块元素边界
+				m_debugHighlightVisual.RelativeSizeAdjustment({ 1.0f, 1.0f });
+				m_debugHighlightVisual.Brush(compositor.CreateColorBrush(
+					Color{ 0x55, 0xFF, 0x00, 0x00 })); // 半透明红
+			}
+			// 插到最上层：盖在 contentVisual 之上；合成视觉不参与命中测试
+			m_elementVisual.Children().InsertAtTop(m_debugHighlightVisual);
+			m_debugHighlightVisual.IsVisible(true);
+		}
+		else if (m_debugHighlightVisual)
+		{
+			if (const Visual parent = m_debugHighlightVisual.Parent())
+			{
+				parent.as<ContainerVisual>().Children().Remove(m_debugHighlightVisual);
+			}
+		}
 	}
 
 	//====================================================================

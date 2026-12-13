@@ -7,6 +7,7 @@
 #include <cassert>
 #include <concepts>
 #include <functional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -33,6 +34,10 @@ namespace gui
 	/// 类型擦除的相等比较器：在 Register<T> 时为可比较类型自动生成
 	using AnyEqualFn = std::function<bool(const std::any &, const std::any &)>;
 
+	/// 类型擦除的调试格式化器：在 Register<T> 时按值类型自动生成，
+	/// 供 DependencyObject::DebugProperties 输出可读文本
+	using AnyFormatFn = std::function<std::wstring(const std::any &)>;
+
 	namespace detail
 	{
 		template <typename T>
@@ -52,6 +57,69 @@ namespace gui
 		AnyEqualFn MakeEqualFn()
 		{
 			return nullptr;
+		}
+
+		/// 把属性值格式化成调试文本：优先语义化（bool / 枚举 / DimensionValue /
+		/// 自带 ToString / 可流式输出），都不满足时退化为类型名
+		template <typename T>
+		std::wstring FormatValue(const std::any &value)
+		{
+			const T &v = std::any_cast<const T &>(value);
+			if constexpr (std::is_same_v<T, bool>)
+			{
+				return v ? L"true" : L"false";
+			}
+			else if constexpr (std::is_enum_v<T>)
+			{
+				return std::to_wstring(static_cast<long long>(
+					static_cast<std::underlying_type_t<T>>(v)));
+			}
+			else if constexpr (std::is_arithmetic_v<T>)
+			{
+				std::wostringstream os;
+				os << v;
+				return os.str();
+			}
+			else if constexpr (std::is_same_v<T, std::wstring>)
+			{
+				return v;
+			}
+			else if constexpr (std::is_same_v<T, std::string>)
+			{
+				return std::wstring(v.begin(), v.end());
+			}
+			else if constexpr (std::is_same_v<T, DimensionValue>)
+			{
+				if (v.IsAuto())
+				{
+					return L"Auto";
+				}
+				std::wostringstream os;
+				os << v.Value() << (v.IsPercent() ? L"%" : L"");
+				return os.str();
+			}
+			else if constexpr (requires { { v.ToString() } -> std::convertible_to<std::wstring>; })
+			{
+				return v.ToString();
+			}
+			else if constexpr (requires(std::wostream & os) { { os << v } -> std::convertible_to<std::wostream &>; })
+			{
+				std::wostringstream os;
+				os << v;
+				return os.str();
+			}
+			else
+			{
+				std::wostringstream os;
+				os << L"<" << typeid(T).name() << L">";
+				return os.str();
+			}
+		}
+
+		template <typename T>
+		AnyFormatFn MakeFormatFn()
+		{
+			return [](const std::any &value) { return FormatValue<T>(value); };
 		}
 	} // namespace detail
 
@@ -89,7 +157,8 @@ namespace gui
 			return RegisterImpl(std::move(name), typeid(TProperty), typeid(TOwner),
 								&OwnerMatcher<TOwner>::Matches,
 								std::any(std::move(defaultValue)), std::move(changed),
-								detail::MakeEqualFn<TProperty>());
+								detail::MakeEqualFn<TProperty>(),
+								detail::MakeFormatFn<TProperty>());
 		}
 
 		/// 全局索引：每个属性注册时分配，DependencyObject 用它索引本地值表
@@ -126,12 +195,13 @@ namespace gui
 						   OwnerMatcherFn ownerMatcher,
 						   std::any defaultValue,
 						   PropertyChangedCallback changed,
-						   AnyEqualFn equal)
+						   AnyEqualFn equal,
+						   AnyFormatFn format)
 			: m_index(index), m_name(std::move(name)),
 			  m_propertyType(&propertyType), m_ownerType(&ownerType),
 			  m_ownerMatcher(ownerMatcher),
 			  m_defaultValue(std::move(defaultValue)), m_changedCallback(std::move(changed)),
-			  m_equal(std::move(equal)) {}
+			  m_equal(std::move(equal)), m_format(std::move(format)) {}
 
 		static DependencyProperty RegisterImpl(std::wstring name,
 											   const std::type_info &propertyType,
@@ -139,7 +209,8 @@ namespace gui
 											   OwnerMatcherFn ownerMatcher,
 											   std::any defaultValue,
 											   PropertyChangedCallback changed,
-											   AnyEqualFn equal);
+											   AnyEqualFn equal,
+											   AnyFormatFn format);
 
 		int m_index;
 		std::wstring m_name;
@@ -149,6 +220,7 @@ namespace gui
 		std::any m_defaultValue;
 		PropertyChangedCallback m_changedCallback;
 		AnyEqualFn m_equal;
+		AnyFormatFn m_format;
 	};
 
 	/// 占位标记：表示“没有本地值”（对应 DependencyProperty.UnsetValue）

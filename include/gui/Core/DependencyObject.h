@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -64,6 +65,11 @@ namespace gui
 
 		/// 读本地值（未设置返回 UnsetValue）
 		std::any ReadLocalValue(const DependencyProperty &dp) const;
+
+		/// 调试用：导出本对象已设置的本地值，每行一条 "属性名 = 值"。
+		/// 值在 m_localValues 里是 std::any，调试器不便直接观察；
+		/// 在 VS 的 Watch / Immediate 窗口输入 this->DebugProperties() 即可查看。
+		std::wstring DebugProperties() const;
 
 		/// 为本对象注册属性变更监听（对应 WinUI 的 RegisterPropertyChangedCallback）。
 		/// 返回 token；同一属性可注册多个监听，回调按注册顺序触发。

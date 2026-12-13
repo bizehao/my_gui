@@ -25,6 +25,9 @@ namespace gui
 
 		winrt::Windows::System::DispatcherQueue DispatcherQueue() const noexcept { return m_dq; }
 
+        /// 调试设置：是否启用「Alt + 鼠标悬浮」控件红色高亮（默认开启）。
+        void SetDebugHighlightEnabled(bool enabled) noexcept;
+        bool DebugHighlightEnabled() const noexcept;
         /// 进入消息循环，直到所有顶级窗口销毁或显式 Quit。
         /// 返回退出码（PostQuitMessage 的 wParam）。
         int Run();
@@ -40,6 +43,7 @@ namespace gui
         void InitDispatcherQueueCtrl();
         
         int m_windowCount = 0;
+        bool m_debugHighlightEnabled = false;
         winrt::Windows::System::DispatcherQueue m_dq{ nullptr };
         winrt::Windows::System::DispatcherQueueController m_dispatcherQueueController{ nullptr };
     };

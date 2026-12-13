@@ -560,6 +560,24 @@ namespace gui
 	{
 		bHandled = FALSE;
 		onKeyUp(static_cast<UINT>(wParam));
+		m_host.HandleKeyUp(static_cast<UINT>(wParam));
+		return 0;
+	}
+
+	LRESULT Window::OnSysKeyDownMsg(UINT, WPARAM wParam, LPARAM, BOOL& bHandled)
+	{
+		// 不吞消息：保留系统默认处理（Alt+F4、菜单快捷键等）
+		bHandled = FALSE;
+		onKeyDown(static_cast<UINT>(wParam));
+		m_host.HandleKeyDown(static_cast<UINT>(wParam));
+		return 0;
+	}
+
+	LRESULT Window::OnSysKeyUpMsg(UINT, WPARAM wParam, LPARAM, BOOL& bHandled)
+	{
+		bHandled = FALSE;
+		onKeyUp(static_cast<UINT>(wParam));
+		m_host.HandleKeyUp(static_cast<UINT>(wParam));
 		return 0;
 	}
 

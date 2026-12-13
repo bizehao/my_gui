@@ -3,20 +3,73 @@
 #include <any>
 #include <atomic>
 #include <cassert>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace gui
 {
+	//==================== 调试表 ====================
+	// 属性按 GlobalIndex 连续编号，这里同步维护一张「索引 → 属性名 + 格式化器」的表。
+	// 只服务于 DebugProperties()，不参与任何运行时逻辑（仅在注册时写一次）。
+
+	namespace
+	{
+		struct DebugEntry
+		{
+			std::wstring Name;
+			AnyFormatFn Format;
+		};
+
+		std::mutex &DebugMutex()
+		{
+			static std::mutex mutex;
+			return mutex;
+		}
+
+		std::vector<std::unique_ptr<DebugEntry>> &DebugEntries()
+		{
+			static std::vector<std::unique_ptr<DebugEntry>> entries;
+			return entries;
+		}
+
+		void RegisterDebugEntry(int index, const std::wstring &name, const AnyFormatFn &format)
+		{
+			std::lock_guard<std::mutex> lock(DebugMutex());
+			auto &entries = DebugEntries();
+			if (static_cast<std::size_t>(index) >= entries.size())
+			{
+				entries.resize(static_cast<std::size_t>(index) + 1);
+			}
+			auto entry = std::make_unique<DebugEntry>();
+			entry->Name = name;
+			entry->Format = format;
+			entries[static_cast<std::size_t>(index)] = std::move(entry);
+		}
+
+		const DebugEntry *FindDebugEntry(int index)
+		{
+			std::lock_guard<std::mutex> lock(DebugMutex());
+			const auto &entries = DebugEntries();
+			if (index < 0 || static_cast<std::size_t>(index) >= entries.size())
+			{
+				return nullptr;
+			}
+			return entries[static_cast<std::size_t>(index)].get();
+		}
+	} // namespace
+
 	//==================== DependencyProperty ====================
 
 	DependencyProperty DependencyProperty::RegisterImpl(
 		std::wstring name, const std::type_info &propertyType,
 		const std::type_info &ownerType, OwnerMatcherFn ownerMatcher,
-		std::any defaultValue, PropertyChangedCallback changed, AnyEqualFn equal)
+		std::any defaultValue, PropertyChangedCallback changed, AnyEqualFn equal,
+		AnyFormatFn format)
 	{
 		// C# 在 Register 里会拒绝同一 (ownerType, name) 重复注册；
 		// 这里同样做去重，避免两个访问器各自注册出互相独立的属性描述符。
@@ -35,8 +88,13 @@ namespace gui
 		// 原子自增：属性注册可能发生在多个 TU 的静态初始化里
 		static std::atomic<int> s_nextIndex{ 0 };
 		const int index = s_nextIndex.fetch_add(1, std::memory_order_relaxed);
+
+		// 调试表登记（名字要留给 DebugProperties，先复制再 move）
+		RegisterDebugEntry(index, name, format);
+
 		return DependencyProperty(index, std::move(name), propertyType, ownerType,
-								  ownerMatcher, std::move(defaultValue), std::move(changed), std::move(equal));
+								  ownerMatcher, std::move(defaultValue), std::move(changed),
+								  std::move(equal), std::move(format));
 	}
 
 	bool DependencyProperty::EqualValues(const DependencyProperty &dp,
@@ -192,5 +250,37 @@ namespace gui
 			}
 		}
 		return UnsetValue;
+	}
+
+	std::wstring DependencyObject::DebugProperties() const
+	{
+		std::wstring text;
+
+		for (std::size_t i = 0; i < m_localValues.size(); ++i)
+		{
+			const std::any &value = m_localValues[i];
+			if (!value.has_value())
+			{
+				continue;
+			}
+
+			const DebugEntry *entry = FindDebugEntry(static_cast<int>(i));
+			if (entry)
+			{
+				text += entry->Name;
+			}
+			else
+			{
+				text += L"<index ";
+				text += std::to_wstring(i);
+				text += L">";
+			}
+
+			text += L" = ";
+			text += (entry && entry->Format) ? entry->Format(value) : L"<?>";
+			text += L'\n';
+		}
+
+		return text.empty() ? std::wstring(L"(no local values)") : text;
 	}
 } // namespace gui
