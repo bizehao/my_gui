@@ -102,27 +102,24 @@ namespace gui::ui
 
 		//==================== 尺寸 ====================
 
-		D& Width(double v) { get_self().self->Width(v); return get_self(); }
-		D& Height(double v) { get_self().self->Height(v); return get_self(); }
-		D& Size(double w, double h) { get_self().self->Width(w); get_self().self->Height(h); return get_self(); }
+		D& Width(gui::DimensionValue v) { get_self().self->Width(v); return get_self(); }
+		D& Height(gui::DimensionValue v) { get_self().self->Height(v); return get_self(); }
+		/// 数值简写，等价于 DimensionValue::Point
+		D& Width(double v) { return Width(gui::DimensionValue::Point(static_cast<float>(v))); }
+		D& Height(double v) { return Height(gui::DimensionValue::Point(static_cast<float>(v))); }
+		D& Size(double w, double h) { Width(w); Height(h); return get_self(); }
 
-		/// 宽度 / 高度百分比（0..100，RN 的 width:'50%'），优先于像素尺寸
-		D& WidthPercent(double v) { get_self().self->WidthPercent(v); return get_self(); }
-		D& HeightPercent(double v) { get_self().self->HeightPercent(v); return get_self(); }
+		D& MinWidth(gui::DimensionValue v) { get_self().self->MinWidth(v); return get_self(); }
+		D& MinHeight(gui::DimensionValue v) { get_self().self->MinHeight(v); return get_self(); }
+		D& MinWidth(double v) { return MinWidth(gui::DimensionValue::Point(static_cast<float>(v))); }
+		D& MinHeight(double v) { return MinHeight(gui::DimensionValue::Point(static_cast<float>(v))); }
+		D& MinSize(double w, double h) { MinWidth(w); MinHeight(h); return get_self(); }
 
-		D& MinWidth(double v) { get_self().self->MinWidth(v); return get_self(); }
-		D& MinHeight(double v) { get_self().self->MinHeight(v); return get_self(); }
-		D& MinSize(double w, double h) { get_self().self->MinWidth(w); get_self().self->MinHeight(h); return get_self(); }
-
-		D& MaxWidth(double v) { get_self().self->MaxWidth(v); return get_self(); }
-		D& MaxHeight(double v) { get_self().self->MaxHeight(v); return get_self(); }
-		D& MaxSize(double w, double h) { get_self().self->MaxWidth(w); get_self().self->MaxHeight(h); return get_self(); }
-
-		/// 最小 / 最大尺寸百分比（0..100），优先于像素约束
-		D& MinWidthPercent(double v) { get_self().self->MinWidthPercent(v); return get_self(); }
-		D& MinHeightPercent(double v) { get_self().self->MinHeightPercent(v); return get_self(); }
-		D& MaxWidthPercent(double v) { get_self().self->MaxWidthPercent(v); return get_self(); }
-		D& MaxHeightPercent(double v) { get_self().self->MaxHeightPercent(v); return get_self(); }
+		D& MaxWidth(gui::DimensionValue v) { get_self().self->MaxWidth(v); return get_self(); }
+		D& MaxHeight(gui::DimensionValue v) { get_self().self->MaxHeight(v); return get_self(); }
+		D& MaxWidth(double v) { return MaxWidth(gui::DimensionValue::Point(static_cast<float>(v))); }
+		D& MaxHeight(double v) { return MaxHeight(gui::DimensionValue::Point(static_cast<float>(v))); }
+		D& MaxSize(double w, double h) { MaxWidth(w); MaxHeight(h); return get_self(); }
 
 		/// 宽高比（width / height），RN 的 aspectRatio
 		D& AspectRatio(double v) { get_self().self->AspectRatio(v); return get_self(); }
@@ -137,20 +134,18 @@ namespace gui::ui
 		D& Top() { return AlignSelf(FlexAlign::Start); }
 		D& Bottom() { return AlignSelf(FlexAlign::End); }
 
-		D& Margin(gui::Thickness m) { get_self().self->Margin(m); return get_self(); }
-		D& Margin(float v) { return Margin(gui::Thickness{ v }); }
+		D& Margin(gui::DimensionThickness m) { get_self().self->Margin(m); return get_self(); }
+		D& Margin(float v)
+		{
+			const auto value = gui::DimensionValue::Point(v);
+			return Margin(gui::DimensionThickness{ value, value, value, value });
+		}
 
-		/// 单边外边距（RN 的 marginLeft / marginTop / marginRight / marginBottom）
-		D& MarginLeft(float v) { get_self().self->MarginLeft(v); return get_self(); }
-		D& MarginTop(float v) { get_self().self->MarginTop(v); return get_self(); }
-		D& MarginRight(float v) { get_self().self->MarginRight(v); return get_self(); }
-		D& MarginBottom(float v) { get_self().self->MarginBottom(v); return get_self(); }
-		/// 左右 / 上下外边距（RN 的 marginHorizontal / marginVertical）
-		D& MarginHorizontal(float v) { get_self().self->MarginHorizontal(v); return get_self(); }
-		D& MarginVertical(float v) { get_self().self->MarginVertical(v); return get_self(); }
+		/// 单边外边距：edge 指定边，value 指定 像素 / 百分比 / Auto
+		D& Margin(gui::Edge edge, gui::DimensionValue v) { get_self().self->Margin(edge, v); return get_self(); }
 
-		D& Padding(gui::Thickness p) { get_self().self->Padding(p); return get_self(); }
-		D& Padding(float v) { return Padding(gui::Thickness{ v }); }
+		D& Padding(gui::LengthThickness p) { get_self().self->Padding(p); return get_self(); }
+		D& Padding(float v) { return Padding(gui::LengthThickness::All(gui::LengthValue::Point(v))); }
 
 		//==================== Flex 子项 ====================
 
@@ -158,8 +153,9 @@ namespace gui::ui
 		D& Grow(float v) { get_self().self->FlexGrow(v); if (v > 0.0f) get_self().self->FlexShrink(1.0f); return get_self(); }
 		/// 空间不足时的收缩比例
 		D& Shrink(float v) { get_self().self->FlexShrink(v); return get_self(); }
-		/// 主轴基准尺寸（像素）
-		D& Basis(double v) { get_self().self->FlexBasis(v); return get_self(); }
+		/// 主轴基准尺寸：Auto / 像素 / 百分比
+		D& Basis(gui::DimensionValue v) { get_self().self->FlexBasis(v); return get_self(); }
+		D& Basis(double v) { return Basis(gui::DimensionValue::Point(static_cast<float>(v))); }
 		/// 交叉轴对齐覆盖
 		D& AlignSelf(FlexAlign v) { get_self().self->AlignSelf(v); return get_self(); }
 
@@ -588,8 +584,8 @@ namespace gui::ui
 			if (!control) return;
 			control->FlexGrow(grow);
 			control->FlexShrink(shrink);
-			if (basis >= 0.0f) control->FlexBasis(basis);
-			else control->FlexBasis(NaN);
+			if (basis >= 0.0f) control->FlexBasis(gui::DimensionValue::Point(basis));
+			else control->FlexBasis(gui::DimensionValue::Auto());
 			control->AlignSelf(alignSelf);
 		}
 

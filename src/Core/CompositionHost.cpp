@@ -250,6 +250,11 @@ namespace gui
 			// 根节点锁定为窗口客户区，Yoga 一次求解整棵树
 			YGNodeStyleSetWidth(m_panel->m_yogaNode, clientSizeDip.Width);
 			YGNodeStyleSetHeight(m_panel->m_yogaNode, clientSizeDip.Height);
+
+			// 布局前先序（父 → 子）把每个控件的状态落成派生 Yoga 样式，
+			// 让容器的 flex 方向 / 滚动容器的 overflow 等在求解前就位
+			m_panel->VisitTree([](Control& control) { control.OnPrepareLayout(); });
+
 			YGNodeCalculateLayout(m_panel->m_yogaNode, clientSizeDip.Width, clientSizeDip.Height, YGDirectionLTR);
 
 			m_panel->ApplyLayout();
@@ -257,7 +262,7 @@ namespace gui
 			m_layoutDirty = false;
 
 			//test
-			//Util::PrintYogaTree(m_panel->m_yogaNode, L"布局结果");
+			Util::PrintYogaTree(m_panel->m_yogaNode, L"布局结果");
 		}
 
 		// Render pass：每个控件自己的 IsRenderDirty 决定是否重画 D2D surface

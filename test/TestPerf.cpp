@@ -439,8 +439,8 @@ namespace
 					{
 						const float phase = (static_cast<float>(frame) + static_cast<float>(i) * 0.13f) * 0.08f;
 						const float s = kCellSize + std::sin(phase) * 8.0f;
-						rects[i]->Width(s);
-						rects[i]->Height(s);
+						rects[i]->Width(gui::DimensionValue::Point(static_cast<float>(s)));
+						rects[i]->Height(gui::DimensionValue::Point(static_cast<float>(s)));
 					}
 					break;
 				}

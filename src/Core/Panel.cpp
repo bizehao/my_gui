@@ -46,7 +46,7 @@ namespace gui
 		// 叠加模式下新加入的子元素也要立即绝对定位铺满
 		if (m_overlay)
 		{
-			ApplyContainerFlex(YogaNode());
+			OnPrepareLayout();
 		}
 
 		Control::InvalidateMeasure();
@@ -116,8 +116,8 @@ namespace gui
 			// 先切到 Panel 边框盒本地，再扣掉 border + padding
 			const Point local = PointFromRoot(pointInRoot);
 			const Point contentPoint{
-				local.X - BorderThickness() - Padding().Left,
-				local.Y - BorderThickness() - Padding().Top };
+				local.X - BorderThickness() - m_padding.Left,
+				local.Y - BorderThickness() - m_padding.Top };
 
 			m_hitCandidates.clear();
 			m_spatialIndex.Query(contentPoint, m_hitCandidates);
@@ -371,7 +371,7 @@ namespace gui
 	{
 		if (m_flexDirection == value) return;
 		m_flexDirection = value;
-		ApplyContainerFlex(YogaNode());
+		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
 		InvalidateMeasure();
 	}
 
@@ -379,7 +379,7 @@ namespace gui
 	{
 		if (m_wrap == value) return;
 		m_wrap = value;
-		ApplyContainerFlex(YogaNode());
+		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
 		InvalidateMeasure();
 	}
 
@@ -387,7 +387,7 @@ namespace gui
 	{
 		if (m_justify == value) return;
 		m_justify = value;
-		ApplyContainerFlex(YogaNode());
+		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
 		InvalidateMeasure();
 	}
 
@@ -395,7 +395,7 @@ namespace gui
 	{
 		if (m_alignItems == value) return;
 		m_alignItems = value;
-		ApplyContainerFlex(YogaNode());
+		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
 		InvalidateMeasure();
 	}
 
@@ -403,7 +403,7 @@ namespace gui
 	{
 		if (m_alignContent == value) return;
 		m_alignContent = value;
-		ApplyContainerFlex(YogaNode());
+		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
 		InvalidateMeasure();
 	}
 
@@ -412,7 +412,7 @@ namespace gui
 		const float clamped = std::max(0.0f, value);
 		if (m_rowGap == clamped) return;
 		m_rowGap = clamped;
-		ApplyContainerFlex(YogaNode());
+		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
 		InvalidateMeasure();
 	}
 
@@ -421,7 +421,7 @@ namespace gui
 		const float clamped = std::max(0.0f, value);
 		if (m_columnGap == clamped) return;
 		m_columnGap = clamped;
-		ApplyContainerFlex(YogaNode());
+		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
 		InvalidateMeasure();
 	}
 
@@ -429,12 +429,18 @@ namespace gui
 	{
 		if (m_overlay == value) return;
 		m_overlay = value;
-		ApplyContainerFlex(YogaNode());
+		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
 		InvalidateMeasure();
 	}
 
-	void Panel::ApplyContainerFlex(YGNodeRef node)
+	std::span<const std::shared_ptr<Control>> Panel::Children() const
 	{
+		return std::span<const std::shared_ptr<Control>>{m_children};
+	}
+
+	void Panel::OnPrepareLayout()
+	{
+		const YGNodeRef node = YogaNode();
 		YGNodeStyleSetFlexDirection(node, [&]() -> YGFlexDirection
 		{
 			switch (m_flexDirection)

@@ -50,8 +50,10 @@ namespace gui
         void BackdropBlur(float value);
         float BackdropBlur() const noexcept { return m_backdropBlur; }
 
+        std::span<const std::shared_ptr<Control>> Children() const override;
+
     protected:
-        void ApplyContainerFlex(YGNodeRef node) override;
+        void OnPrepareLayout() override;
         Control *HitTest(Point pointInRoot) override;
 
         void OnAttached() override;

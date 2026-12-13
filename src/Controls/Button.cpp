@@ -17,11 +17,15 @@ namespace gui
     {
         // 默认外观由 Fluent 四态样式表驱动（gui/Theme/Fluent.h），
         // 状态切换只改伪类，不再逐项算颜色。
-        Padding(fluent::ButtonPadding);
+        Padding(gui::LengthThickness{
+            gui::LengthValue::Point(fluent::ButtonPadding.Left),
+            gui::LengthValue::Point(fluent::ButtonPadding.Top),
+            gui::LengthValue::Point(fluent::ButtonPadding.Right),
+            gui::LengthValue::Point(fluent::ButtonPadding.Bottom) });
         BorderThickness(fluent::ControlBorderThickness);
         CornerRadius(fluent::ControlCornerRadius);
-        MinWidth(fluent::ControlMinWidth);
-        MinHeight(fluent::ControlMinHeight);
+        MinWidth(DimensionValue::Point(fluent::ControlMinWidth));
+        MinHeight(DimensionValue::Point(fluent::ControlMinHeight));
         ApplyFluentStyle();
     }
 

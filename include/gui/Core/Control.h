@@ -37,6 +37,7 @@ namespace gui
 	class Control : public DependencyObject, public std::enable_shared_from_this<Control>
 	{
 	public:
+		using VisitTreeFun = std::function<void(Control&)>;
 		Control();
 		virtual ~Control();
 
@@ -54,33 +55,18 @@ namespace gui
 		static const DependencyProperty& MinHeightProperty();
 		static const DependencyProperty& MaxWidthProperty();
 		static const DependencyProperty& MaxHeightProperty();
-		static const DependencyProperty& WidthPercentProperty();
-		static const DependencyProperty& HeightPercentProperty();
-		static const DependencyProperty& MinWidthPercentProperty();
-		static const DependencyProperty& MinHeightPercentProperty();
-		static const DependencyProperty& MaxWidthPercentProperty();
-		static const DependencyProperty& MaxHeightPercentProperty();
 		static const DependencyProperty& AspectRatioProperty();
 		static const DependencyProperty& FlexGrowProperty();
 		static const DependencyProperty& FlexShrinkProperty();
 		static const DependencyProperty& FlexBasisProperty();
-		static const DependencyProperty& FlexBasisPercentProperty();
 		static const DependencyProperty& AlignSelfProperty();
 
 		// 定位（对齐 React Native 的 position / top / right / bottom / left）
 		static const DependencyProperty& PositionProperty();
-		static const DependencyProperty& TopProperty();
-		static const DependencyProperty& RightProperty();
-		static const DependencyProperty& BottomProperty();
-		static const DependencyProperty& LeftProperty();
-		static const DependencyProperty& TopPercentProperty();
-		static const DependencyProperty& RightPercentProperty();
-		static const DependencyProperty& BottomPercentProperty();
-		static const DependencyProperty& LeftPercentProperty();
+		static const DependencyProperty& InsetProperty();
 
 		// 对齐与外边距
 		static const DependencyProperty& MarginProperty();
-		static const DependencyProperty& MarginPercentProperty();
 
 		// 视觉样式
 		static const DependencyProperty& VisibilityProperty();
@@ -88,68 +74,41 @@ namespace gui
 		static const DependencyProperty& IsHitTestVisibleProperty();
 		static const DependencyProperty& OverflowProperty();
 		static const DependencyProperty& ZIndexProperty();
-		static const DependencyProperty& DirectionProperty();
 		static const DependencyProperty& BoxSizingProperty();
 		static const DependencyProperty& DisplayProperty();
 
 		// 标识与内边距
 		static const DependencyProperty& NameProperty();
 		static const DependencyProperty& PaddingProperty();
-		static const DependencyProperty& PaddingPercentProperty();
 		static const DependencyProperty& BorderThicknessProperty();
 		static const DependencyProperty& ClipToBoundsProperty();
 		static const DependencyProperty& CornerRadiusProperty();
 
 		//==================== 尺寸约束 ====================
 
-		/// 宽度（DIP），NaN/0 表示 auto（RN 的 width: 'auto'，由内容 / 容器决定）
-		void Width(double value);
-		double Width() const;
+		/// 宽度：Auto（默认）/ 像素 / 百分比三态，对应 RN 的 width: auto | 100 | '50%'
+		void Width(DimensionValue value);
+		DimensionValue Width() const;
 
-		/// 宽度百分比（0..100，相对父内容区）；NaN 表示 auto。
-		/// 与 Width() 共用同一个 Yoga 尺寸槽位：后设置的一方生效。
-		void WidthPercent(double percent);
-		double WidthPercent() const;
+		/// 高度：Auto（默认）/ 像素 / 百分比三态，对应 RN 的 height: auto | 100 | '50%'
+		void Height(DimensionValue value);
+		DimensionValue Height() const;
 
-		/// 高度（DIP），NaN/0 表示 auto
-		void Height(double value);
-		double Height() const;
+		/// 最小宽度：Auto（不限制，默认）/ 像素 / 百分比
+		void MinWidth(DimensionValue value);
+		DimensionValue MinWidth() const;
 
-		/// 高度百分比（0..100）；NaN 表示 auto。后设置的一方生效
-		void HeightPercent(double percent);
-		double HeightPercent() const;
+		/// 最小高度：Auto（不限制，默认）/ 像素 / 百分比
+		void MinHeight(DimensionValue value);
+		DimensionValue MinHeight() const;
 
-		/// 最小宽度，默认 0
-		void MinWidth(double value);
-		double MinWidth() const;
+		/// 最大宽度：Auto（不限制，默认）/ 像素 / 百分比
+		void MaxWidth(DimensionValue value);
+		DimensionValue MaxWidth() const;
 
-		/// 最小宽度百分比（0..100）；NaN 表示未设置
-		void MinWidthPercent(double percent);
-		double MinWidthPercent() const;
-
-		/// 最小高度，默认 0
-		void MinHeight(double value);
-		double MinHeight() const;
-
-		/// 最小高度百分比（0..100）；NaN 表示未设置
-		void MinHeightPercent(double percent);
-		double MinHeightPercent() const;
-
-		/// 最大宽度，默认不限（PositiveInfinity）
-		void MaxWidth(double value);
-		double MaxWidth() const;
-
-		/// 最大宽度百分比（0..100）；NaN 表示未设置
-		void MaxWidthPercent(double percent);
-		double MaxWidthPercent() const;
-
-		/// 最大高度，默认不限（PositiveInfinity）
-		void MaxHeight(double value);
-		double MaxHeight() const;
-
-		/// 最大高度百分比（0..100）；NaN 表示未设置
-		void MaxHeightPercent(double percent);
-		double MaxHeightPercent() const;
+		/// 最大高度：Auto（不限制，默认）/ 像素 / 百分比
+		void MaxHeight(DimensionValue value);
+		DimensionValue MaxHeight() const;
 
 		/// 宽高比（width / height），NaN 表示不限制；与 RN 的 aspectRatio 等价。
 		/// 只给一边尺寸时，另一边按该比例推导。
@@ -158,40 +117,13 @@ namespace gui
 
 		//==================== 外边距 ====================
 
-		/// 外边距（控件与父容器或兄弟元素之间的距离），默认 0
-		void Margin(Thickness value);
-		Thickness Margin() const;
+		/// 外边距：四边各自 Auto / 像素 / 百分比
+		void Margin(DimensionThickness value);
+		DimensionThickness Margin() const;
 
-		/// 单边外边距（DIP），等价于 RN 的 marginLeft / marginTop / marginRight / marginBottom
-		void MarginLeft(float value);
-		float MarginLeft() const;
-		void MarginTop(float value);
-		float MarginTop() const;
-		void MarginRight(float value);
-		float MarginRight() const;
-		void MarginBottom(float value);
-		float MarginBottom() const;
-
-		/// 左右外边距同时设置，等价于 RN 的 marginHorizontal
-		void MarginHorizontal(float value);
-		/// 上下外边距同时设置，等价于 RN 的 marginVertical
-		void MarginVertical(float value);
-
-		/// 单边 margin:auto（吃掉主轴剩余空间，例如 marginLeft auto 右推）
-		void MarginLeftAuto();
-		void MarginTopAuto();
-		void MarginRightAuto();
-		void MarginBottomAuto();
-		/// 查询某边是否处于 margin:auto 状态（供代码生成使用）
-		bool MarginLeftIsAuto() const;
-		bool MarginTopIsAuto() const;
-		bool MarginRightIsAuto() const;
-		bool MarginBottomIsAuto() const;
-
-		/// 外边距百分比（0..100，相对父内容区对应边长），各边独立。
-		/// 与 Margin() 共用 Yoga 槽位；默认 0 表示未设置。
-		void MarginPercent(gui::Thickness value);
-		gui::Thickness MarginPercent() const;
+		/// 单边外边距：Point 像素 / Percent 百分比 / Auto 自动（吃掉主轴剩余空间）
+		void Margin(gui::Edge edge, DimensionValue value);
+		DimensionValue Margin(gui::Edge edge) const;
 
 		//==================== 视觉样式 ====================
 
@@ -217,10 +149,6 @@ namespace gui
 		void ZIndex(int value);
 		int ZIndex() const;
 
-		/// 布局方向，默认 Inherit（跟随父节点）。
-		void Direction(gui::Direction value);
-		gui::Direction Direction() const;
-
 		/// 盒模型，默认 BorderBox（width/height 含 padding + border）。
 		void BoxSizing(gui::BoxSizing value);
 		gui::BoxSizing BoxSizing() const;
@@ -235,14 +163,9 @@ namespace gui
 		void Name(std::wstring value);
 		std::wstring Name() const;
 
-		/// 内边距（内容与控件边界之间的距离），默认 0
-		void Padding(gui::Thickness value);
-		gui::Thickness Padding() const;
-
-		/// 内边距百分比（0..100，相对父内容区对应边长），各边独立。
-		/// 与 Padding() 共用 Yoga 槽位；默认 0 表示未设置。
-		void PaddingPercent(gui::Thickness value);
-		gui::Thickness PaddingPercent() const;
+		/// 内边距：四边各自 像素 / 百分比（0..100，相对父内容区对应边长）
+		void Padding(gui::LengthThickness value);
+		gui::LengthThickness Padding() const;
 
 		/// 边框厚度（等边，默认 0）。参与布局：扣入内容区、加回期望尺寸，
 		/// 与 padding 同流，属于布局属性所以不放进伪类切换。
@@ -268,14 +191,9 @@ namespace gui
 		void FlexShrink(float value);
 		float FlexShrink() const;
 
-		/// 主轴基准尺寸（像素）；NaN 表示 auto（由内容决定）
-		void FlexBasis(double pixels);
-		double FlexBasis() const;
-
-		/// 主轴基准尺寸百分比（0..100，相对父内容区内主轴长度）；NaN 表示未设置。
-		/// 与 FlexBasis() 共用同一个 Yoga 槽位：后设置的一方生效。
-		void FlexBasisPercent(double percent);
-		double FlexBasisPercent() const;
+		/// 主轴基准尺寸：Auto（默认，由内容决定）/ 像素 / 百分比（相对父内容区主轴长度）
+		void FlexBasis(DimensionValue value);
+		DimensionValue FlexBasis() const;
 
 		/// 交叉轴对齐（对应 RN 的 alignSelf）；Auto 表示沿用容器的 AlignItems
 		void AlignSelf(gui::FlexAlign value);
@@ -287,27 +205,10 @@ namespace gui
 		void Position(gui::PositionType value);
 		gui::PositionType Position() const;
 
-		/// 相对父内容区的内偏移（DIP）；NaN 表示 auto（不参与定位）。
+		/// 相对父内容区的内偏移：Auto（默认，不参与定位）/ 像素 / 百分比，按边设置。
 		/// 在 Absolute 下配合 right / bottom 可实现右 / 下对齐。
-		void Top(double value);
-		double Top() const;
-		void Right(double value);
-		double Right() const;
-		void Bottom(double value);
-		double Bottom() const;
-		void Left(double value);
-		double Left() const;
-
-		/// 内偏移百分比（0..100，相对父内容区对应边长）；NaN 表示未设置。
-		/// 与同名像素值共用 Yoga 槽位：后设置的一方生效。
-		void TopPercent(double percent);
-		double TopPercent() const;
-		void RightPercent(double percent);
-		double RightPercent() const;
-		void BottomPercent(double percent);
-		double BottomPercent() const;
-		void LeftPercent(double percent);
-		double LeftPercent() const;
+		void Inset(gui::Edge edge, DimensionValue value);
+		DimensionValue Inset(gui::Edge edge) const;
 
 		//==================== 测量与排列 ====================
 
@@ -385,14 +286,14 @@ namespace gui
 		/// 自绘控件画到 contentVisual 时，坐标原点 (0,0) 即内容区左上角，直接用它做尺寸。
 		Size ContentSize() const noexcept
 		{
-			const Thickness padding = Padding();
+			const Thickness padding = m_padding;
 			const float border2 = BorderThickness() * 2.0f;
 			return Size{
 				std::max(0.0f, m_bounds.Width - border2 - padding.Left - padding.Right),
 				std::max(0.0f, m_bounds.Height - border2 - padding.Top - padding.Bottom) };
 		}
 
-	protected:
+		protected:
 
 		//==================== 挂载 ====================
 
@@ -453,10 +354,6 @@ namespace gui
 		/// 子控件的 ZIndex 变化通知：容器据此重排视觉叠放与命中顺序。
 		virtual void OnChildZIndexChanged(Control& child) { (void)child; }
 
-		/// 容器扩展点：把容器自身的 flex 样式写入 Yoga 根节点。
-		/// 容器类（Panel / ScrollView）override；叶子控件不需要。
-		virtual void ApplyContainerFlex(YGNodeRef node) { (void)node; }
-
 		/// 本控件是否是布局容器（可以有 Yoga 子节点）。容器不注册 measure 回调。
 		virtual bool IsLayoutContainer() const noexcept { return false; }
 
@@ -468,8 +365,8 @@ namespace gui
 		                                  float width, YGMeasureMode widthMode,
 		                                  float height, YGMeasureMode heightMode);
 
-		/// 滚动容器使用的视觉平移：不改布局结果，只平移视觉与命中坐标
-		void SetLayoutTranslation(Point value);
+		/// 滚动容器施加的滚动偏移：不改布局结果，只平移视觉与命中坐标
+		void Scroll(Point offset);
 
 		/// 渲染扩展点：只画本控件自己的 D2D 自绘内容（容器通常没有自绘内容）。
 		///   * 基类默认空实现
@@ -478,11 +375,15 @@ namespace gui
 		/// 子元素渲染扩展点：容器 override 这里，遍历需要渲染的子元素。
 		/// 与 RenderOverride 分开，容器即使自己也有 surface 绘制，
 		/// 也能独立判断「自己要不要画」和「子孙要不要遍历」。
-		virtual void DispatchRender();
+		virtual void DispatchRender() {}
 
 
 		/// 递归操作整棵子树（Measure/Arrange/Render/InvalidateRenderSubtree），供宿主在 DPI 变化时调用。
-		virtual void VisitTree(const std::function<void(Control&)>& visitor);
+		virtual void VisitTree(const VisitTreeFun& visitor);
+
+		/// 布局前把控件状态同步为派生 Yoga 样式，由宿主在 YGNodeCalculateLayout 之前统一驱动。
+		/// 实现必须幂等：Yoga 的样式 setter 在值未变时不会置脏；也不要在里面请求重新布局。
+		virtual void OnPrepareLayout();
 
 
 		/// 合成特效扩展点：SyncVisual 末尾调用，供子类同步额外的合成视觉（如 Card 的投影 / 毛玻璃）。
@@ -574,7 +475,7 @@ namespace gui
 
 		// Yoga 布局
 		YGNodeRef m_yogaNode = nullptr;
-		Point m_layoutTranslation{}; // 滚动容器施加的视觉平移
+		Point m_scrollOffset{}; // 滚动容器施加的滚动偏移
 
 		// Flex 子项属性已迁移为依赖属性（FlexGrowProperty 等），此处不再缓存成员
 

@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cwctype>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <string>
@@ -490,7 +491,7 @@ namespace
 
 			auto sidebar = Panel_();
 			sidebar->FlexDirection(FlexDirection::Column);
-			sidebar->Width(340);
+			sidebar->Width(gui::DimensionValue::Point(340));
 			sidebar->FlexShrink(0);
 			sidebar.Background("#FFFFFFFF");
 			root->AddChild(sidebar);
@@ -499,18 +500,22 @@ namespace
 			auto scroller = std::make_shared<gui::ScrollView>();
 			scroller->FlexGrow(1);
 			scroller->FlexShrink(1);
+			/*auto ss = scroller->Style();
+			ss.normal.Background(gui::Colors::FromHex(L"#96F124FF"));
+			scroller->Style(ss);*/
+		
 			sidebar->AddChild(scroller);
 
 			auto content = Panel_();
 			content->FlexDirection(FlexDirection::Column);
-			content->Padding(16);
+			content->Padding(gui::LengthThickness::All(gui::LengthValue::Point(16)));
 			content->RowGap(10);
 			content->ColumnGap(10);
 			m_content = content.self.get();
 			scroller->Content(content);
 
 			auto statusBar = Panel_();
-			statusBar->Padding(12);
+			statusBar->Padding(gui::LengthThickness::All(gui::LengthValue::Point(12)));
 			statusBar.Background("#FFF8FAFC");
 			sidebar->AddChild(statusBar);
 
@@ -526,17 +531,23 @@ namespace
 			preview->ClipToBounds(true);
 			root->AddChild(preview);
 
-			// 中间预览可纵向滚动：内容高度超过视口时出现滚动条
+			// 中间预览可纵横双向滚动：内容超出视口时出现对应滚动条
 			auto previewScroll = std::make_shared<gui::ScrollView>();
+			m_previewScroll = previewScroll;
 			previewScroll->FlexGrow(1);
 			previewScroll->FlexShrink(1);
+			previewScroll->HorizontalScrollMode(gui::ScrollMode::Enabled);
+			previewScroll->VerticalScrollMode(gui::ScrollMode::Enabled);
+			previewScroll->HorizontalScrollBarVisibility(gui::ScrollBarVisibility::Visible);
+			previewScroll->VerticalScrollBarVisibility(gui::ScrollBarVisibility::Visible);
 			preview->AddChild(previewScroll);
 
 			auto previewContent = Panel_();
 			previewContent->FlexDirection(FlexDirection::Column);
-			previewContent->Padding(24);
-			// 至少铺满视口，内容更长时自然增高并触发滚动
-			previewContent->MinHeightPercent(100);
+			previewContent->Padding(gui::LengthThickness::All(gui::LengthValue::Point(24)));
+			// 至少铺满视口，内容更宽 / 更长时自然撑开并触发滚动
+			previewContent->MinWidth(gui::DimensionValue::Percent(100));
+			previewContent->MinHeight(gui::DimensionValue::Percent(100));
 			m_preview = previewContent.self;
 			previewScroll->Content(previewContent);
 
@@ -550,9 +561,9 @@ namespace
 		{
 			auto panel = Panel_();
 			panel->FlexDirection(FlexDirection::Column);
-			panel->Width(440);
+			panel->Width(gui::DimensionValue::Point(440));
 			panel->FlexShrink(0);
-			panel->Padding(12);
+			panel->Padding(gui::LengthThickness::All(gui::LengthValue::Point(12)));
 			panel->RowGap(8);
 			panel.Background("#FFFFFFFF");
 			root.AddChild(panel);
@@ -571,7 +582,7 @@ namespace
 			code->FlexShrink(1);
 			code->FontFamily(L"Consolas");
 			code->FontSize(11);
-			code->Padding(gui::Thickness{ 8.0f });
+			code->Padding(gui::LengthThickness::All(gui::LengthValue::Point(8.0f)));
 			panel->AddChild(code);
 			m_codeBox = code.self.get();
 
@@ -610,6 +621,10 @@ namespace
 			auto resetBtn = Button_(L"重置").Height(30).Corner(6).FontSize(12);
 			resetBtn.OnClick([this] { ResetTree(); });
 			actions->AddChild(resetBtn);
+
+			auto printBtn = Button_(L"打印尺寸").Height(30).Corner(6).FontSize(12);
+			printBtn.OnClick([this] { PrintLayoutSizes(); });
+			actions->AddChild(printBtn);
 
 			// ---- flexDirection ----
 			AddSectionLabel(L"flexDirection");
@@ -931,9 +946,9 @@ namespace
 		void BuildDemoTree()
 		{
 			auto* container = AppendChild(m_root);
-			container->panel->Width(140);
-			container->panel->Height(110);
-			container->panel->Padding(gui::Thickness{ 8.0f });
+			container->panel->Width(gui::DimensionValue::Point(140));
+			container->panel->Height(gui::DimensionValue::Point(110));
+			container->panel->Padding(gui::LengthThickness::All(gui::LengthValue::Point(8.0f)));
 			container->panel->RowGap(6);
 			container->panel->ColumnGap(6);
 			container->panel->AlignItems(FlexAlign::Center);
@@ -941,20 +956,20 @@ namespace
 			container->background = L"#d9e2fc";
 
 			auto* first = AppendChild(container);
-			first->panel->Width(44);
-			first->panel->Height(44);
+			first->panel->Width(gui::DimensionValue::Point(44));
+			first->panel->Height(gui::DimensionValue::Point(44));
 
 			auto* second = AppendChild(container);
-			second->panel->Width(44);
-			second->panel->Height(44);
+			second->panel->Width(gui::DimensionValue::Point(44));
+			second->panel->Height(gui::DimensionValue::Point(44));
 
 			auto* b = AppendChild(m_root);
-			b->panel->Width(64);
-			b->panel->Height(64);
+			b->panel->Width(gui::DimensionValue::Point(64));
+			b->panel->Height(gui::DimensionValue::Point(64));
 
 			auto* c = AppendChild(m_root);
-			c->panel->Width(64);
-			c->panel->Height(64);
+			c->panel->Width(gui::DimensionValue::Point(64));
+			c->panel->Height(gui::DimensionValue::Point(64));
 		}
 
 		Node* CreateNode(Node* parent, PanelNode ui)
@@ -979,8 +994,8 @@ namespace
 		{
 			PanelNode box;
 			box->FlexDirection(FlexDirection::Column);
-			box->Width(56);
-			box->Height(56);
+			box->Width(gui::DimensionValue::Point(56));
+			box->Height(gui::DimensionValue::Point(56));
 			box->CornerRadius(4);
 			const int paletteIndex = parent->depth % kPaletteCount;
 			box.Background(kPalette[paletteIndex]);
@@ -1031,7 +1046,6 @@ namespace
 			{
 				m_root->panel->ClipToBounds(false);
 			}
-			m_previewExtentHeight = kAutoSize;
 
 			m_selected = m_root;
 			Select(m_root);
@@ -1053,40 +1067,29 @@ namespace
 			panel->AlignSelf(FlexAlign::Auto);
 			panel->FlexGrow(0.0f);
 			panel->FlexShrink(0.0f);
-			panel->FlexBasis(kAutoSize);
+			panel->FlexBasis(gui::DimensionValue::Auto());
 			panel->AspectRatio(kAutoSize);
-			panel->Width(kAutoSize);
-			panel->Height(kAutoSize);
-			panel->WidthPercent(kAutoSize);
-			panel->HeightPercent(kAutoSize);
-			panel->MinWidth(0.0);
-			panel->MinHeight(0.0);
-			panel->MaxWidth(std::numeric_limits<double>::infinity());
-			panel->MaxHeight(std::numeric_limits<double>::infinity());
-			panel->MinWidthPercent(kAutoSize);
-			panel->MinHeightPercent(kAutoSize);
-			panel->MaxWidthPercent(kAutoSize);
-			panel->MaxHeightPercent(kAutoSize);
-			panel->FlexBasisPercent(kAutoSize);
-			panel->Padding(gui::Thickness{ 0.0f });
-			panel->Margin(gui::Thickness{ 0.0f });
-			panel->PaddingPercent(gui::Thickness{ 0.0f });
-			panel->MarginPercent(gui::Thickness{ 0.0f });
+			panel->Width(gui::DimensionValue::Auto());
+			panel->Height(gui::DimensionValue::Auto());
+			panel->MinWidth(gui::DimensionValue::Auto());
+			panel->MinHeight(gui::DimensionValue::Auto());
+			panel->MaxWidth(gui::DimensionValue::Auto());
+			panel->MaxHeight(gui::DimensionValue::Auto());
+			panel->Padding(gui::LengthThickness::All(gui::LengthValue::Point(0.0f)));
+			{
+				const auto zero = gui::DimensionValue::Point(0.0f);
+				panel->Margin(gui::DimensionThickness{ zero, zero, zero, zero });
+			}
 			panel->RowGap(0.0f);
 			panel->ColumnGap(0.0f);
 			panel->Position(gui::PositionType::Relative);
-			panel->Top(kAutoSize);
-			panel->Right(kAutoSize);
-			panel->Bottom(kAutoSize);
-			panel->Left(kAutoSize);
-			panel->TopPercent(kAutoSize);
-			panel->RightPercent(kAutoSize);
-			panel->BottomPercent(kAutoSize);
-			panel->LeftPercent(kAutoSize);
+			panel->Inset(gui::Edge::Top, gui::DimensionValue::Auto());
+			panel->Inset(gui::Edge::Right, gui::DimensionValue::Auto());
+			panel->Inset(gui::Edge::Bottom, gui::DimensionValue::Auto());
+			panel->Inset(gui::Edge::Left, gui::DimensionValue::Auto());
 			panel->Overflow(gui::Overflow::Visible);
 			panel->ZIndex(0);
 			panel->Visibility(gui::Visibility::Visible);
-			panel->Direction(gui::Direction::Inherit);
 			panel->BoxSizing(gui::BoxSizing::BorderBox);
 			panel->Display(gui::DisplayMode::Flex);
 			panel->BorderThickness(0.0f);
@@ -1142,27 +1145,31 @@ namespace
 				// margin: auto（吃掉主轴剩余空间）；先于常规数值分支处理
 				if (lowered == L"auto" && key.rfind(L"margin", 0) == 0)
 				{
+					const auto setAuto = [panel](gui::Edge edge)
+					{
+						panel->Margin(edge, gui::DimensionValue::Auto());
+					};
 					if (key == L"margin")
 					{
-						panel->MarginLeftAuto();
-						panel->MarginTopAuto();
-						panel->MarginRightAuto();
-						panel->MarginBottomAuto();
+						setAuto(gui::Edge::Left);
+						setAuto(gui::Edge::Top);
+						setAuto(gui::Edge::Right);
+						setAuto(gui::Edge::Bottom);
 					}
 					else if (key == L"marginhorizontal")
 					{
-						panel->MarginLeftAuto();
-						panel->MarginRightAuto();
+						setAuto(gui::Edge::Left);
+						setAuto(gui::Edge::Right);
 					}
 					else if (key == L"marginvertical")
 					{
-						panel->MarginTopAuto();
-						panel->MarginBottomAuto();
+						setAuto(gui::Edge::Top);
+						setAuto(gui::Edge::Bottom);
 					}
-					else if (key == L"margintop") { panel->MarginTopAuto(); }
-					else if (key == L"marginright") { panel->MarginRightAuto(); }
-					else if (key == L"marginbottom") { panel->MarginBottomAuto(); }
-					else if (key == L"marginleft") { panel->MarginLeftAuto(); }
+					else if (key == L"margintop") { setAuto(gui::Edge::Top); }
+					else if (key == L"marginright") { setAuto(gui::Edge::Right); }
+					else if (key == L"marginbottom") { setAuto(gui::Edge::Bottom); }
+					else if (key == L"marginleft") { setAuto(gui::Edge::Left); }
 					continue;
 				}
 
@@ -1170,66 +1177,66 @@ namespace
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->WidthPercent(percent);
+						panel->Width(gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->Width(number);
+						panel->Width(gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"height")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->HeightPercent(percent);
+						panel->Height(gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->Height(number);
+						panel->Height(gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"minwidth")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->MinWidthPercent(percent);
+						panel->MinWidth(gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->MinWidth(number);
+						panel->MinWidth(gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"minheight")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->MinHeightPercent(percent);
+						panel->MinHeight(gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->MinHeight(number);
+						panel->MinHeight(gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"maxwidth")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->MaxWidthPercent(percent);
+						panel->MaxWidth(gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->MaxWidth(number);
+						panel->MaxWidth(gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"maxheight")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->MaxHeightPercent(percent);
+						panel->MaxHeight(gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->MaxHeight(number);
+						panel->MaxHeight(gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"flex" && ParseNumberValue(value, number))
@@ -1237,7 +1244,7 @@ namespace
 					// React Native / Yoga 的 flex: 1 语义：grow=1, shrink=1, basis=0
 					panel->FlexGrow(static_cast<float>(number));
 					panel->FlexShrink(1.0f);
-					panel->FlexBasis(0.0);
+					panel->FlexBasis(gui::DimensionValue::Point(0.0f));
 				}
 				else if (key == L"flexgrow" && ParseNumberValue(value, number))
 				{
@@ -1251,11 +1258,11 @@ namespace
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->FlexBasisPercent(percent);
+						panel->FlexBasis(gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->FlexBasis(number);
+						panel->FlexBasis(gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"aspectratio" && ParseNumberValue(value, number))
@@ -1308,202 +1315,202 @@ namespace
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->PaddingPercent(gui::Thickness{ static_cast<float>(percent) });
+						panel->Padding(gui::LengthThickness::All(
+							gui::LengthValue::Percent(static_cast<float>(percent))));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->Padding(gui::Thickness{ static_cast<float>(number) });
+						panel->Padding(gui::LengthThickness::All(
+							gui::LengthValue::Point(static_cast<float>(number))));
 					}
 				}
 				else if (key == L"paddinghorizontal")
 				{
+					gui::LengthThickness padding = panel->Padding();
 					if (ParsePercentValue(value, percent))
 					{
-						const gui::Thickness old = panel->PaddingPercent();
-						panel->PaddingPercent(gui::Thickness{ static_cast<float>(percent), old.Top,
-							static_cast<float>(percent), old.Bottom });
+						const auto v = gui::LengthValue::Percent(static_cast<float>(percent));
+						padding[gui::Edge::Left] = v;
+						padding[gui::Edge::Right] = v;
+						panel->Padding(padding);
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						const gui::Thickness old = panel->Padding();
-						panel->Padding(gui::Thickness{ static_cast<float>(number), old.Top,
-							static_cast<float>(number), old.Bottom });
+						const auto v = gui::LengthValue::Point(static_cast<float>(number));
+						padding[gui::Edge::Left] = v;
+						padding[gui::Edge::Right] = v;
+						panel->Padding(padding);
 					}
 				}
 				else if (key == L"paddingvertical")
 				{
+					gui::LengthThickness padding = panel->Padding();
 					if (ParsePercentValue(value, percent))
 					{
-						const gui::Thickness old = panel->PaddingPercent();
-						panel->PaddingPercent(gui::Thickness{ old.Left, static_cast<float>(percent),
-							old.Right, static_cast<float>(percent) });
+						const auto v = gui::LengthValue::Percent(static_cast<float>(percent));
+						padding[gui::Edge::Top] = v;
+						padding[gui::Edge::Bottom] = v;
+						panel->Padding(padding);
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						const gui::Thickness old = panel->Padding();
-						panel->Padding(gui::Thickness{ old.Left, static_cast<float>(number),
-							old.Right, static_cast<float>(number) });
+						const auto v = gui::LengthValue::Point(static_cast<float>(number));
+						padding[gui::Edge::Top] = v;
+						padding[gui::Edge::Bottom] = v;
+						panel->Padding(padding);
 					}
 				}
 				else if (key == L"paddingtop")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						gui::Thickness t = panel->PaddingPercent();
-						t.Top = static_cast<float>(percent);
-						panel->PaddingPercent(t);
+						gui::LengthThickness padding = panel->Padding();
+						padding[gui::Edge::Top] = gui::LengthValue::Percent(static_cast<float>(percent));
+						panel->Padding(padding);
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						gui::Thickness t = panel->Padding();
-						t.Top = static_cast<float>(number);
-						panel->Padding(t);
+						gui::LengthThickness padding = panel->Padding();
+						padding[gui::Edge::Top] = gui::LengthValue::Point(static_cast<float>(number));
+						panel->Padding(padding);
 					}
 				}
 				else if (key == L"paddingright")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						gui::Thickness t = panel->PaddingPercent();
-						t.Right = static_cast<float>(percent);
-						panel->PaddingPercent(t);
+						gui::LengthThickness padding = panel->Padding();
+						padding[gui::Edge::Right] = gui::LengthValue::Percent(static_cast<float>(percent));
+						panel->Padding(padding);
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						gui::Thickness t = panel->Padding();
-						t.Right = static_cast<float>(number);
-						panel->Padding(t);
+						gui::LengthThickness padding = panel->Padding();
+						padding[gui::Edge::Right] = gui::LengthValue::Point(static_cast<float>(number));
+						panel->Padding(padding);
 					}
 				}
 				else if (key == L"paddingbottom")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						gui::Thickness t = panel->PaddingPercent();
-						t.Bottom = static_cast<float>(percent);
-						panel->PaddingPercent(t);
+						gui::LengthThickness padding = panel->Padding();
+						padding[gui::Edge::Bottom] = gui::LengthValue::Percent(static_cast<float>(percent));
+						panel->Padding(padding);
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						gui::Thickness t = panel->Padding();
-						t.Bottom = static_cast<float>(number);
-						panel->Padding(t);
+						gui::LengthThickness padding = panel->Padding();
+						padding[gui::Edge::Bottom] = gui::LengthValue::Point(static_cast<float>(number));
+						panel->Padding(padding);
 					}
 				}
 				else if (key == L"paddingleft")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						gui::Thickness t = panel->PaddingPercent();
-						t.Left = static_cast<float>(percent);
-						panel->PaddingPercent(t);
+						gui::LengthThickness padding = panel->Padding();
+						padding[gui::Edge::Left] = gui::LengthValue::Percent(static_cast<float>(percent));
+						panel->Padding(padding);
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						gui::Thickness t = panel->Padding();
-						t.Left = static_cast<float>(number);
-						panel->Padding(t);
+						gui::LengthThickness padding = panel->Padding();
+						padding[gui::Edge::Left] = gui::LengthValue::Point(static_cast<float>(number));
+						panel->Padding(padding);
 					}
 				}
 				else if (key == L"margin")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						panel->MarginPercent(gui::Thickness{ static_cast<float>(percent) });
+						const auto v = gui::DimensionValue::Percent(static_cast<float>(percent));
+						panel->Margin(gui::DimensionThickness{ v, v, v, v });
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						panel->Margin(gui::Thickness{ static_cast<float>(number) });
+						const auto v = gui::DimensionValue::Point(static_cast<float>(number));
+						panel->Margin(gui::DimensionThickness{ v, v, v, v });
 					}
 				}
 				else if (key == L"marginhorizontal")
 				{
+					gui::DimensionThickness margin = panel->Margin();
 					if (ParsePercentValue(value, percent))
 					{
-						const gui::Thickness old = panel->MarginPercent();
-						panel->MarginPercent(gui::Thickness{ static_cast<float>(percent), old.Top,
-							static_cast<float>(percent), old.Bottom });
+						const auto v = gui::DimensionValue::Percent(static_cast<float>(percent));
+						margin[gui::Edge::Left] = v;
+						margin[gui::Edge::Right] = v;
+						panel->Margin(margin);
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						const gui::Thickness old = panel->Margin();
-						panel->Margin(gui::Thickness{ static_cast<float>(number), old.Top,
-							static_cast<float>(number), old.Bottom });
+						const auto v = gui::DimensionValue::Point(static_cast<float>(number));
+						margin[gui::Edge::Left] = v;
+						margin[gui::Edge::Right] = v;
+						panel->Margin(margin);
 					}
 				}
 				else if (key == L"marginvertical")
 				{
+					gui::DimensionThickness margin = panel->Margin();
 					if (ParsePercentValue(value, percent))
 					{
-						const gui::Thickness old = panel->MarginPercent();
-						panel->MarginPercent(gui::Thickness{ old.Left, static_cast<float>(percent),
-							old.Right, static_cast<float>(percent) });
+						const auto v = gui::DimensionValue::Percent(static_cast<float>(percent));
+						margin[gui::Edge::Top] = v;
+						margin[gui::Edge::Bottom] = v;
+						panel->Margin(margin);
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						const gui::Thickness old = panel->Margin();
-						panel->Margin(gui::Thickness{ old.Left, static_cast<float>(number),
-							old.Right, static_cast<float>(number) });
+						const auto v = gui::DimensionValue::Point(static_cast<float>(number));
+						margin[gui::Edge::Top] = v;
+						margin[gui::Edge::Bottom] = v;
+						panel->Margin(margin);
 					}
 				}
 				else if (key == L"margintop")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						gui::Thickness t = panel->MarginPercent();
-						t.Top = static_cast<float>(percent);
-						panel->MarginPercent(t);
+						panel->Margin(gui::Edge::Top, gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						gui::Thickness t = panel->Margin();
-						t.Top = static_cast<float>(number);
-						panel->Margin(t);
+						panel->Margin(gui::Edge::Top, gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"marginright")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						gui::Thickness t = panel->MarginPercent();
-						t.Right = static_cast<float>(percent);
-						panel->MarginPercent(t);
+						panel->Margin(gui::Edge::Right, gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						gui::Thickness t = panel->Margin();
-						t.Right = static_cast<float>(number);
-						panel->Margin(t);
+						panel->Margin(gui::Edge::Right, gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"marginbottom")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						gui::Thickness t = panel->MarginPercent();
-						t.Bottom = static_cast<float>(percent);
-						panel->MarginPercent(t);
+						panel->Margin(gui::Edge::Bottom, gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						gui::Thickness t = panel->Margin();
-						t.Bottom = static_cast<float>(number);
-						panel->Margin(t);
+						panel->Margin(gui::Edge::Bottom, gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"marginleft")
 				{
 					if (ParsePercentValue(value, percent))
 					{
-						gui::Thickness t = panel->MarginPercent();
-						t.Left = static_cast<float>(percent);
-						panel->MarginPercent(t);
+						panel->Margin(gui::Edge::Left, gui::DimensionValue::Percent(static_cast<float>(percent)));
 					}
 					else if (ParseNumberValue(value, number))
 					{
-						gui::Thickness t = panel->Margin();
-						t.Left = static_cast<float>(number);
-						panel->Margin(t);
+						panel->Margin(gui::Edge::Left, gui::DimensionValue::Point(static_cast<float>(number)));
 					}
 				}
 				else if (key == L"backgroundcolor")
@@ -1528,35 +1535,37 @@ namespace
 				}
 				else if (key == L"top")
 				{
-					if (ParsePercentValue(value, percent)) panel->TopPercent(percent);
-					else if (ParseNumberValue(value, number)) panel->Top(number);
+					if (ParsePercentValue(value, percent))
+						panel->Inset(gui::Edge::Top, gui::DimensionValue::Percent(static_cast<float>(percent)));
+					else if (ParseNumberValue(value, number))
+						panel->Inset(gui::Edge::Top, gui::DimensionValue::Point(static_cast<float>(number)));
 				}
 				else if (key == L"right")
 				{
-					if (ParsePercentValue(value, percent)) panel->RightPercent(percent);
-					else if (ParseNumberValue(value, number)) panel->Right(number);
+					if (ParsePercentValue(value, percent))
+						panel->Inset(gui::Edge::Right, gui::DimensionValue::Percent(static_cast<float>(percent)));
+					else if (ParseNumberValue(value, number))
+						panel->Inset(gui::Edge::Right, gui::DimensionValue::Point(static_cast<float>(number)));
 				}
 				else if (key == L"bottom")
 				{
-					if (ParsePercentValue(value, percent)) panel->BottomPercent(percent);
-					else if (ParseNumberValue(value, number)) panel->Bottom(number);
+					if (ParsePercentValue(value, percent))
+						panel->Inset(gui::Edge::Bottom, gui::DimensionValue::Percent(static_cast<float>(percent)));
+					else if (ParseNumberValue(value, number))
+						panel->Inset(gui::Edge::Bottom, gui::DimensionValue::Point(static_cast<float>(number)));
 				}
 				else if (key == L"left")
 				{
-					if (ParsePercentValue(value, percent)) panel->LeftPercent(percent);
-					else if (ParseNumberValue(value, number)) panel->Left(number);
+					if (ParsePercentValue(value, percent))
+						panel->Inset(gui::Edge::Left, gui::DimensionValue::Percent(static_cast<float>(percent)));
+					else if (ParseNumberValue(value, number))
+						panel->Inset(gui::Edge::Left, gui::DimensionValue::Point(static_cast<float>(number)));
 				}
 				else if (key == L"display")
 				{
 					if (lowered == L"none") panel->Display(gui::DisplayMode::None);
 					else if (lowered == L"contents") panel->Display(gui::DisplayMode::Contents);
 					else panel->Display(gui::DisplayMode::Flex);
-				}
-				else if (key == L"direction")
-				{
-					if (lowered == L"rtl") panel->Direction(gui::Direction::RTL);
-					else if (lowered == L"ltr") panel->Direction(gui::Direction::LTR);
-					else panel->Direction(gui::Direction::Inherit);
 				}
 				else if (key == L"boxsizing")
 				{
@@ -1720,19 +1729,22 @@ namespace
 			rootPanel->AlignItems(FlexAlign::Stretch);
 			rootPanel->RowGap(8);
 			rootPanel->ColumnGap(8);
-			rootPanel->Padding(gui::Thickness{ 0.0f });
-			rootPanel->Margin(gui::Thickness{ 0.0f });
+			rootPanel->Padding(gui::LengthThickness::All(gui::LengthValue::Point(0.0f)));
+			{
+				const auto zero = gui::DimensionValue::Point(0.0f);
+				rootPanel->Margin(gui::DimensionThickness{ zero, zero, zero, zero });
+			}
 			rootPanel->FlexGrow(1);
 			rootPanel->FlexShrink(1);
-			rootPanel->FlexBasis(kAutoSize);
+			rootPanel->FlexBasis(gui::DimensionValue::Auto());
 			rootPanel->AlignSelf(FlexAlign::Auto);
 			rootPanel->AspectRatio(kAutoSize);
-			rootPanel->Width(kAutoSize);
-			rootPanel->Height(kAutoSize);
-			rootPanel->MinWidth(0.0);
-			rootPanel->MinHeight(0.0);
-			rootPanel->MaxWidth(std::numeric_limits<double>::infinity());
-			rootPanel->MaxHeight(std::numeric_limits<double>::infinity());
+			rootPanel->Width(gui::DimensionValue::Auto());
+			rootPanel->Height(gui::DimensionValue::Auto());
+			rootPanel->MinWidth(gui::DimensionValue::Auto());
+			rootPanel->MinHeight(gui::DimensionValue::Auto());
+			rootPanel->MaxWidth(gui::DimensionValue::Auto());
+			rootPanel->MaxHeight(gui::DimensionValue::Auto());
 
 			BuildDemoTree();
 			m_selected = m_root;
@@ -1746,12 +1758,11 @@ namespace
 		void ApplySliderValue(SliderKind kind, double value)
 		{
 			auto* panel = m_selected->panel;
-			const auto uniform = [value] { return gui::Thickness{ static_cast<float>(value) }; };
 
 			switch (kind)
 			{
 			case SliderKind::Width:
-				panel->Width(value > 0.0 ? value : kAutoSize);
+				panel->Width(value > 0.0 ? gui::DimensionValue::Point(static_cast<float>(value)) : gui::DimensionValue::Auto());
 				// 根节点默认靠 grow 填满预览区，显式宽度时让出 grow
 				if (m_selected == m_root)
 				{
@@ -1759,10 +1770,12 @@ namespace
 				}
 				break;
 			case SliderKind::Height:
-				panel->Height(value > 0.0 ? value : kAutoSize);
+				panel->Height(value > 0.0 ? gui::DimensionValue::Point(static_cast<float>(value)) : gui::DimensionValue::Auto());
 				break;
 			case SliderKind::FlexBasis:
-				panel->FlexBasis(value > 0.0 ? value : kAutoSize);
+				panel->FlexBasis(value > 0.0
+					? gui::DimensionValue::Point(static_cast<float>(value))
+					: gui::DimensionValue::Auto());
 				break;
 			case SliderKind::FlexShrink:
 				panel->FlexShrink(static_cast<float>(value));
@@ -1774,23 +1787,26 @@ namespace
 				panel->AspectRatio(value > 0.0 ? value : kAutoSize);
 				break;
 			case SliderKind::MinWidth:
-				panel->MinWidth(value);
+				panel->MinWidth(value > 0.0 ? gui::DimensionValue::Point(static_cast<float>(value)) : gui::DimensionValue::Auto());
 				break;
 			case SliderKind::MinHeight:
-				panel->MinHeight(value);
+				panel->MinHeight(value > 0.0 ? gui::DimensionValue::Point(static_cast<float>(value)) : gui::DimensionValue::Auto());
 				break;
 			case SliderKind::MaxWidth:
-				panel->MaxWidth(value > 0.0 ? value : std::numeric_limits<double>::infinity());
+				panel->MaxWidth(value > 0.0 ? gui::DimensionValue::Point(static_cast<float>(value)) : gui::DimensionValue::Auto());
 				break;
 			case SliderKind::MaxHeight:
-				panel->MaxHeight(value > 0.0 ? value : std::numeric_limits<double>::infinity());
+				panel->MaxHeight(value > 0.0 ? gui::DimensionValue::Point(static_cast<float>(value)) : gui::DimensionValue::Auto());
 				break;
 			case SliderKind::Padding:
-				panel->Padding(uniform());
+				panel->Padding(gui::LengthThickness::All(gui::LengthValue::Point(static_cast<float>(value))));
 				break;
 			case SliderKind::Margin:
-				panel->Margin(uniform());
+			{
+				const auto margin = gui::DimensionValue::Point(static_cast<float>(value));
+				panel->Margin(gui::DimensionThickness{ margin, margin, margin, margin });
 				break;
+			}
 			case SliderKind::Gap:
 				panel->RowGap(static_cast<float>(value));
 				panel->ColumnGap(static_cast<float>(value));
@@ -1921,70 +1937,39 @@ namespace
 				add(key, NumberText(value));
 			};
 
-			const double width = panel->Width();
-			const double widthPercent = panel->WidthPercent();
-			if (width > 0.0 && std::isfinite(width))
-			{
-				addNumber(L"width", width);
-			}
-			else if (std::isfinite(widthPercent))
-			{
-				add(L"width", L"'" + NumberText(widthPercent) + L"%'");
-			}
-
-			const double height = panel->Height();
-			const double heightPercent = panel->HeightPercent();
-			if (height > 0.0 && std::isfinite(height))
-			{
-				addNumber(L"height", height);
-			}
-			else if (std::isfinite(heightPercent))
-			{
-				add(L"height", L"'" + NumberText(heightPercent) + L"%'");
-			}
-
 			const auto addPercent = [&add](const wchar_t* key, double percent)
 			{
 				add(key, L"'" + NumberText(percent) + L"%'");
 			};
 
-			if (panel->MinWidth() > 0.0)
+			// 尺寸三态：Auto 不输出，Point / Percent 分别按像素、百分比输出
+			const auto addDimension = [&addNumber, &addPercent](const wchar_t* key, const gui::DimensionValue& value)
 			{
-				addNumber(L"minWidth", panel->MinWidth());
-			}
-			else if (std::isfinite(panel->MinWidthPercent()))
-			{
-				addPercent(L"minWidth", panel->MinWidthPercent());
-			}
-			if (panel->MinHeight() > 0.0)
-			{
-				addNumber(L"minHeight", panel->MinHeight());
-			}
-			else if (std::isfinite(panel->MinHeightPercent()))
-			{
-				addPercent(L"minHeight", panel->MinHeightPercent());
-			}
-			if (std::isfinite(panel->MaxWidth()))
-			{
-				addNumber(L"maxWidth", panel->MaxWidth());
-			}
-			else if (std::isfinite(panel->MaxWidthPercent()))
-			{
-				addPercent(L"maxWidth", panel->MaxWidthPercent());
-			}
-			if (std::isfinite(panel->MaxHeight()))
-			{
-				addNumber(L"maxHeight", panel->MaxHeight());
-			}
-			else if (std::isfinite(panel->MaxHeightPercent()))
-			{
-				addPercent(L"maxHeight", panel->MaxHeightPercent());
-			}
+				if (value.Type() == gui::DimensionValue::Unit::Point)
+				{
+					if (value.Value() > 0.0f)
+					{
+						addNumber(key, value.Value());
+					}
+				}
+				else if (value.Type() == gui::DimensionValue::Unit::Percent)
+				{
+					addPercent(key, value.Value());
+				}
+			};
+
+			addDimension(L"width", panel->Width());
+			addDimension(L"height", panel->Height());
+			addDimension(L"minWidth", panel->MinWidth());
+			addDimension(L"minHeight", panel->MinHeight());
+			addDimension(L"maxWidth", panel->MaxWidth());
+			addDimension(L"maxHeight", panel->MaxHeight());
 
 			const double grow = panel->FlexGrow();
 			const double shrink = panel->FlexShrink();
-			const double basis = panel->FlexBasis();
-			if (std::fabs(grow - 1.0) < 0.001 && std::fabs(shrink - 1.0) < 0.001 && std::isfinite(basis) && basis == 0.0)
+			const gui::DimensionValue basis = panel->FlexBasis();
+			const bool basisIsZero = basis.Type() == gui::DimensionValue::Unit::Point && basis.Value() == 0.0f;
+			if (std::fabs(grow - 1.0) < 0.001 && std::fabs(shrink - 1.0) < 0.001 && basisIsZero)
 			{
 				add(L"flex", L"1");
 			}
@@ -1998,13 +1983,13 @@ namespace
 				{
 					addNumber(L"flexShrink", shrink);
 				}
-				if (std::isfinite(basis))
+				if (basis.Type() == gui::DimensionValue::Unit::Point)
 				{
-					addNumber(L"flexBasis", basis);
+					addNumber(L"flexBasis", basis.Value());
 				}
-				else if (std::isfinite(panel->FlexBasisPercent()))
+				else if (basis.Type() == gui::DimensionValue::Unit::Percent)
 				{
-					addPercent(L"flexBasis", panel->FlexBasisPercent());
+					addPercent(L"flexBasis", basis.Value());
 				}
 			}
 
@@ -2042,38 +2027,22 @@ namespace
 			{
 				add(L"position", L"'" + PositionName(panel->Position()) + L"'");
 			}
-			if (std::isfinite(panel->Top()))
+			const auto emitInset = [&](const wchar_t* key, gui::Edge edge)
 			{
-				addNumber(L"top", panel->Top());
-			}
-			else if (std::isfinite(panel->TopPercent()))
-			{
-				addPercent(L"top", panel->TopPercent());
-			}
-			if (std::isfinite(panel->Right()))
-			{
-				addNumber(L"right", panel->Right());
-			}
-			else if (std::isfinite(panel->RightPercent()))
-			{
-				addPercent(L"right", panel->RightPercent());
-			}
-			if (std::isfinite(panel->Bottom()))
-			{
-				addNumber(L"bottom", panel->Bottom());
-			}
-			else if (std::isfinite(panel->BottomPercent()))
-			{
-				addPercent(L"bottom", panel->BottomPercent());
-			}
-			if (std::isfinite(panel->Left()))
-			{
-				addNumber(L"left", panel->Left());
-			}
-			else if (std::isfinite(panel->LeftPercent()))
-			{
-				addPercent(L"left", panel->LeftPercent());
-			}
+				const gui::DimensionValue value = panel->Inset(edge);
+				if (value.Type() == gui::DimensionValue::Unit::Point)
+				{
+					addNumber(key, value.Value());
+				}
+				else if (value.Type() == gui::DimensionValue::Unit::Percent)
+				{
+					addPercent(key, value.Value());
+				}
+			};
+			emitInset(L"top", gui::Edge::Top);
+			emitInset(L"right", gui::Edge::Right);
+			emitInset(L"bottom", gui::Edge::Bottom);
+			emitInset(L"left", gui::Edge::Left);
 
 			const double rowGap = panel->RowGap();
 			const double columnGap = panel->ColumnGap();
@@ -2093,51 +2062,48 @@ namespace
 				}
 			}
 
-			const auto addThickness = [&](const wchar_t* uniformKey, const wchar_t* horizontalKey,
-				const wchar_t* verticalKey, const wchar_t* topKey, const wchar_t* rightKey,
-				const wchar_t* bottomKey, const wchar_t* leftKey, const gui::Thickness& t, bool percent)
 			{
-				const auto emit = [&](const wchar_t* key, double v)
+				const gui::LengthThickness padding = panel->Padding();
+				const auto emitEdge = [&](const wchar_t* key, const gui::LengthValue& value)
 				{
-					if (percent) addPercent(key, v);
-					else addNumber(key, v);
-				};
-				if (t.Left == t.Top && t.Top == t.Right && t.Right == t.Bottom)
-				{
-					if (t.Left > 0.0f)
+					if (value.IsPercent())
 					{
-						emit(uniformKey, t.Left);
+						addPercent(key, value.Value());
 					}
-				}
-				else if (t.Left == t.Right && t.Top == t.Bottom)
+					else if (value.Value() > 0.0f)
+					{
+						addNumber(key, value.Value());
+					}
+				};
+				if (padding[gui::Edge::Left] == padding[gui::Edge::Top] &&
+					padding[gui::Edge::Top] == padding[gui::Edge::Right] &&
+					padding[gui::Edge::Right] == padding[gui::Edge::Bottom])
 				{
-					emit(verticalKey, t.Top);
-					emit(horizontalKey, t.Left);
+					emitEdge(L"padding", padding[gui::Edge::Left]);
+				}
+				else if (padding[gui::Edge::Left] == padding[gui::Edge::Right] &&
+					padding[gui::Edge::Top] == padding[gui::Edge::Bottom])
+				{
+					emitEdge(L"paddingVertical", padding[gui::Edge::Top]);
+					emitEdge(L"paddingHorizontal", padding[gui::Edge::Left]);
 				}
 				else
 				{
-					emit(topKey, t.Top);
-					emit(rightKey, t.Right);
-					emit(bottomKey, t.Bottom);
-					emit(leftKey, t.Left);
+					emitEdge(L"paddingTop", padding[gui::Edge::Top]);
+					emitEdge(L"paddingRight", padding[gui::Edge::Right]);
+					emitEdge(L"paddingBottom", padding[gui::Edge::Bottom]);
+					emitEdge(L"paddingLeft", padding[gui::Edge::Left]);
 				}
+			}
+
+			const auto marginAuto = [panel](gui::Edge edge)
+			{
+				return panel->Margin(edge).Type() == gui::DimensionValue::Unit::Auto;
 			};
-
-			const gui::Thickness paddingPercent = panel->PaddingPercent();
-			const bool paddingPercentUsed = paddingPercent.Left > 0.0f || paddingPercent.Top > 0.0f ||
-				paddingPercent.Right > 0.0f || paddingPercent.Bottom > 0.0f;
-			addThickness(L"padding", L"paddingHorizontal", L"paddingVertical",
-				L"paddingTop", L"paddingRight", L"paddingBottom", L"paddingLeft",
-				paddingPercentUsed ? paddingPercent : panel->Padding(), paddingPercentUsed);
-
-			const gui::Thickness marginPercent = panel->MarginPercent();
-			const bool marginPercentUsed = marginPercent.Left > 0.0f || marginPercent.Top > 0.0f ||
-				marginPercent.Right > 0.0f || marginPercent.Bottom > 0.0f;
-
-			const bool mlAuto = panel->MarginLeftIsAuto();
-			const bool mtAuto = panel->MarginTopIsAuto();
-			const bool mrAuto = panel->MarginRightIsAuto();
-			const bool mbAuto = panel->MarginBottomIsAuto();
+			const bool mlAuto = marginAuto(gui::Edge::Left);
+			const bool mtAuto = marginAuto(gui::Edge::Top);
+			const bool mrAuto = marginAuto(gui::Edge::Right);
+			const bool mbAuto = marginAuto(gui::Edge::Bottom);
 			if (mlAuto || mtAuto || mrAuto || mbAuto)
 			{
 				if (mlAuto && mtAuto && mrAuto && mbAuto)
@@ -2162,9 +2128,40 @@ namespace
 			}
 			else
 			{
-				addThickness(L"margin", L"marginHorizontal", L"marginVertical",
-					L"marginTop", L"marginRight", L"marginBottom", L"marginLeft",
-					marginPercentUsed ? marginPercent : panel->Margin(), marginPercentUsed);
+				const gui::DimensionThickness margin = panel->Margin();
+				const auto emitEdge = [&](const wchar_t* key, const gui::DimensionValue& value)
+				{
+					if (value.Type() == gui::DimensionValue::Unit::Point)
+					{
+						if (value.Value() > 0.0f)
+						{
+							addNumber(key, value.Value());
+						}
+					}
+					else if (value.Type() == gui::DimensionValue::Unit::Percent)
+					{
+						addPercent(key, value.Value());
+					}
+				};
+				if (margin[gui::Edge::Left] == margin[gui::Edge::Top] &&
+					margin[gui::Edge::Top] == margin[gui::Edge::Right] &&
+					margin[gui::Edge::Right] == margin[gui::Edge::Bottom])
+				{
+					emitEdge(L"margin", margin[gui::Edge::Left]);
+				}
+				else if (margin[gui::Edge::Left] == margin[gui::Edge::Right] &&
+					margin[gui::Edge::Top] == margin[gui::Edge::Bottom])
+				{
+					emitEdge(L"marginVertical", margin[gui::Edge::Top]);
+					emitEdge(L"marginHorizontal", margin[gui::Edge::Left]);
+				}
+				else
+				{
+					emitEdge(L"marginTop", margin[gui::Edge::Top]);
+					emitEdge(L"marginRight", margin[gui::Edge::Right]);
+					emitEdge(L"marginBottom", margin[gui::Edge::Bottom]);
+					emitEdge(L"marginLeft", margin[gui::Edge::Left]);
+				}
 			}
 
 			if (panel->Display() == gui::DisplayMode::None ||
@@ -2175,10 +2172,6 @@ namespace
 			else if (panel->Display() == gui::DisplayMode::Contents)
 			{
 				add(L"display", L"'contents'");
-			}
-			if (panel->Direction() != gui::Direction::Inherit)
-			{
-				add(L"direction", L"'" + DirectionName(panel->Direction()) + L"'");
 			}
 			if (panel->BoxSizing() == gui::BoxSizing::ContentBox)
 			{
@@ -2261,11 +2254,6 @@ namespace
 			}
 		}
 
-		static std::wstring DirectionName(gui::Direction value)
-		{
-			return value == gui::Direction::RTL ? L"rtl" : L"ltr";
-		}
-
 		static std::wstring OverflowName(gui::Overflow value)
 		{
 			switch (value)
@@ -2302,23 +2290,19 @@ namespace
 		double ReadSliderValue(SliderKind kind) const
 		{
 			const auto* panel = m_selected->panel;
+			const auto pointValue = [](const gui::DimensionValue& value)
+			{
+				return value.Type() == gui::DimensionValue::Unit::Point
+					? static_cast<double>(value.Value()) : 0.0;
+			};
 			switch (kind)
 			{
 			case SliderKind::Width:
-			{
-				const double width = panel->Width();
-				return (width > 0.0 && std::isfinite(width)) ? width : 0.0;
-			}
+				return pointValue(panel->Width());
 			case SliderKind::Height:
-			{
-				const double height = panel->Height();
-				return (height > 0.0 && std::isfinite(height)) ? height : 0.0;
-			}
+				return pointValue(panel->Height());
 			case SliderKind::FlexBasis:
-			{
-				const double basis = panel->FlexBasis();
-				return (basis > 0.0 && std::isfinite(basis)) ? basis : 0.0;
-			}
+				return pointValue(panel->FlexBasis());
 			case SliderKind::FlexShrink:
 				return panel->FlexShrink();
 			case SliderKind::Grow:
@@ -2329,23 +2313,20 @@ namespace
 				return (ratio > 0.0 && std::isfinite(ratio)) ? ratio : 0.0;
 			}
 			case SliderKind::MinWidth:
-				return panel->MinWidth();
+				return pointValue(panel->MinWidth());
 			case SliderKind::MinHeight:
-				return panel->MinHeight();
+				return pointValue(panel->MinHeight());
 			case SliderKind::MaxWidth:
-			{
-				const double maxWidth = panel->MaxWidth();
-				return std::isfinite(maxWidth) ? maxWidth : 0.0;
-			}
+				return pointValue(panel->MaxWidth());
 			case SliderKind::MaxHeight:
-			{
-				const double maxHeight = panel->MaxHeight();
-				return std::isfinite(maxHeight) ? maxHeight : 0.0;
-			}
+				return pointValue(panel->MaxHeight());
 			case SliderKind::Padding:
-				return panel->Padding().Left;
+			{
+				const gui::LengthValue padding = panel->Padding()[gui::Edge::Left];
+				return padding.IsPercent() ? 0.0 : padding.Value();
+			}
 			case SliderKind::Margin:
-				return panel->Margin().Left;
+				return pointValue(panel->Margin(gui::Edge::Left));
 			case SliderKind::Gap:
 				return panel->RowGap();
 			}
@@ -2375,8 +2356,6 @@ namespace
 
 		void UpdateStatus()
 		{
-			UpdatePreviewExtent();
-
 			if (!m_status || !m_selected)
 			{
 				return;
@@ -2413,6 +2392,7 @@ namespace
 		gui::Window* m_wnd = nullptr;
 		gui::Panel* m_content = nullptr;
 		std::shared_ptr<gui::Panel> m_preview;
+		std::shared_ptr<gui::ScrollView> m_previewScroll;
 		gui::TextBlock* m_status = nullptr;
 		gui::TextBlock* m_selectionText = nullptr;
 		gui::TextBox* m_codeBox = nullptr;
@@ -2424,40 +2404,98 @@ namespace
 		int m_nextId = 1;
 		bool m_refreshing = false;
 		bool m_applyingCode = false;
-		float m_previewExtentHeight = std::numeric_limits<float>::quiet_NaN();
 
-		/// 根节点为 overflow:scroll 时，把溢出内容也纳入预览滚动范围：
-		/// 按所有节点相对根底部的最大 extent 撑高预览内容，短内容仍交给 min-height 铺满。
-		void UpdatePreviewExtent()
+		/// 测试按钮：把 previewScroll / previewContent 以及其下所有节点的
+		/// 计算后（布局后）位置与尺寸打印到调试输出，并追加写入临时日志文件。
+		void PrintLayoutSizes()
 		{
-			if (!m_root || !m_preview)
+			std::wstring report;
+			report += L"========== 预览区计算后尺寸 ==========\n";
+			auto addLine = [&](const std::wstring& line)
 			{
-				return;
+				report += line;
+				report += L'\n';
+			};
+
+			// ---- previewScroll ----
+			if (m_previewScroll)
+			{
+				const gui::Point o = m_previewScroll->PointToRoot(gui::Point{ 0.0f, 0.0f });
+				wchar_t buf[320];
+				swprintf_s(buf,
+					L"[previewScroll]  origin=(%.1f, %.1f)  actual=(%.1f x %.1f)  "
+					L"viewport=(%.1f x %.1f)  extent=(%.1f x %.1f)  "
+					L"offset=(%.1f, %.1f)  scrollable=(%.1f, %.1f)",
+					o.X, o.Y,
+					m_previewScroll->ActualWidth(), m_previewScroll->ActualHeight(),
+					m_previewScroll->ViewportWidth(), m_previewScroll->ViewportHeight(),
+					m_previewScroll->ExtentWidth(), m_previewScroll->ExtentHeight(),
+					m_previewScroll->HorizontalOffset(), m_previewScroll->VerticalOffset(),
+					m_previewScroll->ScrollableWidth(), m_previewScroll->ScrollableHeight());
+				addLine(buf);
+			}
+			else
+			{
+				addLine(L"[previewScroll]  (null)");
 			}
 
-			float explicitHeight = std::numeric_limits<float>::quiet_NaN();
-			if (m_root->panel->Overflow() == gui::Overflow::Scroll)
+			// ---- previewContent = m_preview ----
+			gui::Point previewOrigin{ 0.0f, 0.0f };
+			if (m_preview)
 			{
-				const gui::Point rootOrigin = m_root->panel->PointToRoot(gui::Point{ 0.0f, 0.0f });
-				float maxBottom = 0.0f;
-				for (const auto& node : m_nodes)
+				previewOrigin = m_preview->PointToRoot(gui::Point{ 0.0f, 0.0f });
+				wchar_t buf[200];
+				swprintf_s(buf, L"[previewContent] origin=(%.1f, %.1f)  actual=(%.1f x %.1f)",
+					previewOrigin.X, previewOrigin.Y,
+					m_preview->ActualWidth(), m_preview->ActualHeight());
+				addLine(buf);
+			}
+			else
+			{
+				addLine(L"[previewContent] (null)");
+			}
+
+			// ---- previewContent 下的节点树 ----
+			addLine(L"-- 子节点（相对 previewContent 的偏移 + 自身尺寸）--");
+			for (const auto& node : m_nodes)
+			{
+				const gui::Point o = node->panel->PointToRoot(gui::Point{ 0.0f, 0.0f });
+				wchar_t buf[256];
+				swprintf_s(buf,
+					L"  %-10s (depth=%d)  offset=(%6.1f, %6.1f)  actual=(%.1f x %.1f)",
+					node->name.c_str(), node->depth,
+					o.X - previewOrigin.X, o.Y - previewOrigin.Y,
+					node->panel->ActualWidth(), node->panel->ActualHeight());
+				addLine(buf);
+			}
+			report += L"========================================\n";
+
+			// 1) 调试器输出（VS 输出窗口 / DebugView 可见）
+			OutputDebugStringW(report.c_str());
+
+			// 2) 追加写入临时文件，无调试器时也能查看
+			std::wstring path;
+			wchar_t tmpDir[MAX_PATH] = {};
+			const DWORD len = ::GetTempPathW(MAX_PATH, tmpDir);
+			if (len > 0 && len < MAX_PATH)
+			{
+				path = std::wstring(tmpDir) + L"TestYogaPlayground_sizes.log";
+				std::wofstream ofs(path, std::ios::app);
+				if (ofs.is_open())
 				{
-					const gui::Point origin = node->panel->PointToRoot(gui::Point{ 0.0f, 0.0f });
-					maxBottom = std::max(maxBottom,
-						origin.Y - rootOrigin.Y + static_cast<float>(node->panel->ActualHeight()));
-				}
-				if (maxBottom > static_cast<float>(m_root->panel->ActualHeight()) + 0.5f)
-				{
-					explicitHeight = maxBottom + 48.0f; // 预览内容上下各 24 的 padding
+					ofs << report;
 				}
 			}
 
-			const bool changed = (std::isnan(explicitHeight) != std::isnan(m_previewExtentHeight)) ||
-				(!std::isnan(explicitHeight) && std::fabs(explicitHeight - m_previewExtentHeight) > 0.5f);
-			if (changed)
+			// 3) 在右侧代码面板提示区告知用户输出位置
+			if (m_codeHint)
 			{
-				m_previewExtentHeight = explicitHeight;
-				m_preview->Height(std::isnan(explicitHeight) ? kAutoSize : explicitHeight);
+				std::wstring hint = L"尺寸已打印到调试输出";
+				if (!path.empty())
+				{
+					hint += L"，并追加写入：" + path;
+				}
+				m_codeHint->Text(hint.c_str());
 			}
 		}
 

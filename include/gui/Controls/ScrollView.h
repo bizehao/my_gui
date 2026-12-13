@@ -15,7 +15,8 @@ namespace gui
     ///   * 滚轮、拖动滚动条、点击轨道翻页都只改偏移（纯视觉平移，不触发重排）；
     ///   * ScrollTo / ScrollBy / HorizontalOffset / ViewChanged 等对外 API。
     ///
-    /// 暂不支持：惯性、缩放（ZoomMode）、触摸平移、RTL、双向同时滚动。
+    /// 同时启用横纵向时可通过各自滚动条分别滚动；滚轮优先纵向。
+    /// 暂不支持：惯性、缩放（ZoomMode）、触摸平移、RTL。
     class ScrollView : public ContentControl
     {
     public:
@@ -75,8 +76,10 @@ namespace gui
         winrt::event_token ViewChanged(winrt::delegate<double, double> e);
         void ViewChanged(winrt::event_token token);
 
+        std::span<const std::shared_ptr<Control>> Children() const override;
+
     protected:
-        void ApplyContainerFlex(YGNodeRef node) override;
+        void OnPrepareLayout() override;
         void OnLayoutApplied() override;
         Control *HitTest(Point pointInRoot) override;
 
@@ -112,9 +115,6 @@ namespace gui
         bool CanScrollX() const noexcept;
         bool CanScrollY() const noexcept;
         bool IsBarVisible(bool vertical) const noexcept;
-
-        /// 挂载 / 摘下唯一内容子元素的视觉（对齐 Panel::AttachChildVisual 的职责）
-        void AttachContentVisual();
 
         BarMetrics VerticalBarMetrics() const;
         BarMetrics HorizontalBarMetrics() const;
@@ -156,6 +156,11 @@ namespace gui
 
         Size m_extent{};    ///< 内容自然尺寸
         Size m_viewport{};  ///< 视口尺寸（内容区）
+
+        /// 是否已把内容自身的裁剪移交给视口裁剪（内容被 Yoga 钳住时才会置位）
+        bool m_contentClipRelaxed = false;
+        /// 移交前内容自身的 ClipToBounds，用于恢复
+        bool m_contentClipOriginal = true;
 
         Point m_scroll{};        ///< 当前像素偏移
         Point m_scrollTarget{};  ///< 缓动目标

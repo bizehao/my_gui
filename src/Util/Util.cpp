@@ -431,5 +431,75 @@ namespace
         std::string bytes{ std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{} };
         return readTextFromBytes(bytes.data(), bytes.size());
     }
+
 }
 
+
+namespace
+{
+
+    // 自定义 streambuf，转发到 OutputDebugStringW
+    class DebugOutBuf : public std::wstreambuf
+    {
+    protected:
+        // 溢出时调用
+        int_type overflow(int_type c) override
+        {
+            if (c != WEOF)
+            {
+                wchar_t ch = static_cast<wchar_t>(c);
+                buf += ch;
+                // 遇到换行就输出，也可以改成满缓冲区输出
+                if (ch == L'\n')
+                {
+                    flush();
+                }
+            }
+            return c;
+        }
+
+        // 同步刷新
+        int sync() override
+        {
+            flush();
+            return 0;
+        }
+
+    private:
+        std::wstring buf;
+        void flush()
+        {
+            if (!buf.empty())
+            {
+                OutputDebugStringW(buf.c_str());
+                buf.clear();
+            }
+        }
+    };
+
+    // 全局实例
+    static DebugOutBuf g_debug_buf;
+
+    // 恢复原始 wcout（可选）
+    std::wstreambuf* g_original_wcout_buf = nullptr;
+}
+
+namespace gui
+{
+
+    // 接管 wcout
+    void hook_wcout_to_debug()
+    {
+        // 先保存原始缓冲区，方便恢复
+        g_original_wcout_buf = std::wcout.rdbuf();
+        std::wcout.rdbuf(&g_debug_buf);
+    }
+
+    void restore_wcout()
+    {
+        if (g_original_wcout_buf)
+        {
+            std::wcout.rdbuf(g_original_wcout_buf);
+        }
+    }
+}

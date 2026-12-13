@@ -49,12 +49,6 @@ namespace gui
 			}
 		}
 
-		/// 百分比归一化：非有限值视为“未设置”，其余夹到 0..100
-		double NormalizePercent(double value) noexcept
-		{
-			return std::isfinite(value) ? std::clamp(value, 0.0, 100.0) : NaN;
-		}
-
 		YGPositionType ToYogaPositionType(gui::PositionType value) noexcept
 		{
 			switch (value)
@@ -66,32 +60,6 @@ namespace gui
 			}
 		}
 
-		/// 单个内偏移写入 Yoga：有限值为 DIP，否则恢复 auto
-		void ApplyInset(YGNodeRef node, YGEdge edge, double value)
-		{
-			if (std::isfinite(value))
-			{
-				YGNodeStyleSetPosition(node, edge, static_cast<float>(value));
-			}
-			else
-			{
-				YGNodeStyleSetPositionAuto(node, edge);
-			}
-		}
-
-		/// 单个内偏移百分比写入 Yoga：有限值为 0..100，否则恢复 auto
-		void ApplyInsetPercent(YGNodeRef node, YGEdge edge, double percent)
-		{
-			if (std::isfinite(percent))
-			{
-				YGNodeStyleSetPositionPercent(node, edge, static_cast<float>(std::clamp(percent, 0.0, 100.0)));
-			}
-			else
-			{
-				YGNodeStyleSetPositionAuto(node, edge);
-			}
-		}
-
 		YGOverflow ToYogaOverflow(gui::Overflow value) noexcept
 		{
 			switch (value)
@@ -100,17 +68,6 @@ namespace gui
 			case gui::Overflow::Scroll: return YGOverflowScroll;
 			case gui::Overflow::Visible:
 			default:                    return YGOverflowVisible;
-			}
-		}
-
-		YGDirection ToYogaDirection(gui::Direction value) noexcept
-		{
-			switch (value)
-			{
-			case gui::Direction::LTR: return YGDirectionLTR;
-			case gui::Direction::RTL: return YGDirectionRTL;
-			case gui::Direction::Inherit:
-			default:                  return YGDirectionInherit;
 			}
 		}
 
@@ -127,6 +84,70 @@ namespace gui
 			case gui::DisplayMode::Contents: return YGDisplayContents;
 			case gui::DisplayMode::Flex:
 			default:                         return YGDisplayFlex;
+			}
+		}
+
+		YGEdge ToYogaEdge(gui::Edge edge) noexcept
+		{
+			switch (edge)
+			{
+			case gui::Edge::Top:    return YGEdgeTop;
+			case gui::Edge::Right:  return YGEdgeRight;
+			case gui::Edge::Bottom: return YGEdgeBottom;
+			case gui::Edge::Left:
+			default:                return YGEdgeLeft;
+			}
+		}
+
+		/// 单边外边距写入 Yoga：Point 像素 / Percent 百分比 / Auto 自动
+		void ApplyMarginEdge(YGNodeRef node, gui::Edge edge, const gui::DimensionValue& value) noexcept
+		{
+			const YGEdge ygEdge = ToYogaEdge(edge);
+			switch (value.Type())
+			{
+			case gui::DimensionValue::Unit::Point:
+				YGNodeStyleSetMargin(node, ygEdge, value.Value());
+				break;
+			case gui::DimensionValue::Unit::Percent:
+				YGNodeStyleSetMarginPercent(node, ygEdge, value.Value());
+				break;
+			case gui::DimensionValue::Unit::Auto:
+			default:
+				YGNodeStyleSetMarginAuto(node, ygEdge);
+				break;
+			}
+		}
+
+		/// 单边内边距写入 Yoga：LengthValue 只有像素 / 百分比两态
+		void ApplyPaddingEdge(YGNodeRef node, gui::Edge edge, const gui::LengthValue& value) noexcept
+		{
+			const YGEdge ygEdge = ToYogaEdge(edge);
+			if (value.IsPercent())
+			{
+				YGNodeStyleSetPaddingPercent(node, ygEdge, value.Value());
+			}
+			else
+			{
+				YGNodeStyleSetPadding(node, ygEdge, value.Value());
+			}
+		}
+
+		/// 单边内偏移写入 Yoga：Point 像素 / Percent 百分比 / Auto 不参与定位
+		void ApplyInsetEdge(YGNodeRef node, gui::Edge edge, const gui::DimensionValue& value) noexcept
+		{
+			const YGEdge ygEdge = ToYogaEdge(edge);
+			switch (value.Type())
+			{
+			case gui::DimensionValue::Unit::Point:
+				YGNodeStyleSetPosition(node, ygEdge, value.Value());
+				break;
+			case gui::DimensionValue::Unit::Percent:
+				YGNodeStyleSetPositionPercent(node, ygEdge, std::clamp(value.Value(), 0.0f, 100.0f));
+				break;
+			case gui::DimensionValue::Unit::Auto:
+			default:
+				YGNodeStyleSetPositionAuto(node, ygEdge);
+				break;
 			}
 		}
 
@@ -202,8 +223,6 @@ namespace gui
 			YGNodeSetMeasureFunc(m_yogaNode, &Control::YogaMeasureCallback);
 		}
 
-		ApplyContainerFlex(m_yogaNode);
-
 		ApplyStyle();
 	}
 
@@ -218,7 +237,7 @@ namespace gui
 
 		// 窗口先于控件树销毁时，合成视觉可能已经被关闭；
 		// 此时“从父视觉移除”已无意义，忽略 RO_E_CLOSED，避免析构期抛异常 terminate。
-		
+
 		if (const Visual parent = m_elementVisual.Parent())
 		{
 			parent.as<ContainerVisual>().Children().Remove(m_elementVisual);
@@ -369,9 +388,15 @@ namespace gui
 		}
 	}
 
-	void Control::VisitTree(const std::function<void(Control&)>& visitor)
+	void Control::VisitTree(const VisitTreeFun& visitor)
 	{
 		visitor(*this);
+	}
+
+	void Control::OnPrepareLayout()
+	{
+		// 默认无派生样式；容器（Panel / ScrollView / Card）override 这里，
+		// 把 flex 方向、对齐、overflow 等状态同步到 Yoga 节点
 	}
 
 	float Control::DpiScale() const noexcept
@@ -437,8 +462,8 @@ namespace gui
 	}
 
 	YGSize Control::YogaMeasureCallback(YGNodeConstRef node,
-	                                    float width, YGMeasureMode widthMode,
-	                                    float height, YGMeasureMode heightMode)
+		float width, YGMeasureMode widthMode,
+		float height, YGMeasureMode heightMode)
 	{
 		auto* control = static_cast<Control*>(YGNodeGetContext(node));
 		if (!control)
@@ -458,10 +483,6 @@ namespace gui
 	}
 
 	void Control::RenderOverride()
-	{
-	}
-
-	void Control::DispatchRender()
 	{
 	}
 
@@ -519,14 +540,14 @@ namespace gui
 
 		m_elementVisual.Size({ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) });
 		m_elementVisual.Offset(float3{
-			DipToPx(m_bounds.X + m_layoutTranslation.X, scale),
-			DipToPx(m_bounds.Y + m_layoutTranslation.Y, scale),
+			DipToPx(m_bounds.X + m_scrollOffset.X, scale),
+			DipToPx(m_bounds.Y + m_scrollOffset.Y, scale),
 			0.0f });
 		m_elementVisual.CenterPoint(float3{ m_elementVisual.Size().x * 0.5f, m_elementVisual.Size().y * 0.5f, 0.0f });
 
 		// 描边以几何路径为中心线：路径偏移半个线宽，长度也只收半个线宽，
 		// 这样描边外沿正好对齐控件边界（此前多减了一整个线宽，右边 / 下边会向内缩进一整条边框）
-		m_chromeGeometry.Offset({ DipToPx(m_border.Left * 0.5f, scale), DipToPx(m_border.Top * 0.5f, scale)});
+		m_chromeGeometry.Offset({ DipToPx(m_border.Left * 0.5f, scale), DipToPx(m_border.Top * 0.5f, scale) });
 		m_chromeGeometry.Size({
 			DipToPx(m_bounds.Width - m_border.Left * 0.5f - m_border.Right * 0.5f, scale),
 			DipToPx(m_bounds.Height - m_border.Top * 0.5f - m_border.Bottom * 0.5f, scale) });
@@ -563,19 +584,19 @@ namespace gui
 		OnLayoutApplied();
 	}
 
-	void Control::SetLayoutTranslation(Point value)
+	void Control::Scroll(Point offset)
 	{
-		if (m_layoutTranslation.X == value.X && m_layoutTranslation.Y == value.Y)
+		if (m_scrollOffset.X == offset.X && m_scrollOffset.Y == offset.Y)
 		{
 			return;
 		}
-		m_layoutTranslation = value;
+		m_scrollOffset = offset;
 		if (m_elementVisual)
 		{
 			const float scale = DpiScale();
 			m_elementVisual.Offset(float3{
-				DipToPx(m_bounds.X + value.X, scale),
-				DipToPx(m_bounds.Y + value.Y, scale), 0.0f });
+				DipToPx(m_bounds.X + offset.X, scale),
+				DipToPx(m_bounds.Y + offset.Y, scale), 0.0f });
 		}
 	}
 
@@ -607,16 +628,24 @@ namespace gui
 
 	const DependencyProperty& Control::FlexBasisProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"FlexBasis", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
+			L"FlexBasis",
+			DimensionValue::Auto(), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				if (std::isfinite(control.FlexBasis()))
+				const DimensionValue basis = control.FlexBasis();
+				switch (basis.Type())
 				{
-					YGNodeStyleSetFlexBasis(control.m_yogaNode, static_cast<float>(control.FlexBasis()));
-				}
-				else
-				{
+				case DimensionValue::Unit::Point:
+					YGNodeStyleSetFlexBasis(control.m_yogaNode, basis.Value());
+					break;
+				case DimensionValue::Unit::Percent:
+					YGNodeStyleSetFlexBasisPercent(control.m_yogaNode,
+						std::clamp(basis.Value(), 0.0f, 100.0f));
+					break;
+				case DimensionValue::Unit::Auto:
+				default:
 					YGNodeStyleSetFlexBasisAuto(control.m_yogaNode);
+					break;
 				}
 				control.InvalidateMeasure();
 			});
@@ -646,36 +675,11 @@ namespace gui
 	}
 	float Control::FlexShrink() const { return GetValue<float>(FlexShrinkProperty()); }
 
-	void Control::FlexBasis(double value)
+	void Control::FlexBasis(DimensionValue value)
 	{
 		SetValue(FlexBasisProperty(), value);
 	}
-	double Control::FlexBasis() const { return GetValue<double>(FlexBasisProperty()); }
-
-	const DependencyProperty& Control::FlexBasisPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"FlexBasisPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				if (std::isfinite(control.FlexBasisPercent()))
-				{
-					YGNodeStyleSetFlexBasisPercent(control.m_yogaNode,
-						static_cast<float>(std::clamp(control.FlexBasisPercent(), 0.0, 100.0)));
-				}
-				else
-				{
-					YGNodeStyleSetFlexBasisAuto(control.m_yogaNode);
-				}
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
-
-	void Control::FlexBasisPercent(double percent)
-	{
-		SetValue(FlexBasisPercentProperty(), NormalizePercent(percent));
-	}
-	double Control::FlexBasisPercent() const { return GetValue<double>(FlexBasisPercentProperty()); }
+	DimensionValue Control::FlexBasis() const { return GetValue<DimensionValue>(FlexBasisProperty()); }
 
 	void Control::AlignSelf(gui::FlexAlign value)
 	{
@@ -698,45 +702,19 @@ namespace gui
 		return p;
 	}
 
-	const DependencyProperty& Control::TopProperty()
+	const DependencyProperty& Control::InsetProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"Top", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+		static const DependencyProperty p = DependencyProperty::Register<DimensionThickness, Control>(
+			L"Inset",
+			DimensionThickness{ DimensionValue::Auto(), DimensionValue::Auto(),
+				DimensionValue::Auto(), DimensionValue::Auto() },
+			[](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				ApplyInset(control.m_yogaNode, YGEdgeTop, control.Top());
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
-
-	const DependencyProperty& Control::RightProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"Right", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				ApplyInset(control.m_yogaNode, YGEdgeRight, control.Right());
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
-
-	const DependencyProperty& Control::BottomProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"Bottom", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				ApplyInset(control.m_yogaNode, YGEdgeBottom, control.Bottom());
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
-
-	const DependencyProperty& Control::LeftProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"Left", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				ApplyInset(control.m_yogaNode, YGEdgeLeft, control.Left());
+				const DimensionThickness inset = control.GetValue<DimensionThickness>(InsetProperty());
+				ApplyInsetEdge(control.m_yogaNode, gui::Edge::Left, inset[gui::Edge::Left]);
+				ApplyInsetEdge(control.m_yogaNode, gui::Edge::Top, inset[gui::Edge::Top]);
+				ApplyInsetEdge(control.m_yogaNode, gui::Edge::Right, inset[gui::Edge::Right]);
+				ApplyInsetEdge(control.m_yogaNode, gui::Edge::Bottom, inset[gui::Edge::Bottom]);
 				control.InvalidateMeasure();
 			});
 		return p;
@@ -748,67 +726,17 @@ namespace gui
 	}
 	gui::PositionType Control::Position() const { return GetValue<gui::PositionType>(PositionProperty()); }
 
-	void Control::Top(double value) { SetValue(TopProperty(), value); }
-	double Control::Top() const { return GetValue<double>(TopProperty()); }
-	void Control::Right(double value) { SetValue(RightProperty(), value); }
-	double Control::Right() const { return GetValue<double>(RightProperty()); }
-	void Control::Bottom(double value) { SetValue(BottomProperty(), value); }
-	double Control::Bottom() const { return GetValue<double>(BottomProperty()); }
-	void Control::Left(double value) { SetValue(LeftProperty(), value); }
-	double Control::Left() const { return GetValue<double>(LeftProperty()); }
-
-	const DependencyProperty& Control::TopPercentProperty()
+	void Control::Inset(gui::Edge edge, DimensionValue value)
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"TopPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				ApplyInsetPercent(control.m_yogaNode, YGEdgeTop, control.TopPercent());
-				control.InvalidateMeasure();
-			});
-		return p;
+		DimensionThickness inset = GetValue<DimensionThickness>(InsetProperty());
+		inset[edge] = value;
+		SetValue(InsetProperty(), inset);
 	}
 
-	const DependencyProperty& Control::RightPercentProperty()
+	DimensionValue Control::Inset(gui::Edge edge) const
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"RightPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				ApplyInsetPercent(control.m_yogaNode, YGEdgeRight, control.RightPercent());
-				control.InvalidateMeasure();
-			});
-		return p;
+		return GetValue<DimensionThickness>(InsetProperty())[edge];
 	}
-
-	const DependencyProperty& Control::BottomPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"BottomPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				ApplyInsetPercent(control.m_yogaNode, YGEdgeBottom, control.BottomPercent());
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
-
-	const DependencyProperty& Control::LeftPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"LeftPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				ApplyInsetPercent(control.m_yogaNode, YGEdgeLeft, control.LeftPercent());
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
-
-	void Control::TopPercent(double percent) { SetValue(TopPercentProperty(), NormalizePercent(percent)); }
-	double Control::TopPercent() const { return GetValue<double>(TopPercentProperty()); }
-	void Control::RightPercent(double percent) { SetValue(RightPercentProperty(), NormalizePercent(percent)); }
-	double Control::RightPercent() const { return GetValue<double>(RightPercentProperty()); }
-	void Control::BottomPercent(double percent) { SetValue(BottomPercentProperty(), NormalizePercent(percent)); }
-	double Control::BottomPercent() const { return GetValue<double>(BottomPercentProperty()); }
-	void Control::LeftPercent(double percent) { SetValue(LeftPercentProperty(), NormalizePercent(percent)); }
-	double Control::LeftPercent() const { return GetValue<double>(LeftPercentProperty()); }
 
 	//====================================================================
 	// 坐标转换（沿父链实时计算，不缓存根坐标）
@@ -820,13 +748,13 @@ namespace gui
 		for (const Control* c = this; c != nullptr; c = c->m_parent)
 		{
 			// 本控件相对父内容区的偏移（含滚动容器施加的视觉平移）
-			origin.X += static_cast<float>(c->m_bounds.X + c->m_layoutTranslation.X);
-			origin.Y += static_cast<float>(c->m_bounds.Y + c->m_layoutTranslation.Y);
+			origin.X += static_cast<float>(c->m_bounds.X + c->m_scrollOffset.X);
+			origin.Y += static_cast<float>(c->m_bounds.Y + c->m_scrollOffset.Y);
 
 			// 本控件挂在父控件的内容视觉下，该视觉自身偏移了父控件的 border + padding
 			if (c->m_parent)
 			{
-				const Thickness parentPadding = c->m_parent->Padding();
+				const Thickness parentPadding = c->m_parent->m_padding;
 				const float parentBorder = c->m_parent->BorderThickness();
 				origin.X += parentBorder + static_cast<float>(parentPadding.Left);
 				origin.Y += parentBorder + static_cast<float>(parentPadding.Top);
@@ -960,182 +888,173 @@ namespace gui
 
 	const DependencyProperty& Control::WidthProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
 			L"Width",
-			NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			DimensionValue::Auto(), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				const double width = control.Width();
-				if (width > 0.0 && std::isfinite(width))
+				const DimensionValue width = control.Width();
+				switch (width.Type())
 				{
-					YGNodeStyleSetWidth(control.m_yogaNode, static_cast<float>(width));
-				}
-				else
-				{
+				case DimensionValue::Unit::Point:
+					YGNodeStyleSetWidth(control.m_yogaNode, width.Value());
+					break;
+				case DimensionValue::Unit::Percent:
+					YGNodeStyleSetWidthPercent(control.m_yogaNode, width.Value());
+					break;
+				case DimensionValue::Unit::Auto:
+				default:
 					YGNodeStyleSetWidthAuto(control.m_yogaNode);
+					break;
 				}
 				control.InvalidateMeasure();
-				});
+			});
 		return p;
 	}
 
 	const DependencyProperty& Control::HeightProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
 			L"Height",
-			NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			DimensionValue::Auto(), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				const double height = control.Height();
-				if (height > 0.0 && std::isfinite(height))
+				const DimensionValue height = control.Height();
+				switch (height.Type())
 				{
-					YGNodeStyleSetHeight(control.m_yogaNode, static_cast<float>(height));
-				}
-				else
-				{
+				case DimensionValue::Unit::Point:
+					YGNodeStyleSetHeight(control.m_yogaNode, height.Value());
+					break;
+				case DimensionValue::Unit::Percent:
+					YGNodeStyleSetHeightPercent(control.m_yogaNode, height.Value());
+					break;
+				case DimensionValue::Unit::Auto:
+				default:
 					YGNodeStyleSetHeightAuto(control.m_yogaNode);
+					break;
 				}
 				control.InvalidateMeasure();
-				});
+			});
 		return p;
 	}
 
 	const DependencyProperty& Control::MinWidthProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
 			L"MinWidth",
-			0.0, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			DimensionValue::Auto(), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetMinWidth(control.m_yogaNode, static_cast<float>(control.MinWidth()));
+				const DimensionValue minWidth = control.MinWidth();
+				switch (minWidth.Type())
+				{
+				case DimensionValue::Unit::Point:
+					YGNodeStyleSetMinWidth(control.m_yogaNode, minWidth.Value());
+					break;
+				case DimensionValue::Unit::Percent:
+					YGNodeStyleSetMinWidthPercent(control.m_yogaNode, minWidth.Value());
+					break;
+				case DimensionValue::Unit::Auto:
+				default:
+					YGNodeStyleSetMinWidth(control.m_yogaNode, YGUndefined);
+					break;
+				}
 				control.InvalidateMeasure();
-				});
+			});
 		return p;
 	}
 
 	const DependencyProperty& Control::MinHeightProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
 			L"MinHeight",
-			0.0, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			DimensionValue::Auto(), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetMinHeight(control.m_yogaNode, static_cast<float>(control.MinHeight()));
+				const DimensionValue minHeight = control.MinHeight();
+				switch (minHeight.Type())
+				{
+				case DimensionValue::Unit::Point:
+					YGNodeStyleSetMinHeight(control.m_yogaNode, minHeight.Value());
+					break;
+				case DimensionValue::Unit::Percent:
+					YGNodeStyleSetMinHeightPercent(control.m_yogaNode, minHeight.Value());
+					break;
+				case DimensionValue::Unit::Auto:
+				default:
+					YGNodeStyleSetMinHeight(control.m_yogaNode, YGUndefined);
+					break;
+				}
 				control.InvalidateMeasure();
-				});
+			});
 		return p;
 	}
 
 	const DependencyProperty& Control::MaxWidthProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
 			L"MaxWidth",
-			PositiveInfinity, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			DimensionValue::Auto(), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				const double maxWidth = control.MaxWidth();
-				YGNodeStyleSetMaxWidth(control.m_yogaNode,
-					std::isfinite(maxWidth) ? static_cast<float>(maxWidth) : YGUndefined);
+				const DimensionValue maxWidth = control.MaxWidth();
+				switch (maxWidth.Type())
+				{
+				case DimensionValue::Unit::Point:
+					YGNodeStyleSetMaxWidth(control.m_yogaNode, maxWidth.Value());
+					break;
+				case DimensionValue::Unit::Percent:
+					YGNodeStyleSetMaxWidthPercent(control.m_yogaNode, maxWidth.Value());
+					break;
+				case DimensionValue::Unit::Auto:
+				default:
+					YGNodeStyleSetMaxWidth(control.m_yogaNode, YGUndefined);
+					break;
+				}
 				control.InvalidateMeasure();
-				});
+			});
 		return p;
 	}
 
 	const DependencyProperty& Control::MaxHeightProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
 			L"MaxHeight",
-			PositiveInfinity, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			DimensionValue::Auto(), [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				const double maxHeight = control.MaxHeight();
-				YGNodeStyleSetMaxHeight(control.m_yogaNode,
-					std::isfinite(maxHeight) ? static_cast<float>(maxHeight) : YGUndefined);
-				control.InvalidateMeasure();
-				});
-		return p;
-	}
-
-	void Control::Width(double value) { SetValue(WidthProperty(), value); }
-	double Control::Width() const { return GetValue<double>(WidthProperty()); }
-
-	void Control::Height(double value) { SetValue(HeightProperty(), value); }
-	double Control::Height() const { return GetValue<double>(HeightProperty()); }
-
-	void Control::MinWidth(double value) { SetValue(MinWidthProperty(), value); }
-	double Control::MinWidth() const { return GetValue<double>(MinWidthProperty()); }
-
-	void Control::MinHeight(double value) { SetValue(MinHeightProperty(), value); }
-	double Control::MinHeight() const { return GetValue<double>(MinHeightProperty()); }
-
-	void Control::MaxWidth(double value) { SetValue(MaxWidthProperty(), value); }
-	double Control::MaxWidth() const { return GetValue<double>(MaxWidthProperty()); }
-
-	void Control::MaxHeight(double value) { SetValue(MaxHeightProperty(), value); }
-	double Control::MaxHeight() const { return GetValue<double>(MaxHeightProperty()); }
-
-	// 百分比尺寸与宽高比同样注册为依赖属性（NaN 表示未设置），
-	// 与像素尺寸共用同一套失效逻辑。
-
-	const DependencyProperty& Control::WidthPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"WidthPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetWidthPercent(control.m_yogaNode, static_cast<float>(control.WidthPercent()));
+				const DimensionValue maxHeight = control.MaxHeight();
+				switch (maxHeight.Type())
+				{
+				case DimensionValue::Unit::Point:
+					YGNodeStyleSetMaxHeight(control.m_yogaNode, maxHeight.Value());
+					break;
+				case DimensionValue::Unit::Percent:
+					YGNodeStyleSetMaxHeightPercent(control.m_yogaNode, maxHeight.Value());
+					break;
+				case DimensionValue::Unit::Auto:
+				default:
+					YGNodeStyleSetMaxHeight(control.m_yogaNode, YGUndefined);
+					break;
+				}
 				control.InvalidateMeasure();
 			});
 		return p;
 	}
 
-	const DependencyProperty& Control::HeightPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"HeightPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetHeightPercent(control.m_yogaNode, static_cast<float>(control.HeightPercent()));
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
+	void Control::Width(DimensionValue value) { SetValue(WidthProperty(), value); }
+	DimensionValue Control::Width() const { return GetValue<DimensionValue>(WidthProperty()); }
 
-	const DependencyProperty& Control::MinWidthPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"MinWidthPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetMinWidthPercent(control.m_yogaNode, static_cast<float>(control.MinWidthPercent()));
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
+	void Control::Height(DimensionValue value) { SetValue(HeightProperty(), value); }
+	DimensionValue Control::Height() const { return GetValue<DimensionValue>(HeightProperty()); }
 
-	const DependencyProperty& Control::MinHeightPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"MinHeightPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetMinHeightPercent(control.m_yogaNode, static_cast<float>(control.MinHeightPercent()));
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
+	void Control::MinWidth(DimensionValue value) { SetValue(MinWidthProperty(), value); }
+	DimensionValue Control::MinWidth() const { return GetValue<DimensionValue>(MinWidthProperty()); }
 
-	const DependencyProperty& Control::MaxWidthPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"MaxWidthPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetMaxWidthPercent(control.m_yogaNode, static_cast<float>(control.MaxWidthPercent()));
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
+	void Control::MinHeight(DimensionValue value) { SetValue(MinHeightProperty(), value); }
+	DimensionValue Control::MinHeight() const { return GetValue<DimensionValue>(MinHeightProperty()); }
 
-	const DependencyProperty& Control::MaxHeightPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
-			L"MaxHeightPercent", NaN, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetMaxHeightPercent(control.m_yogaNode, static_cast<float>(control.MaxHeightPercent()));
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
+	void Control::MaxWidth(DimensionValue value) { SetValue(MaxWidthProperty(), value); }
+	DimensionValue Control::MaxWidth() const { return GetValue<DimensionValue>(MaxWidthProperty()); }
+
+	void Control::MaxHeight(DimensionValue value) { SetValue(MaxHeightProperty(), value); }
+	DimensionValue Control::MaxHeight() const { return GetValue<DimensionValue>(MaxHeightProperty()); }
+
+	// 宽高比同样注册为依赖属性（NaN 表示未设置）。
 
 	const DependencyProperty& Control::AspectRatioProperty()
 	{
@@ -1150,60 +1069,6 @@ namespace gui
 		return p;
 	}
 
-	void Control::WidthPercent(double percent)
-	{
-		const double value = NormalizePercent(percent);
-		const double current = WidthPercent();
-		if ((std::isnan(current) && std::isnan(value)) || current == value) return;
-		SetValue(WidthPercentProperty(), value);
-	}
-	double Control::WidthPercent() const { return GetValue<double>(WidthPercentProperty()); }
-
-	void Control::HeightPercent(double percent)
-	{
-		const double value = NormalizePercent(percent);
-		const double current = HeightPercent();
-		if ((std::isnan(current) && std::isnan(value)) || current == value) return;
-		SetValue(HeightPercentProperty(), value);
-	}
-	double Control::HeightPercent() const { return GetValue<double>(HeightPercentProperty()); }
-
-	void Control::MinWidthPercent(double percent)
-	{
-		const double value = NormalizePercent(percent);
-		const double current = MinWidthPercent();
-		if ((std::isnan(current) && std::isnan(value)) || current == value) return;
-		SetValue(MinWidthPercentProperty(), value);
-	}
-	double Control::MinWidthPercent() const { return GetValue<double>(MinWidthPercentProperty()); }
-
-	void Control::MinHeightPercent(double percent)
-	{
-		const double value = NormalizePercent(percent);
-		const double current = MinHeightPercent();
-		if ((std::isnan(current) && std::isnan(value)) || current == value) return;
-		SetValue(MinHeightPercentProperty(), value);
-	}
-	double Control::MinHeightPercent() const { return GetValue<double>(MinHeightPercentProperty()); }
-
-	void Control::MaxWidthPercent(double percent)
-	{
-		const double value = NormalizePercent(percent);
-		const double current = MaxWidthPercent();
-		if ((std::isnan(current) && std::isnan(value)) || current == value) return;
-		SetValue(MaxWidthPercentProperty(), value);
-	}
-	double Control::MaxWidthPercent() const { return GetValue<double>(MaxWidthPercentProperty()); }
-
-	void Control::MaxHeightPercent(double percent)
-	{
-		const double value = NormalizePercent(percent);
-		const double current = MaxHeightPercent();
-		if ((std::isnan(current) && std::isnan(value)) || current == value) return;
-		SetValue(MaxHeightPercentProperty(), value);
-	}
-	double Control::MaxHeightPercent() const { return GetValue<double>(MaxHeightPercentProperty()); }
-
 	void Control::AspectRatio(double value)
 	{
 		const double ratio = (std::isfinite(value) && value > 0.0) ? value : NaN;
@@ -1217,106 +1082,40 @@ namespace gui
 
 	const DependencyProperty& Control::MarginProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<Thickness, Control>(
+		static const DependencyProperty p = DependencyProperty::Register<DimensionThickness, Control>(
 			L"Margin",
-			Thickness{}, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			DimensionThickness{ DimensionValue::Point(0.0f), DimensionValue::Point(0.0f),
+				DimensionValue::Point(0.0f), DimensionValue::Point(0.0f) },
+			[](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				const Thickness margin = control.Margin();
-				YGNodeStyleSetMargin(control.m_yogaNode, YGEdgeLeft, margin.Left);
-				YGNodeStyleSetMargin(control.m_yogaNode, YGEdgeTop, margin.Top);
-				YGNodeStyleSetMargin(control.m_yogaNode, YGEdgeRight, margin.Right);
-				YGNodeStyleSetMargin(control.m_yogaNode, YGEdgeBottom, margin.Bottom);
-				control.InvalidateMeasure();
-				});
-		return p;
-	}
-
-
-	void Control::Margin(Thickness value) { SetValue(MarginProperty(), value); }
-	Thickness Control::Margin() const { return GetValue<Thickness>(MarginProperty()); }
-
-	const DependencyProperty& Control::MarginPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<Thickness, Control>(
-			L"MarginPercent",
-			Thickness{}, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				const Thickness margin = control.MarginPercent();
-				YGNodeStyleSetMarginPercent(control.m_yogaNode, YGEdgeLeft, margin.Left);
-				YGNodeStyleSetMarginPercent(control.m_yogaNode, YGEdgeTop, margin.Top);
-				YGNodeStyleSetMarginPercent(control.m_yogaNode, YGEdgeRight, margin.Right);
-				YGNodeStyleSetMarginPercent(control.m_yogaNode, YGEdgeBottom, margin.Bottom);
+				const DimensionThickness margin = control.GetValue<DimensionThickness>(MarginProperty());
+				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Left, margin[gui::Edge::Left]);
+				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Top, margin[gui::Edge::Top]);
+				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Right, margin[gui::Edge::Right]);
+				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Bottom, margin[gui::Edge::Bottom]);
 				control.InvalidateMeasure();
 			});
 		return p;
 	}
 
-	void Control::MarginPercent(gui::Thickness value) { SetValue(MarginPercentProperty(), value); }
-	gui::Thickness Control::MarginPercent() const { return GetValue<Thickness>(MarginPercentProperty()); }
+	void Control::Margin(DimensionThickness value) { SetValue(MarginProperty(), value); }
 
-	void Control::MarginLeft(float value)
+	DimensionThickness Control::Margin() const
 	{
-		Thickness margin = Margin();
-		if (margin.Left == value) return;
-		margin.Left = value;
-		Margin(margin);
-	}
-	float Control::MarginLeft() const { return Margin().Left; }
-
-	void Control::MarginTop(float value)
-	{
-		Thickness margin = Margin();
-		if (margin.Top == value) return;
-		margin.Top = value;
-		Margin(margin);
-	}
-	float Control::MarginTop() const { return Margin().Top; }
-
-	void Control::MarginRight(float value)
-	{
-		Thickness margin = Margin();
-		if (margin.Right == value) return;
-		margin.Right = value;
-		Margin(margin);
-	}
-	float Control::MarginRight() const { return Margin().Right; }
-
-	void Control::MarginBottom(float value)
-	{
-		Thickness margin = Margin();
-		if (margin.Bottom == value) return;
-		margin.Bottom = value;
-		Margin(margin);
-	}
-	float Control::MarginBottom() const { return Margin().Bottom; }
-
-	void Control::MarginHorizontal(float value)
-	{
-		Thickness margin = Margin();
-		if (margin.Left == value && margin.Right == value) return;
-		margin.Left = value;
-		margin.Right = value;
-		Margin(margin);
+		return GetValue<DimensionThickness>(MarginProperty());
 	}
 
-	void Control::MarginVertical(float value)
+	void Control::Margin(gui::Edge edge, DimensionValue value)
 	{
-		Thickness margin = Margin();
-		if (margin.Top == value && margin.Bottom == value) return;
-		margin.Top = value;
-		margin.Bottom = value;
-		Margin(margin);
+		DimensionThickness margin = GetValue<DimensionThickness>(MarginProperty());
+		margin[edge] = value;
+		SetValue(MarginProperty(), margin);
 	}
 
-	void Control::MarginLeftAuto() { YGNodeStyleSetMarginAuto(m_yogaNode, YGEdgeLeft); InvalidateMeasure(); }
-	void Control::MarginTopAuto() { YGNodeStyleSetMarginAuto(m_yogaNode, YGEdgeTop); InvalidateMeasure(); }
-	void Control::MarginRightAuto() { YGNodeStyleSetMarginAuto(m_yogaNode, YGEdgeRight); InvalidateMeasure(); }
-	void Control::MarginBottomAuto() { YGNodeStyleSetMarginAuto(m_yogaNode, YGEdgeBottom); InvalidateMeasure(); }
-
-	bool Control::MarginLeftIsAuto() const { return YGNodeStyleGetMargin(m_yogaNode, YGEdgeLeft).unit == YGUnitAuto; }
-	bool Control::MarginTopIsAuto() const { return YGNodeStyleGetMargin(m_yogaNode, YGEdgeTop).unit == YGUnitAuto; }
-	bool Control::MarginRightIsAuto() const { return YGNodeStyleGetMargin(m_yogaNode, YGEdgeRight).unit == YGUnitAuto; }
-	bool Control::MarginBottomIsAuto() const { return YGNodeStyleGetMargin(m_yogaNode, YGEdgeBottom).unit == YGUnitAuto; }
+	DimensionValue Control::Margin(gui::Edge edge) const
+	{
+		return GetValue<DimensionThickness>(MarginProperty())[edge];
+	}
 
 	//==================== 视觉样式 ====================
 
@@ -1333,7 +1132,7 @@ namespace gui
 				{
 					control.m_elementVisual.IsVisible(control.Visibility() == gui::Visibility::Visible);
 				}
-				});
+			});
 		return p;
 	}
 
@@ -1351,7 +1150,7 @@ namespace gui
 				control.SetPseudoClass(PseudoClass::Disabled, !enabled);
 				control.SetPseudoClass(PseudoClass::PointerOver, enabled);
 				control.SetPseudoClass(PseudoClass::Pressed, enabled);
-				});
+			});
 		return p;
 	}
 
@@ -1375,7 +1174,7 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<gui::Overflow, Control>(
 			L"Overflow",
-			gui::Overflow::Visible, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			gui::Overflow::Hidden, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				const gui::Overflow overflow = control.Overflow();
 				YGNodeStyleSetOverflow(control.m_yogaNode, ToYogaOverflow(overflow));
@@ -1407,18 +1206,6 @@ namespace gui
 
 	void Control::ZIndex(int value) { SetValue(ZIndexProperty(), value); }
 	int Control::ZIndex() const { return GetValue<int>(ZIndexProperty()); }
-
-	const DependencyProperty& Control::DirectionProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::Direction, Control>(
-			L"Direction",
-			gui::Direction::Inherit, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetDirection(control.m_yogaNode, ToYogaDirection(control.Direction()));
-				control.InvalidateMeasure();
-			});
-		return p;
-	}
 
 	const DependencyProperty& Control::BoxSizingProperty()
 	{
@@ -1454,9 +1241,6 @@ namespace gui
 		return p;
 	}
 
-	void Control::Direction(gui::Direction value) { SetValue(DirectionProperty(), value); }
-	gui::Direction Control::Direction() const { return GetValue<gui::Direction>(DirectionProperty()); }
-
 	void Control::BoxSizing(gui::BoxSizing value) { SetValue(BoxSizingProperty(), value); }
 	gui::BoxSizing Control::BoxSizing() const { return GetValue<gui::BoxSizing>(BoxSizingProperty()); }
 
@@ -1474,39 +1258,22 @@ namespace gui
 
 	const DependencyProperty& Control::PaddingProperty()
 	{
-		static const DependencyProperty p = DependencyProperty::Register<Thickness, Control>(
+		static const DependencyProperty p = DependencyProperty::Register<LengthThickness, Control>(
 			L"Padding",
-			Thickness{}, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			LengthThickness{ LengthValue::Point(0.0f), LengthValue::Point(0.0f),
+				LengthValue::Point(0.0f), LengthValue::Point(0.0f) },
+			[](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				// Yoga 默认 border-box：width 含 padding + border，与 WinUI 的元素尺寸语义一致。
-				const Thickness padding = control.Padding();
-				YGNodeStyleSetPadding(control.m_yogaNode, YGEdgeLeft, padding.Left);
-				YGNodeStyleSetPadding(control.m_yogaNode, YGEdgeTop, padding.Top);
-				YGNodeStyleSetPadding(control.m_yogaNode, YGEdgeRight, padding.Right);
-				YGNodeStyleSetPadding(control.m_yogaNode, YGEdgeBottom, padding.Bottom);
-				control.InvalidateMeasure();
-				});
-		return p;
-	}
-
-	const DependencyProperty& Control::PaddingPercentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<Thickness, Control>(
-			L"PaddingPercent",
-			Thickness{}, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				const Thickness padding = control.PaddingPercent();
-				YGNodeStyleSetPaddingPercent(control.m_yogaNode, YGEdgeLeft, padding.Left);
-				YGNodeStyleSetPaddingPercent(control.m_yogaNode, YGEdgeTop, padding.Top);
-				YGNodeStyleSetPaddingPercent(control.m_yogaNode, YGEdgeRight, padding.Right);
-				YGNodeStyleSetPaddingPercent(control.m_yogaNode, YGEdgeBottom, padding.Bottom);
+				const LengthThickness padding = control.Padding();
+				ApplyPaddingEdge(control.m_yogaNode, gui::Edge::Left, padding[gui::Edge::Left]);
+				ApplyPaddingEdge(control.m_yogaNode, gui::Edge::Top, padding[gui::Edge::Top]);
+				ApplyPaddingEdge(control.m_yogaNode, gui::Edge::Right, padding[gui::Edge::Right]);
+				ApplyPaddingEdge(control.m_yogaNode, gui::Edge::Bottom, padding[gui::Edge::Bottom]);
 				control.InvalidateMeasure();
 			});
 		return p;
 	}
-
-	void Control::PaddingPercent(gui::Thickness value) { SetValue(PaddingPercentProperty(), value); }
-	gui::Thickness Control::PaddingPercent() const { return GetValue<Thickness>(PaddingPercentProperty()); }
 
 	const DependencyProperty& Control::BorderThicknessProperty()
 	{
@@ -1534,7 +1301,7 @@ namespace gui
 				{
 					control.m_chromeShape.StrokeMiterLimit(bt);
 				}
-				});
+			});
 		return p;
 	}
 
@@ -1542,14 +1309,14 @@ namespace gui
 	{
 		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
 			L"ClipToBounds",
-			false, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+			true, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				if (control.IsAttached())
 				{
 					// 纯视觉属性，尺寸没变，不需要重排，直接同步裁剪
 					control.SyncClip();
 				}
-				});
+			});
 		return p;
 	}
 
@@ -1564,7 +1331,7 @@ namespace gui
 					// 纯视觉属性，不触发重排
 					control.SyncCornerRadius();
 				}
-				});
+			});
 		return p;
 	}
 
@@ -1575,8 +1342,8 @@ namespace gui
 	}
 	std::wstring Control::Name() const { return GetValue<std::wstring>(NameProperty()); }
 
-	void Control::Padding(gui::Thickness value) { SetValue(PaddingProperty(), value); }
-	gui::Thickness Control::Padding() const { return GetValue<Thickness>(PaddingProperty()); }
+	void Control::Padding(LengthThickness value) { SetValue(PaddingProperty(), value); }
+	LengthThickness Control::Padding() const { return GetValue<LengthThickness>(PaddingProperty()); }
 
 	void Control::BorderThickness(float value) { SetValue(BorderThicknessProperty(), value); }
 	float Control::BorderThickness() const { return GetValue<float>(BorderThicknessProperty()); }

@@ -70,8 +70,10 @@ namespace gui
         void Overlay(bool value);
         bool Overlay() const noexcept { return m_overlay; }
 
+        std::span<const std::shared_ptr<Control>> Children() const override;
+
     protected:
-        void ApplyContainerFlex(YGNodeRef node) override;
+        void OnPrepareLayout() override;
         /// 布局完成：子元素边框盒发生变化，命中索引需要重建
         void OnLayoutApplied() override;
         /// 子元素 ZIndex 变化：重排视觉叠放并让命中顺序失效

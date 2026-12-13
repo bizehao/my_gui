@@ -35,7 +35,7 @@ namespace
 
 VirtualListView::VirtualListView()
 {
-    MinHeight(100.0f);
+    MinHeight(DimensionValue::Point(100.0f));
     ControlStyle style;
     //style.normal.ClipToBounds(true);
     Style(std::move(style));
@@ -201,7 +201,7 @@ void VirtualListView::ScrollOffset(float value)
 
 float VirtualListView::ViewportHeight() const
 {
-    return static_cast<float>(ActualHeight() - Padding().Top - Padding().Bottom);
+    return static_cast<float>(ActualHeight() - m_padding.Top - m_padding.Bottom);
 }
 
 float VirtualListView::ContentHeight() const
@@ -302,7 +302,7 @@ float VirtualListView::ScrollFromThumbY(float y, const ScrollBar &bar) const
 
 void VirtualListView::RenderOverride()
 {
-    const auto pad = Padding();
+    const auto pad = m_padding;
     const float contentW = std::max(0.0f, static_cast<float>(ActualWidth()) - pad.Left - pad.Right);
     const float contentH = std::max(0.0f, static_cast<float>(ActualHeight()) - pad.Top - pad.Bottom);
     if (contentW <= 0.f || contentH <= 0.f)

@@ -19,64 +19,6 @@
 #include <winrt/Windows.UI.Composition.Desktop.h>
 #include <winrt/Windows.UI.Composition.Diagnostics.h>
 
-// 自定义 streambuf，转发到 OutputDebugStringW
-class DebugOutBuf : public std::wstreambuf
-{
-protected:
-	// 溢出时调用
-	int_type overflow(int_type c) override
-	{
-		if (c != WEOF)
-		{
-			wchar_t ch = static_cast<wchar_t>(c);
-			buf += ch;
-			// 遇到换行就输出，也可以改成满缓冲区输出
-			if (ch == L'\n')
-			{
-				flush();
-			}
-		}
-		return c;
-	}
-
-	// 同步刷新
-	int sync() override
-	{
-		flush();
-		return 0;
-	}
-
-private:
-	std::wstring buf;
-	void flush()
-	{
-		if (!buf.empty())
-		{
-			OutputDebugStringW(buf.c_str());
-			buf.clear();
-		}
-	}
-};
-
-// 全局实例
-static DebugOutBuf g_debug_buf;
-
-// 接管 wcout
-void hook_wcout_to_debug()
-{
-	std::wcout.rdbuf(&g_debug_buf);
-}
-
-// 恢复原始 wcout（可选）
-std::wstreambuf* g_original_wcout_buf = nullptr;
-void restore_wcout()
-{
-	if (g_original_wcout_buf)
-	{
-		std::wcout.rdbuf(g_original_wcout_buf);
-	}
-}
-
 using namespace gui::ui;
 using namespace winrt;
 using namespace winrt::Windows::Foundation;
@@ -95,9 +37,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	std::any aa = bptr;
 	auto p1 = std::any_cast<std::shared_ptr<A>>(aa);*/
 
-	// 先保存原始缓冲区，方便恢复
-	g_original_wcout_buf = std::wcout.rdbuf();
-	hook_wcout_to_debug();
+	gui::hook_wcout_to_debug();
 
 	gui::App::Init();
 	gui::App& app = gui::App::Get();
@@ -117,10 +57,15 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	auto stackPanel = std::make_shared<gui::Panel>();
 	stackPanel->FlexDirection(gui::FlexDirection::Column);
 	stackPanel->RowGap(0.0f);
-	stackPanel->Width(200);
-	stackPanel->Height(200);
-	stackPanel->Margin(gui::Thickness{20,20,20,20});
-	stackPanel->Padding(gui::Thickness{ 10 });
+	//stackPanel->Width(gui::DimensionValue::Auto()); //Point(200)
+	//stackPanel->Height(gui::DimensionValue::Auto()); //Point(200)
+	stackPanel->Width(gui::DimensionValue::Point(200)); //Point(200)
+	stackPanel->Height(gui::DimensionValue::Point(796)); //Point(200)
+	{
+		const auto margin = gui::DimensionValue::Point(20);
+		stackPanel->Margin(gui::DimensionThickness{ margin, margin, margin, margin });
+	}
+	stackPanel->Padding(gui::LengthThickness::All(gui::LengthValue::Point(10)));
 
 	stackPanel->BorderThickness(10);
 	//stackPanel->AlignSelf(gui::FlexAlign::Center);
@@ -132,7 +77,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 	//	Name(L"TestRect").
 	//	Corner(4).
 	//	Border(4, "#FF23F2").
-	//	Margin(gui::Thickness{ 10 }).
+	//	Margin(DimensionValue::Point(10)).
 	//	Size(40, 40).//Center().
 	//	Background("#20F90000");
 	//stackPanel->AddChild(rect);
@@ -182,6 +127,9 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		.Size(400, 800)
 		.Border(2, "#93FFF2")
 		.Content(stackPanel);
+
+	scrollview->VerticalScrollMode(gui::ScrollMode::Enabled);
+	scrollview->VerticalScrollBarVisibility(gui::ScrollBarVisibility::Visible);
 
 	wnd.RootPanel()->AddChild(scrollview);
 #endif 
@@ -260,7 +208,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 
 	int exitCode = app.Run();
 
-	restore_wcout();
+	gui::restore_wcout();
 
 	return exitCode;
 }

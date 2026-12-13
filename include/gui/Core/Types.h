@@ -4,6 +4,7 @@
 #include <winrt/Windows.UI.h>
 
 #include <cstdint>
+#include <cassert>
 #include <cmath>
 #include <string>
 
@@ -84,14 +85,6 @@ namespace gui
         Visible,
         Hidden,
         Scroll,
-    };
-
-    /// 布局方向（对应 RN direction / Yoga direction）
-    enum class Direction
-    {
-        Inherit, ///< 继承父节点（默认）
-        LTR,
-        RTL,
     };
 
     /// 盒模型尺寸计算方式（对应 CSS box-sizing）
@@ -192,4 +185,196 @@ namespace gui
         /// 置为 true 表示事件已被处理
         bool Handled = false;
     };
+
+    struct LengthValue
+    {
+        enum class Unit
+        {
+            Point,   ///< 数值（DIP）
+            Percent, ///< 百分比（0..100，相对父内容区）
+        };
+
+        static constexpr LengthValue Point(float value) noexcept { return LengthValue{ Unit::Point, value }; }
+
+        static LengthValue Percent(float value) noexcept
+        {
+            assert(value >= 0.0f && value <= 100.0f);
+            return LengthValue{ Unit::Percent, value };
+        }
+
+        Unit Type() const noexcept { return m_type; }
+        float Value() const noexcept { return m_value; }
+
+        bool IsPercent() const noexcept { return m_type == Unit::Percent; }
+
+        constexpr bool operator==(const LengthValue& other) const noexcept
+        {
+            return m_type == other.m_type && m_value == other.m_value;
+        }
+
+    private:
+        constexpr LengthValue(Unit type, float value) noexcept : m_type{ type }, m_value{ value } {}
+
+        Unit m_type;
+        float m_value;
+    };
+
+    /// 尺寸值：Auto / 像素 / 百分比（0..100）三态，对应 RN 的 width: auto | 100 | '50%'
+    struct DimensionValue
+    {
+        enum class Unit
+        {
+            Auto,    ///< 由内容或父容器决定
+            Point,   ///< 数值（DIP）
+            Percent, ///< 百分比（0..100，相对父内容区）
+        };
+
+        // 从 LengthValue 隐式/显式转换，让 padding 直接吃 DimensionValue 的 Point/Percent
+        DimensionValue(LengthValue l)
+            : m_type(l.Type() == LengthValue::Unit::Percent ? Unit::Percent : Unit::Point)
+            , m_value(l.Value())
+        {
+        }
+
+        static constexpr DimensionValue Auto() noexcept { return DimensionValue{ Unit::Auto, 0.0f }; }
+
+        static constexpr DimensionValue Point(float value) noexcept { return DimensionValue{ Unit::Point, value }; }
+
+        static DimensionValue Percent(float value) noexcept
+        {
+            assert(value >= 0.0f && value <= 100.0f);
+            return DimensionValue{ Unit::Percent, value };
+        }
+
+        Unit Type() const noexcept { return m_type; }
+        float Value() const noexcept { return m_value; }
+
+        bool IsAuto() const noexcept { return m_type == Unit::Auto; }
+        bool IsPercent() const noexcept { return m_type == Unit::Percent; }
+
+        constexpr bool operator==(const DimensionValue &other) const noexcept
+        {
+            return m_type == other.m_type && m_value == other.m_value;
+        }
+
+    private:
+        constexpr DimensionValue(Unit type, float value) noexcept : m_type{ type }, m_value{ value } {}
+
+        Unit m_type;
+        float m_value;
+    };
+
+    /// 盒模型四边
+    enum class Edge
+    {
+        Left,
+        Top,
+        Right,
+        Bottom,
+    };
+
+    /// 四边尺寸值（每边都是 Auto / 像素 / 百分比三态）
+    struct LengthThickness
+    {
+        constexpr LengthThickness(LengthValue left, LengthValue top, LengthValue right, LengthValue bottom)
+            :m_left{ left }, m_top{ top }, m_right{ right }, m_bottom{ bottom }
+        {
+        }
+
+        constexpr LengthValue& operator[](Edge edge) noexcept
+        {
+            switch (edge)
+            {
+            case Edge::Top:    return m_top;
+            case Edge::Right:  return m_right;
+            case Edge::Bottom: return m_bottom;
+            case Edge::Left:
+            default:           return m_left;
+            }
+        }
+
+        constexpr const LengthValue& operator[](Edge edge) const noexcept
+        {
+            switch (edge)
+            {
+            case Edge::Top:    return m_top;
+            case Edge::Right:  return m_right;
+            case Edge::Bottom: return m_bottom;
+            case Edge::Left:
+            default:           return m_left;
+            }
+        }
+
+        constexpr bool operator==(const LengthThickness& other) const noexcept
+        {
+            return m_left == other.m_left && m_top == other.m_top && m_right == other.m_right && m_bottom == other.m_bottom;
+        }
+        constexpr bool operator!=(const LengthThickness& other) const noexcept { return !(*this == other); }
+
+        /// 四边取同一个值
+        static constexpr LengthThickness All(LengthValue value) noexcept
+        {
+            return LengthThickness{ value, value, value, value };
+        }
+
+    private:
+        LengthValue m_left;
+        LengthValue m_top;
+        LengthValue m_right;
+        LengthValue m_bottom;
+    };
+
+    /// 四边尺寸值（每边都是 Auto / 像素 / 百分比三态）
+    struct DimensionThickness
+    {
+        constexpr DimensionThickness(DimensionValue left, DimensionValue top, DimensionValue right, DimensionValue bottom)
+            :m_left{ left }, m_top{ top }, m_right{ right }, m_bottom{ bottom }
+        {
+        }
+
+        constexpr DimensionValue& operator[](Edge edge) noexcept
+        {
+            switch (edge)
+            {
+            case Edge::Top:    return m_top;
+            case Edge::Right:  return m_right;
+            case Edge::Bottom: return m_bottom;
+            case Edge::Left:
+            default:           return m_left;
+            }
+        }
+
+        constexpr const DimensionValue& operator[](Edge edge) const noexcept
+        {
+            switch (edge)
+            {
+            case Edge::Top:    return m_top;
+            case Edge::Right:  return m_right;
+            case Edge::Bottom: return m_bottom;
+            case Edge::Left:
+            default:           return m_left;
+            }
+        }
+
+        /// 四边取同一个值
+        static constexpr DimensionThickness All(DimensionValue value) noexcept
+        {
+            return DimensionThickness{ value, value, value, value };
+        }
+        
+        constexpr bool operator==(const DimensionThickness& other) const noexcept
+        {
+            return m_left == other.m_left && m_top == other.m_top && m_right == other.m_right && m_bottom == other.m_bottom;
+        }
+        constexpr bool operator!=(const DimensionThickness& other) const noexcept { return !(*this == other); }
+
+    private:
+        DimensionValue m_left;
+        DimensionValue m_top;
+        DimensionValue m_right;
+        DimensionValue m_bottom;
+    };
+
+    
+
 } // namespace gui

@@ -1,5 +1,5 @@
 //====================================================================
-//  ScrollView 演示：长列表内容 + 视口裁剪 + 滚动条 / 滚轮 / 拖拽
+//  ScrollView 演示：横向 / 纵向同时滚动
 //====================================================================
 
 #include <gui/Core/App.h>
@@ -15,7 +15,9 @@ namespace
 	gui::ui::FlexNode MakeSection(int index)
 	{
 		return Flex_(gui::FlexDirection::Column, 6)
-			.Padding(gui::Thickness{ 16, 12, 16, 12 })
+			.Padding(gui::LengthThickness{
+				gui::LengthValue::Point(16), gui::LengthValue::Point(12),
+				gui::LengthValue::Point(16), gui::LengthValue::Point(12) })
 			.Background("#FFFFFFFF")
 			.Corner(10)
 			.Border(1, "#FFE5E7EB")
@@ -37,10 +39,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	wnd.SetSize(860, 660);
 	wnd.SetCenter();
 
-	auto info = Text_(L"offset = 0 px").FontSize(12).Foreground("#FF6B7280");
+	auto info = Text_(L"X = 0 px, Y = 0 px").FontSize(12).Foreground("#FF6B7280");
 
-	// 内容：30 张卡片，总高度远超视口
-	auto content = Flex_(gui::FlexDirection::Column, 10);
+	// 内容宽度和高度都超过视口，验证两个方向能否独立滚动
+	auto content = Flex_(gui::FlexDirection::Column, 10).Width(1200);
 	content.Padding(20);
 	content.self->Name(L"content");
 	for (int i = 0; i < 30; ++i)
@@ -49,12 +51,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	}
 
 	auto scrollNode = ScrollView_()
+		.HorizontalScrollMode(gui::ScrollMode::Enabled)
 		.VerticalScrollMode(gui::ScrollMode::Enabled)
-		.VerticalScrollBarVisibility(gui::ScrollBarVisibility::Auto)
+		.HorizontalScrollBarVisibility(gui::ScrollBarVisibility::Visible)
+		.VerticalScrollBarVisibility(gui::ScrollBarVisibility::Visible)
 		.Content(content)
-		.OnViewChanged([info](double, double verticalOffset)
+		.OnViewChanged([info](double horizontalOffset, double verticalOffset)
 		{
-			info.self->Text(std::format(L"offset = {:.0f} px", verticalOffset));
+			info.self->Text(std::format(L"X = {:.0f} px, Y = {:.0f} px", horizontalOffset, verticalOffset));
 		});
 	scrollNode.self->Name(L"scroll");
 
@@ -66,7 +70,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		});
 	headerRow.self->Name(L"header");
 
-	auto footer = Text_(L"滚轮滚动 / 拖动右侧滚动条 / 点击轨道翻页").FontSize(12).Foreground("#FF9CA3AF");
+	auto footer = Text_(L"拖动底部滚动条测试横向滚动；拖动右侧滚动条测试纵向滚动").FontSize(12).Foreground("#FF9CA3AF");
 	footer.self->Name(L"footer");
 
 	auto root = Flex_(gui::FlexDirection::Column, 12)
@@ -75,7 +79,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		.Children({
 			headerRow,
 			FlexItem(scrollNode).Grow(1),
-			//footer,
+			footer,
 		});
 	root.self->Name(L"root");
 

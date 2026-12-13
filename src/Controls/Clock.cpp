@@ -23,8 +23,8 @@ namespace gui
     Clock::Clock()
     {
         // 默认 180x180 的正方形表盘；调用方可用 Size/Width/Height 覆盖
-        Width(180.0);
-        Height(180.0);
+        Width(DimensionValue::Point(180.0f));
+        Height(DimensionValue::Point(180.0f));
     }
 
     Clock::~Clock()

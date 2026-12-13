@@ -15,7 +15,7 @@ namespace gui
 
     SelectableControl::SelectableControl()
     {
-        MinHeight(fluent::CheckGlyphSize);
+        MinHeight(DimensionValue::Point(fluent::CheckGlyphSize));
     }
 
     SelectableControl::~SelectableControl() = default;
@@ -222,7 +222,7 @@ namespace gui
 
     void SelectableControl::RenderOverride()
     {
-        const auto pad = Padding();
+        const auto pad = m_padding;
         const float contentW = std::max(0.0f,
             static_cast<float>(ActualWidth()) - static_cast<float>(pad.Left + pad.Right));
         const float contentH = std::max(0.0f,

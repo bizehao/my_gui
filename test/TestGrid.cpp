@@ -38,7 +38,9 @@ namespace
 			.Background("#FFFFFFFF")
 			.Corner(12)
 			.Border(1, "#FFE5E7EB")
-			.Padding(gui::Thickness{ 16, 12, 16, 12 })
+			.Padding(gui::LengthThickness{
+				gui::LengthValue::Point(16), gui::LengthValue::Point(12),
+				gui::LengthValue::Point(16), gui::LengthValue::Point(12) })
 			.Shadow(14.0f, 0.10f, 4.0f)
 			.Children({
 				FlexItem(Flex_(gui::FlexDirection::Column, 2)
@@ -100,7 +102,9 @@ namespace
 		return Flex_(gui::FlexDirection::Row, 8)
 			.Background("#FFFFFFFF")
 			.Corner(10)
-			.Padding(gui::Thickness{ 14, 10, 14, 10 })
+			.Padding(gui::LengthThickness{
+				gui::LengthValue::Point(14), gui::LengthValue::Point(10),
+				gui::LengthValue::Point(14), gui::LengthValue::Point(10) })
 			.Children({
 				Caption(L"Footer"),
 				Caption(L"由外层 Column 的 flexGrow 决定"),

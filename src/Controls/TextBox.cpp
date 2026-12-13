@@ -192,7 +192,7 @@ namespace gui
     float TextBox::ContentW() const
     {
         if (!IsAttached()) return 0.f;
-        auto pad = Padding();
+        auto pad = m_padding;
         const float border2 = BorderThickness() * 2.0f;
         const float totalW = static_cast<float>(ActualWidth());
         return std::max(0.f, totalW - border2 - (pad.Left + pad.Right));
@@ -201,7 +201,7 @@ namespace gui
     float TextBox::ContentH() const
     {
         if (!IsAttached()) return 0.f;
-        auto pad = Padding();
+        auto pad = m_padding;
         const float border2 = BorderThickness() * 2.0f;
         const float totalH = static_cast<float>(ActualHeight());
         return std::max(0.f, totalH - border2 - (pad.Top + pad.Bottom));
@@ -310,7 +310,7 @@ namespace gui
     int TextBox::HitTextIndex(Point pointInRoot) const
     {
         if (!m_textLayout) return 0;
-        auto pad = Padding();
+        auto pad = m_padding;
 		auto rootOrigin = PointToRoot(Point{});
         // pointInRoot 是根坐标（客户区坐标）；内容区原点是 控件原点 + border + padding
         const float border = BorderThickness();
@@ -430,7 +430,7 @@ namespace gui
     {
         if (!NeedScrollBar()) return false;
         auto rootOrigin = PointToRoot(Point{});
-        const auto pad = Padding();
+        const auto pad = m_padding;
         const float border = BorderThickness();
         // 绘制与命中统一使用内容区坐标：滚动条位于内容区右缘，
         // 视觉位置与命中区域严格一致
@@ -446,7 +446,7 @@ namespace gui
     {
         if (!IsPosInScrollBar(pointInRoot)) return false;
         auto rootOrigin = PointToRoot(Point{});
-        const auto pad = Padding();
+        const auto pad = m_padding;
         const float border = BorderThickness();
         // ThumbY 是相对内容区的偏移，需补上内容区原点（边框 + 内边距）
         const float top = rootOrigin.Y + border + pad.Top + ThumbY();
@@ -477,7 +477,7 @@ namespace gui
             if (!IsPosInThumb(args.PositionInRoot) && trackFree > 0.f)
             {
                 auto rootOrigin = PointToRoot(Point{});
-                const auto pad = Padding();
+                const auto pad = m_padding;
                 const float border = BorderThickness();
                 const float contentTop = rootOrigin.Y + border + pad.Top;
                 SetScrollY(std::round(args.PositionInRoot.Y - contentTop - ThumbH() * 0.5f));
@@ -754,7 +754,7 @@ namespace gui
         HIMC himc = ::ImmGetContext(hwnd);
         if (!himc) return;
 
-        auto pad = Padding();
+        auto pad = m_padding;
         const float scale = DpiScale();
         // ImmSet* 使用窗口客户区的物理像素坐标；控件布局与光标位置均为 DIP
         auto rootOrigin = PointToRoot(Point{});

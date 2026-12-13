@@ -57,4 +57,10 @@ class Control;
             return -1;
         }
 	};
+
+
+	// 接管 wcout
+    void hook_wcout_to_debug();
+    //恢复 wcout
+    void restore_wcout();
 }

@@ -66,8 +66,9 @@ namespace gui
     // 布局 / 命中 / 渲染（单内容子元素）
     //====================================================================
 
-    void Card::ApplyContainerFlex(YGNodeRef node)
+    void Card::OnPrepareLayout()
     {
+        const YGNodeRef node = YogaNode();
         // 单内容容器：Row + flexGrow(1) 让内容同时铺满宽高
         YGNodeStyleSetFlexDirection(node, YGFlexDirectionRow);
         YGNodeStyleSetAlignItems(node, YGAlignStretch);
@@ -130,6 +131,18 @@ namespace gui
     {
         m_backdropBlur = value;
         ApplyGlass();
+    }
+
+    std::span<const std::shared_ptr<Control>> Card::Children() const
+    {
+        if (m_content)
+        {
+            return std::span<const std::shared_ptr<Control>>{ &m_content, 1 };
+        }
+        else
+        {
+            return {};
+        }
     }
 
     //====================================================================

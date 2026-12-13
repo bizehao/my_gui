@@ -67,7 +67,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		.Children({
 			Flex_(gui::FlexDirection::Row, 12)
 				.AlignItems(gui::FlexAlign::Center)
-				.Padding(gui::Thickness{ 16, 12, 16, 12 })
+				.Padding(gui::LengthThickness{
+					gui::LengthValue::Point(16), gui::LengthValue::Point(12),
+					gui::LengthValue::Point(16), gui::LengthValue::Point(12) })
 				.Children({
 					Text_(L"文件").FontSize(14).Foreground("#FF111827"),
 					info,

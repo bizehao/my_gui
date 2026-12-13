@@ -12,12 +12,6 @@ namespace gui
     {
         // 未挂载时由容器在 OnAttached 里统一补挂；只有自身已挂载才真正建立视觉
 
-        // 保持挂接顺序（Yoga 子节点顺序 / 叠放顺序都依赖它），重复挂接同一子元素时忽略
-        if (std::ranges::find(m_attachedChildren, &child) == m_attachedChildren.end())
-        {
-            m_attachedChildren.push_back(&child);
-        }
-
         if (!IsAttached())
         {
             return;
@@ -32,8 +26,8 @@ namespace gui
             child.MarkRenderDirty();
 
             // 有非 0 ZIndex 时按层级重排视觉叠放
-            const bool needsOrder = std::ranges::any_of(m_attachedChildren,
-                [](Control* c) { return c->ZIndex() != 0; });
+            const bool needsOrder = std::ranges::any_of(Children(),
+                [](const std::shared_ptr<Control> c) { return c->ZIndex() != 0; });
             if (needsOrder)
             {
                 SyncVisualOrder();
@@ -44,7 +38,6 @@ namespace gui
     /// 从本控件摘下 child：断开父指针并释放其视觉。
     void ContentControl::DetachChild(Control& child)
     {
-        std::erase(m_attachedChildren, &child);
         if (!IsAttached())
         {
             return;
@@ -56,31 +49,37 @@ namespace gui
         }
     }
 
-    void ContentControl::DispatchRender()
-    {
-        for (auto& child : m_attachedChildren)
-        {
-            child->Render();
-        }
-    }
-
     ContentControl::~ContentControl()
     {
        
     }
 
-    void ContentControl::VisitTree(const std::function<void(Control&)>& visitor)
+    void ContentControl::VisitTree(const VisitTreeFun& visitor)
     {
         visitor(*this);
-        for (auto& child : m_attachedChildren)
+        for (auto& child : Children())
         {
             child->VisitTree(visitor);
         }
     }
 
+    void ContentControl::DispatchRender()
+    {
+        for (auto& child : Children())
+        {
+            // Collapsed 不参与渲染：整棵子树都不可见，直接跳过
+            if (child->Visibility() == Visibility::Collapsed)
+            {
+                continue;
+            }
+            // 子控件自己判断「自身 / 子树是否脏」，未脏时 Render() 立即返回
+            child->Render();
+        }
+    }
+
     void ContentControl::OnAttached()
     {
-        for (auto& child : m_attachedChildren)
+        for (auto& child : Children())
         {
             child->m_parent = this;
             child->Attach(m_uiHost, m_contentVisual);
@@ -90,8 +89,8 @@ namespace gui
             child->MarkRenderDirty();
         }
 
-        const bool needsOrder = std::ranges::any_of(m_attachedChildren,
-            [](Control* c) { return c->ZIndex() != 0; });
+        const bool needsOrder = std::ranges::any_of(Children(),
+            [](const std::shared_ptr<Control> c) { return c->ZIndex() != 0; });
         if (needsOrder)
         {
             SyncVisualOrder();
@@ -106,19 +105,20 @@ namespace gui
 
     void ContentControl::SyncVisualOrder()
     {
-        if (!IsAttached() || !m_contentVisual || m_attachedChildren.empty())
+        if (!IsAttached() || !m_contentVisual || Children().empty())
         {
             return;
         }
 
-        std::vector<Control*> ordered(m_attachedChildren.begin(), m_attachedChildren.end());
+        std::vector<std::shared_ptr<Control>> ordered(Children().begin(), Children().end());
+
         // 稳定排序：ZIndex 相同时保持添加顺序（后添加者在上层）
         std::stable_sort(ordered.begin(), ordered.end(),
-            [](Control* a, Control* b) { return a->ZIndex() < b->ZIndex(); });
+            [](std::shared_ptr<Control> a, std::shared_ptr<Control> b) { return a->ZIndex() < b->ZIndex(); });
 
         // 内容视觉下只承载子控件视觉：整体清空后自底向上重插，高 ZIndex 最终位于顶层
         m_contentVisual.Children().RemoveAll();
-        for (Control* child : ordered)
+        for (auto& child : ordered)
         {
             if (child->m_elementVisual)
             {
@@ -129,7 +129,7 @@ namespace gui
 
     void ContentControl::OnDetached()
     {
-        for (auto& child : m_attachedChildren)
+        for (auto& child : Children())
         {
             child->Detach();
         }

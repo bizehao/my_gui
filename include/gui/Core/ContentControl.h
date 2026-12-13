@@ -2,6 +2,7 @@
 
 #include "gui/Core/Control.h"
 #include <vector>
+#include <span>
 
 namespace gui
 {
@@ -18,8 +19,13 @@ namespace gui
     public:
         ~ContentControl() override;
         /// 枚举参与渲染的逻辑子控件，供递归失效等基类行为遍历。
-        void VisitTree(const std::function<void(Control&)>& visitor) override;
+        void VisitTree(const VisitTreeFun& visitor) override;
+
+        virtual std::span<const std::shared_ptr<Control>> Children() const = 0;
     protected:
+
+        /// 遍历子控件渲染：每个子控件自己判断自身 / 子树是否脏，未脏时 Render() 直接返回
+        void DispatchRender() override;
 
         void OnAttached() override;
         void OnDetached() override;
@@ -38,11 +44,5 @@ namespace gui
 
         /// 内容容器可以承载 Yoga 子节点（不注册 measure 回调）
         bool IsLayoutContainer() const noexcept override { return true; }
-
-        void DispatchRender() override;
-
-        /// 按挂接顺序保存子控件：顺序决定 Yoga 子节点顺序与视觉叠放顺序，
-        /// 不能使用无序容器，否则每次启动布局顺序可能不同
-        std::vector<Control*> m_attachedChildren;
     };
 } // namespace gui

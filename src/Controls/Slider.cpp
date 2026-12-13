@@ -10,8 +10,8 @@ namespace gui
 {
     Slider::Slider()
     {
-        MinWidth(fluent::SliderMinWidth);
-        MinHeight(fluent::SliderHeight);
+        MinWidth(DimensionValue::Point(fluent::SliderMinWidth));
+        MinHeight(DimensionValue::Point(fluent::SliderHeight));
     }
 
     Slider::~Slider() = default;
@@ -110,7 +110,7 @@ namespace gui
 
     double Slider::ValueFromPosition(float localX) const
     {
-        const auto pad = Padding();
+        const auto pad = m_padding;
         const float contentWidth = std::max(0.0f,
             static_cast<float>(ActualWidth()) - static_cast<float>(pad.Left + pad.Right));
         const float inset = fluent::SliderThumbRadiusActive + 1.0f;
@@ -153,7 +153,7 @@ namespace gui
 
     void Slider::RenderOverride()
     {
-        const auto pad = Padding();
+        const auto pad = m_padding;
         const float contentW = std::max(0.0f,
             static_cast<float>(ActualWidth()) - static_cast<float>(pad.Left + pad.Right));
         const float contentH = std::max(0.0f,

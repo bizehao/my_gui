@@ -41,7 +41,9 @@ namespace
 			.AlignSelf(gui::FlexAlign::Start)
 			.Corner(size * 0.5f)
 			.Background(color)
-			.Margin(gui::Thickness{ x, y, 0.0f, 0.0f });
+			.Margin(gui::DimensionThickness{
+				gui::DimensionValue::Point(x), gui::DimensionValue::Point(y),
+				gui::DimensionValue::Point(0.0f), gui::DimensionValue::Point(0.0f) });
 	}
 
 	/// 次要的玻璃按钮（半透明底 + 白描边）
@@ -85,7 +87,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		Panel_(Stack_(Orientation::Vertical, 18))
 			.Width(700)
 			.AlignSelf(gui::FlexAlign::Center)
-			.Padding(gui::Thickness{ 0.0f, 28.0f, 0.0f, 28.0f })
+			.Padding(gui::LengthThickness{
+				gui::LengthValue::Point(0.0f), gui::LengthValue::Point(28.0f),
+				gui::LengthValue::Point(0.0f), gui::LengthValue::Point(28.0f) })
 			.Children({
 				//==================== 标题 ====================
 				Text_(L"Glass")
