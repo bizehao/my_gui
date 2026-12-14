@@ -227,6 +227,13 @@ namespace gui
 		/// 已排列的实际位置（相对父容器，最近一次布局的结果），只读
 		Point ActualOffset() const noexcept { return Point{ m_bounds.X, m_bounds.Y }; }
 
+		///Begin Test
+		/// 自身绘制内容是否待重画（诊断用：下一次 Render 会执行 RenderOverride）
+		bool IsRenderDirty() const noexcept { return m_renderDirty; }
+		/// 是否有后代待重画（诊断用：下一次 Render 会继续向下遍历子元素）
+		bool IsRenderSubtreeDirty() const noexcept { return m_renderSubtreeDirty; }
+		///End Test
+
 		/// 本控件本地坐标 → 根坐标：沿父链累加各控件相对父内容区的偏移、padding
 		/// 以及滚动容器施加的视觉平移
 		Point PointToRoot(Point local) const;
