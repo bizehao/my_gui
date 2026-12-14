@@ -297,7 +297,7 @@ namespace gui
         // WM_SIZE → 根面板 MeasureDirty（客户区变了，所有子元素 finalRect 可能变）
         if (auto *p = m_host.RootPanel())
         {
-            p->MarkMeasureDirty();
+            p->InvalidateMeasure();
         }
     }
 

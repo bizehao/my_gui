@@ -320,12 +320,6 @@ namespace gui
 
 		bool IsAttached() const noexcept { return m_uiHost != nullptr; }
 
-		//==================== Yoga 布局内部 ====================
-
-		/// 标记 Yoga 节点需要重新测量（样式变化），并请求宿主重新布局
-		void MarkMeasureDirty();
-		/// 标记本控件自身需要重新 Render（D2D 自绘内容）；同时让祖先知道有后代脏
-		void MarkRenderDirty();
 
 		//---------------- 失效 ----------------
 
@@ -447,6 +441,11 @@ namespace gui
 		}
 
 	private:
+
+		/// 标记 Yoga 节点需要重新测量（样式变化），并请求宿主重新布局
+		void MarkMeasureDirty();
+		/// 标记本控件自身需要重新 Render（D2D 自绘内容）；同时让祖先知道有后代脏
+		void MarkRenderDirty();
 
 		/// 按 ClipToBounds 与当前视觉尺寸设置 / 清除 elementVisual 的裁剪
 		void SyncClip();

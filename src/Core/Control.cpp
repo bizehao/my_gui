@@ -227,6 +227,10 @@ namespace gui
 		}
 
 		ApplyStyle();
+
+		// 新挂载 / 摘除后重挂：视觉与 surface 都是新建的，整棵树都必须重画。
+		// 这里逐个节点标脏（每个节点都会走 Attach），不依赖「布局恰好发生」兜底
+		MarkRenderDirty();
 	}
 
 	void Control::Detach()
@@ -582,7 +586,7 @@ namespace gui
 			return;
 		}
 		MarkMeasureDirty();
-		InvalidateRender();
+		m_uiHost->RequestLayout();
 	}
 
 	void Control::InvalidateRender()
@@ -626,10 +630,6 @@ namespace gui
 		if (!IsLayoutContainer())
 		{
 			YGNodeMarkDirty(m_yogaNode);
-		}
-		if (m_uiHost)
-		{
-			m_uiHost->RequestLayout();
 		}
 	}
 
@@ -733,6 +733,7 @@ namespace gui
 			parentInsetY = m_parent->m_border.Top + m_parent->m_padding.Top;
 		}
 
+		const Rect oldBounds = m_bounds;
 		m_bounds = Rect{
 			YGNodeLayoutGetLeft(m_yogaNode) - parentInsetX,
 			YGNodeLayoutGetTop(m_yogaNode) - parentInsetY,
@@ -774,7 +775,12 @@ namespace gui
 		SyncCornerRadius();
 		SyncVisualEffectsOverride();
 
-		MarkRenderDirty();
+		// 只有尺寸变化才需要重建绘制位图：位置变化由视觉 Offset 覆盖即可，
+		// 否则任何一次布局都会让整棵树标脏重画（布局与渲染强耦合）
+		if (oldBounds.Width != m_bounds.Width || oldBounds.Height != m_bounds.Height)
+		{
+			MarkRenderDirty();
+		}
 		OnContentSizeChanged(Size{ contentWidth, contentHeight });
 
 		//---------------- 递归子节点 ----------------
