@@ -155,8 +155,6 @@ namespace gui
         Size m_extent{};    ///< 内容自然尺寸
         Size m_viewport{};  ///< 视口尺寸（内容区）
 
-        /// 是否已把内容自身的裁剪移交给视口裁剪（内容被 Yoga 钳住时才会置位）
-        bool m_contentClipRelaxed = false;
         /// 移交前内容自身的 ClipToBounds，用于恢复
         bool m_contentClipOriginal = true;
 

@@ -22,6 +22,11 @@ namespace gui
         void VisitTree(const VisitTreeFun& visitor) override;
 
         virtual std::span<const std::shared_ptr<Control>> Children() const = 0;
+
+        /// 命中的默认语义：先确认自己能命中，再把命中下发给子元素
+        /// （后加入的子元素在上层，倒序遍历）。
+        /// 需要自定义命中规则的容器（滚动条、分隔条、四叉树等）自行重写。
+        Control *HitTest(Point pointInRoot) override;
     protected:
 
         /// 遍历子控件渲染：每个子控件自己判断自身 / 子树是否脏，未脏时 Render() 直接返回

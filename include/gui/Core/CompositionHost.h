@@ -70,6 +70,9 @@ namespace gui
         /// 登记当前接收键盘/IME 输入的控件。
         void SetKeyboardTarget(Control* ctl) override;
 
+        /// 控件（子树）被摘下：清掉仍指向它的悬停 / 按下 / 键盘 / 调试高亮缓存
+        void OnControlDetached(Control& control) override;
+
         //==== 消息侧公共处理（由 Window / Dialog 的消息处理器调用）====
 
         /// WM_SIZE：更新客户区尺寸并请求重绘（布局脏标由窗口的 OnSize 钩子负责）。

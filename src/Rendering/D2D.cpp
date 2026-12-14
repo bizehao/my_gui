@@ -288,9 +288,6 @@ namespace gui {
         {
             m_surface = D2D::Get().CreateDrawingSurface(visual.Compositor(), pxW, pxH);
             if (!m_surface) return;
-            auto brush = visual.Compositor().CreateSurfaceBrush(m_surface);
-            brush.Stretch(CompositionStretch::None);
-            visual.Brush(brush);
         }
         else
         {
@@ -299,6 +296,15 @@ namespace gui {
             {
                 m_surface.Resize({ pxW, pxH });
             }
+        }
+
+        // 画刷必须指向当前视觉：控件被摘下再挂回（虚拟列表复用行）时，
+        // 内容视觉是新建的、身上没有画刷，只 resize 的话绘制结果根本不会显示。
+        if (!visual.Brush())
+        {
+            auto brush = visual.Compositor().CreateSurfaceBrush(m_surface);
+            brush.Stretch(CompositionStretch::None);
+            visual.Brush(brush);
         }
 
         auto interop = m_surface.as<ABI::Windows::UI::Composition::ICompositionDrawingSurfaceInterop>();

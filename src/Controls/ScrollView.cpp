@@ -75,7 +75,6 @@ namespace gui
 	ScrollView::ScrollView()
 	{
 		
-
 	}
 
 	ScrollView::~ScrollView()
@@ -103,8 +102,6 @@ namespace gui
 
 		m_content = std::move(content);
 		AttachChild(*m_content);
-		// 换内容后裁剪状态按新内容重新判断
-		m_contentClipRelaxed = false;
 
 		StopScrollAnimation();
 		m_scroll = Point{};
@@ -930,7 +927,6 @@ namespace gui
 		m_hBarBrush = nullptr;
 
 		m_content = nullptr;
-		m_contentClipRelaxed = false;
 	}
 
 } // namespace gui

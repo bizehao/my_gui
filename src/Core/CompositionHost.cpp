@@ -195,6 +195,48 @@ namespace gui
 	// UiHost：键盘目标登记
 	//====================================================================
 
+	void CompositionHost::OnControlDetached(Control& control)
+	{
+		// 宿主的这些目标都是裸指针：目标可能就在被摘下的子树里
+		// （虚拟列表回收滚出视口的行时，悬停 / 按下 / 键盘目标会被一起摘掉并销毁）
+		const auto inside = [&control](Control* target)
+		{
+			for (Control* c = target; c != nullptr; c = c->Parent())
+			{
+				if (c == &control)
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+
+		if (inside(m_hoverTarget))
+		{
+			m_hoverTarget = nullptr;
+		}
+
+		if (inside(m_pointerTarget))
+		{
+			m_pointerTarget = nullptr;
+			// 按下目标没了：一并释放指针捕获，避免后续抬起被派发给无关控件
+			if (m_hwnd && ::GetCapture() == m_hwnd)
+			{
+				::ReleaseCapture();
+			}
+		}
+
+		if (inside(m_keyboardTarget))
+		{
+			m_keyboardTarget = nullptr;
+		}
+
+		if (inside(m_debugHighlightTarget))
+		{
+			m_debugHighlightTarget = nullptr;
+		}
+	}
+
 	void CompositionHost::SetKeyboardTarget(Control* ctl)
 	{
 		if (m_keyboardTarget == ctl) return;
@@ -264,8 +306,13 @@ namespace gui
 
 			m_panel->ApplyLayout();
 
+			// 布局落盘后几何已变（含本帧新挂载的子控件），本帧必须重画：
+			// 只请求了布局、没请求渲染的那一帧（例如控件在 OnLayoutApplied 里挂载新子元素）
+			// 否则会漏掉这些子控件的首次绘制
+			m_renderDirty = true;
+
 			//test
-			Util::PrintYogaTree(m_panel->m_yogaNode, L"布局结果");
+			//Util::PrintYogaTree(m_panel->m_yogaNode, L"布局结果");
 		}
 
 		// Render pass：每个控件自己的 IsRenderDirty 决定是否重画 D2D surface
@@ -525,7 +572,17 @@ namespace gui
 			{
 				::SetCapture(m_hwnd);
 			}
-			m_pointerTarget->RaisePointerPressed(args);
+
+			// 沿父链冒泡（与滚轮一致）：命中的子控件不处理时交给祖先，
+			// 列表（VirtualListView）等容器才能感知落在项内容 / 项内控件上的按下
+			for (Control* target = m_pointerTarget; target; target = target->Parent())
+			{
+				target->RaisePointerPressed(args);
+				if (args.Handled)
+				{
+					break;
+				}
+			}
 		}
 	}
 

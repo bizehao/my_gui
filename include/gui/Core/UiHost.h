@@ -52,6 +52,11 @@ namespace gui
         /// 宿主只做登记与派发，焦点视觉（光标闪烁、高亮边框等）由控件自己维护。
         virtual void SetKeyboardTarget(Control* ctl) = 0;
 
+        /// 控件（及其子树）即将从视觉树摘下：宿主必须清掉仍指向它的裸指针缓存
+        /// （悬停 / 按下 / 键盘 / 调试高亮目标），否则下一次鼠标移动会解引用已销毁的控件。
+        /// 默认实现为空，无窗口的测试宿主无需关心。
+        virtual void OnControlDetached(Control& /*control*/) {}
+
         virtual float GetDpiScale() const noexcept = 0;
 
         virtual UINT LogicalToPhysicalMap(UINT value) const noexcept = 0;

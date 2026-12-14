@@ -1,4 +1,5 @@
 #include "gui/Controls/VirtualListView.h"
+
 #include "gui/Rendering/D2D.h"
 #include "gui/Theme/Fluent.h"
 #include "gui/Util/Colors.h"
@@ -6,39 +7,83 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace gui
 {
 namespace
 {
-    /// 按可用宽度粗略截断，避免 DWrite 把长文本画到行外
-    std::wstring Ellipsize(const std::wstring &text, float width, float charWidth)
-    {
-        if (text.empty())
-        {
-            return text;
-        }
-        const int maxChars = std::max(1, static_cast<int>(width / std::max(1.0f, charWidth)));
-        if (static_cast<int>(text.size()) <= maxChars)
-        {
-            return text;
-        }
-        return text.substr(0, static_cast<size_t>(std::max(1, maxChars - 1))) + L"\u2026";
-    }
+    /// 可见区间上下各多挂几项，滚动时不会露出空白
+    constexpr int kOverscan = 2;
+
+    /// 回收池上限：一次刷新最多卸载整屏行，留够一次回填的量即可，
+    /// 超出直接丢弃（再多的行下次也会重新滚回视口）
+    constexpr size_t kMaxRecycled = 32;
+
+    /// 右侧留给滚动条的宽度：行不铺到这里，否则不透明的行会盖住自绘的滚动条
+    constexpr float kScrollBarGutter = 14.0f;
+
+    /// 选中高亮：在行内容之上叠一层半透明强调色
+    constexpr Color kSelectedOverlay{ 0x26, 0x00, 0x78, 0xD4 };
+    constexpr Color kTransparent{ 0x00, 0x00, 0x00, 0x00 };
 
     D2D1_COLOR_F WithAlpha(Color color, uint8_t alpha)
     {
         return D2D1_COLOR_F{ color.R / 255.0f, color.G / 255.0f, color.B / 255.0f, alpha / 255.0f };
     }
+
+    /// 纯视觉地改底色：只动样式（合成层画刷），不触发重排 / 重绘
+    void SetOverlayColor(Control &control, Color color)
+    {
+        ControlStyle style;
+        style.normal.Background(color);
+        control.Style(std::move(style));
+    }
+
+    /// 铺满父内容区的绝对定位（left / top / right / bottom 全 0）
+    void FillParent(Control &control)
+    {
+        control.Position(PositionType::Absolute);
+        control.Inset(Edge::Left, DimensionValue::Point(0.0f));
+        control.Inset(Edge::Top, DimensionValue::Point(0.0f));
+        control.Inset(Edge::Right, DimensionValue::Point(0.0f));
+        control.Inset(Edge::Bottom, DimensionValue::Point(0.0f));
+    }
+
+    /// 行容器：第 0 层是 renderItem 生成的内容，第 1 层是选中高亮覆盖层（不参与命中）。
+    ///
+    /// 行容器在挂载期间保持稳定：选中变化只改高亮层颜色，不重建内容，
+    /// 因此宿主持有的「按下目标 / 悬停目标」指针不会指向被销毁的控件。
+    class RowHost final : public ContentControl
+    {
+    public:
+        RowHost(std::shared_ptr<Control> content, std::shared_ptr<Control> highlight)
+            : m_children{ std::move(content), std::move(highlight) }
+        {
+            for (auto &child : m_children)
+            {
+                FillParent(*child);
+            }
+            m_children[1]->IsHitTestVisible(false);
+        }
+
+        std::span<const std::shared_ptr<Control>> Children() const override
+        {
+            return std::span<const std::shared_ptr<Control>>{ m_children };
+        }
+
+    private:
+        std::array<std::shared_ptr<Control>, 2> m_children{};
+    };
 } // namespace
 
 VirtualListView::VirtualListView()
 {
+    // 尺寸由父容器的 flex 布局决定；给一个可见的最小高度，避免忘了设高度时整块塌成 0
     MinHeight(DimensionValue::Point(100.0f));
-    ControlStyle style;
-    //style.normal.ClipToBounds(true);
-    Style(std::move(style));
+    // 列表必须裁掉视口外的行（局部滚出可见区的行仍挂在视觉树里）
+    ClipToBounds(true);
 }
 
 VirtualListView::~VirtualListView()
@@ -50,117 +95,401 @@ VirtualListView::~VirtualListView()
 // 数据
 //====================================================================
 
-void VirtualListView::SetItems(RowCountProvider count, RowProvider row)
+void VirtualListView::ItemCount(ItemCountProvider provider)
 {
-    m_rowCount = std::move(count);
-    m_rowAt = std::move(row);
+    m_count = std::move(provider);
+
+    // 数据源换了：滚动与选中都从头开始
+    StopScrollAnimation();
     m_scroll = 0.0f;
     m_scrollTarget = 0.0f;
     m_selected = -1;
-    m_hovered = -1;
-    InvalidateRender();
+    Refresh();
+}
+
+void VirtualListView::RenderItem(ItemRenderer renderer)
+{
+    m_renderItem = std::move(renderer);
+    m_bindItem = nullptr; // 只给 create 时无法把新数据写进旧视图，不能复用
+    m_recycled.clear();
+    Refresh();
+}
+
+void VirtualListView::RenderItem(ItemRenderer create, ItemBinder bind)
+{
+    m_renderItem = std::move(create);
+    m_bindItem = std::move(bind);
+
+    // 创建 / 绑定规则变了：池里的旧行不再保证与新规则兼容
+    m_recycled.clear();
+    Refresh();
+}
+
+void VirtualListView::ItemViewType(ItemViewTypeProvider provider)
+{
+    m_viewType = std::move(provider);
+
+    // 类型划分变了：池里的行不能再按新类型复用
+    m_recycled.clear();
+    Refresh();
+}
+
+int VirtualListView::ViewTypeAt(int index) const
+{
+    return m_viewType ? m_viewType(index) : 0;
+}
+
+void VirtualListView::ItemHeight(ItemHeightProvider provider)
+{
+    m_itemHeight = std::move(provider);
+    Refresh();
 }
 
 void VirtualListView::Refresh()
 {
-    m_selected = std::min(m_selected, RowCount() - 1);
-    if (m_selected < -1)
+    const int count = ItemCount();
+    if (m_selected >= count)
     {
-        m_selected = -1;
+        m_selected = -1; // 选中的项被删掉了
     }
+
+    // 项数 / 项高都可能变了：偏移缓存作废，已挂载项按新内容重建
+    m_offsets.clear();
+    ResetMounts();
+    EnsureOffsets();
     ClampScroll();
+    SyncWindow();
     InvalidateRender();
 }
 
-int VirtualListView::RowCount() const
+int VirtualListView::ItemCount() const
 {
-    return m_rowCount ? std::max(0, m_rowCount()) : 0;
+    return m_count ? std::max(0, m_count()) : 0;
+}
+
+float VirtualListView::ItemHeightAt(int index) const
+{
+    if (m_itemHeight)
+    {
+        const float height = m_itemHeight(index);
+        if (std::isfinite(height) && height > 0.0f)
+        {
+            return height;
+        }
+    }
+    return m_rowHeight;
 }
 
 void VirtualListView::RowHeight(float value)
 {
-    m_rowHeight = std::max(24.0f, value);
-    ClampScroll();
-    InvalidateRender();
+    const float clamped = std::max(1.0f, value);
+    if (clamped == m_rowHeight)
+    {
+        return;
+    }
+    m_rowHeight = clamped;
+    if (!m_itemHeight)
+    {
+        Refresh(); // 所有项的高度都跟着变
+    }
 }
 
 //====================================================================
-// 像素滚动动画
+// 偏移缓存
 //====================================================================
 
-void VirtualListView::StartScrollAnimation()
+void VirtualListView::EnsureOffsets()
 {
-    // 动画已在跑：目标值刚被更新过，继续用现有定时器缓动即可
-    if (m_scrollTimer)
+    const int count = ItemCount();
+    if (static_cast<int>(m_offsets.size()) == count + 1)
     {
         return;
     }
 
-    if (!m_uiHost)
+    m_offsets.assign(static_cast<size_t>(count) + 1, 0.0f);
+    float y = 0.0f;
+    for (int i = 0; i < count; ++i)
     {
-        // 宿主不支持定时器时直接落到目标位置，避免卡在半路
-        m_scroll = m_scrollTarget;
-        InvalidateRender();
-        return;
+        m_offsets[static_cast<size_t>(i)] = y;
+        y += ItemHeightAt(i);
+    }
+    m_offsets[static_cast<size_t>(count)] = y;
+
+    // 索引与偏移都变了：已挂载项的 top 全部失效，等 SyncWindow 重挂
+    ResetMounts();
+}
+
+float VirtualListView::ContentHeight() const
+{
+    return m_offsets.empty() ? 0.0f : m_offsets.back();
+}
+
+float VirtualListView::ViewportHeight() const
+{
+    return ContentSize().Height;
+}
+
+float VirtualListView::MaxScroll() const
+{
+    return std::max(0.0f, ContentHeight() - ViewportHeight());
+}
+
+void VirtualListView::ClampScroll()
+{
+    const float maxScroll = MaxScroll();
+    m_scroll = std::clamp(m_scroll, 0.0f, maxScroll);
+    m_scrollTarget = std::clamp(m_scrollTarget, 0.0f, maxScroll);
+}
+
+int VirtualListView::IndexAt(float contentY) const
+{
+    const int count = ItemCount();
+    if (count <= 0 || contentY < 0.0f || contentY >= ContentHeight())
+    {
+        return -1;
     }
 
-    std::weak_ptr<VirtualListView> weak =
-        std::static_pointer_cast<VirtualListView>(weak_from_this().lock());
-    m_scrollTimer = m_uiHost->RegisterTimer(15, [weak]
+    const auto it = std::upper_bound(m_offsets.begin(), m_offsets.end(), contentY);
+    const int index = static_cast<int>(it - m_offsets.begin()) - 1;
+    return std::clamp(index, 0, count - 1);
+}
+
+int VirtualListView::RowAtLocalY(float localY) const
+{
+    return IndexAt(localY - BorderThickness() - m_padding.Top + m_scroll);
+}
+
+Point VirtualListView::ContentPoint(Point local) const
+{
+    const float border = BorderThickness();
+    return Point{ local.X - border - m_padding.Left, local.Y - border - m_padding.Top };
+}
+
+//====================================================================
+// 挂载窗口
+//====================================================================
+
+std::span<const std::shared_ptr<Control>> VirtualListView::Children() const
+{
+    if (m_childrenViewDirty)
     {
-        if (auto self = weak.lock())
+        m_childrenView.clear();
+        m_childrenView.reserve(m_slots.size());
+        for (const auto &slot : m_slots)
         {
-            self->TickScroll();
+            m_childrenView.push_back(slot.host);
         }
-    });
-
-    if (!m_scrollTimer)
-    {
-        m_scroll = m_scrollTarget;
-        InvalidateRender();
+        m_childrenViewDirty = false;
     }
+    return std::span<const std::shared_ptr<Control>>{ m_childrenView };
 }
 
-void VirtualListView::StopScrollAnimation()
+void VirtualListView::SyncWindow()
 {
-    if (m_scrollTimer && m_uiHost)
+    if (m_syncing)
     {
-        m_uiHost->UnregisterTimer(m_scrollTimer);
-    }
-    m_scrollTimer = 0;
-}
-
-void VirtualListView::TickScroll()
-{
-    m_scrollTarget = std::clamp(m_scrollTarget, 0.0f, MaxScroll());
-
-    const float diff = m_scrollTarget - m_scroll;
-    if (std::abs(diff) < 0.4f)
-    {
-        m_scroll = m_scrollTarget;
-        StopScrollAnimation();
-        InvalidateRender();
         return;
     }
 
-    // 指数缓动：15ms 一帧，约 150ms 收敛
-    m_scroll += diff * 0.32f;
-    InvalidateRender();
+    EnsureOffsets();
+
+    const int count = ItemCount();
+    if (count <= 0 || !m_renderItem)
+    {
+        if (!m_slots.empty())
+        {
+            ResetMounts();
+        }
+        return;
+    }
+
+    // 可见区间；视口尚未测量（首帧）时至少挂上开头几项
+    const int firstVisible = IndexAt(m_scroll);
+    const int lastVisible = IndexAt(m_scroll + ViewportHeight());
+    const int wantFirst = std::max(0, (firstVisible >= 0 ? firstVisible : 0) - kOverscan);
+    const int wantLast = std::min(count - 1,
+        (lastVisible >= 0 ? lastVisible : count - 1) + kOverscan);
+    if (wantFirst > wantLast)
+    {
+        return;
+    }
+
+    m_syncing = true;
+
+    // 先摘掉窗口外的项（倒序删除，下标不会失效）
+    for (size_t i = m_slots.size(); i-- > 0;)
+    {
+        if (m_slots[i].index < wantFirst || m_slots[i].index > wantLast)
+        {
+            UnmountAt(i);
+        }
+    }
+
+    // 再补齐窗口内的空缺
+    for (int index = wantFirst; index <= wantLast; ++index)
+    {
+        const auto it = std::lower_bound(m_slots.begin(), m_slots.end(), index,
+            [](const Slot &slot, int value) { return slot.index < value; });
+        if (it == m_slots.end() || it->index != index)
+        {
+            MountItem(index);
+        }
+    }
+
+    m_syncing = false;
 }
 
-void VirtualListView::OnAttached()
+void VirtualListView::MountItem(int index)
 {
-    // 定时器按需启动；这里只需确保新宿主上旧 id 已清空
-    m_scrollTimer = 0;
+    const int viewType = ViewTypeAt(index);
+    const bool selected = index == m_selected;
+
+    std::shared_ptr<Control> content;
+    std::shared_ptr<Control> highlight;
+    std::shared_ptr<Control> host;
+
+    // 先从回收池里取一套同类型的行：滚回访问过的区域时不再重建控件
+    if (m_bindItem)
+    {
+        for (auto it = m_recycled.begin(); it != m_recycled.end(); ++it)
+        {
+            if (it->viewType != viewType)
+            {
+                continue; // 类型不同：结构不一样，不能互相复用
+            }
+            content = std::move(it->content);
+            highlight = std::move(it->highlight);
+            host = std::move(it->host);
+            m_recycled.erase(it);
+            break;
+        }
+    }
+
+    // 池里没取到同类型的行：本次挂载需要新建整套控件树
+    if (!host)
+    {
+        content = m_renderItem(index, selected);
+        if (!content)
+        {
+            return; // 渲染器返回空：这一项留白
+        }
+
+        // 同一个控件不能同时挂在两项上（渲染器误返回共享控件时直接忽略）
+        for (const auto &slot : m_slots)
+        {
+            if (slot.content == content)
+            {
+                return;
+            }
+        }
+
+        highlight = std::make_shared<Control>();
+        host = std::make_shared<RowHost>(content, highlight);
+    }
+
+    // 复用与新建统一走 bind：新建的行同样要把首个数据填进去
+    if (m_bindItem)
+    {
+        m_bindItem(*content, index, selected);
+    }
+
+    // 选中态 / 位置 / 高度每轮都重设：复用来的行高度与选中态都可能和上一份数据不同
+    SetOverlayColor(*highlight, selected ? kSelectedOverlay : kTransparent);
+
+    // 按索引插入，保持挂载顺序与数据顺序一致
+    const auto pos = std::lower_bound(m_slots.begin(), m_slots.end(), index,
+        [](const Slot &slot, int value) { return slot.index < value; });
+    const size_t position = static_cast<size_t>(pos - m_slots.begin());
+    m_slots.insert(m_slots.begin() + static_cast<ptrdiff_t>(position),
+        Slot{ index, viewType, host, highlight, content });
+    m_childrenViewDirty = true;
+
+    AttachChild(*host);
+
+    // 位置与尺寸必须在挂载之后再写：控件脱离视觉树时 InvalidateMeasure 会被直接丢弃，
+    // 复用的行会保留上一次的 Yoga 位置，回滚时表现为行序错乱。
+    // 列表接管项的位置与尺寸：铺满内容区宽（右侧让出滚动条槽），top = 偏移，height = 该项高度
+    host->Position(PositionType::Absolute);
+    host->Inset(Edge::Left, DimensionValue::Point(0.0f));
+    host->Inset(Edge::Right, DimensionValue::Point(kScrollBarGutter));
+    host->Inset(Edge::Top, DimensionValue::Point(m_offsets[static_cast<size_t>(index)]));
+    host->Height(DimensionValue::Point(ItemHeightAt(index)));
+
+    // 新挂载项立即对齐当前滚动位置（布局计算结果出来后会再落一次）
+    host->Scroll(Point{ 0.0f, -m_scroll });
+
+    InvalidateMeasure();
 }
 
-void VirtualListView::OnDetached()
+void VirtualListView::UnmountAt(size_t position)
 {
-    StopScrollAnimation();
+    if (position >= m_slots.size())
+    {
+        return;
+    }
+
+    Slot slot = std::move(m_slots[position]);
+    m_slots.erase(m_slots.begin() + static_cast<ptrdiff_t>(position));
+    m_childrenViewDirty = true;
+
+    DetachChild(*slot.host);
+
+    // 启用复用时整套行收进回收池，下次滚回来直接 bind 刷新数据
+    if (m_bindItem)
+    {
+        RecycleSlot(std::move(slot));
+    }
+
+    InvalidateMeasure();
+}
+
+void VirtualListView::RecycleSlot(Slot &&slot)
+{
+    if (!slot.host || !slot.content || m_recycled.size() >= kMaxRecycled)
+    {
+        return; // 池已满：直接丢弃，控件随 shared_ptr 一同释放
+    }
+
+    m_recycled.push_back(Recycled{
+        slot.viewType, std::move(slot.host), std::move(slot.highlight), std::move(slot.content) });
+}
+
+void VirtualListView::ResetMounts()
+{
+    if (m_slots.empty())
+    {
+        return;
+    }
+
+    for (auto &slot : m_slots)
+    {
+        DetachChild(*slot.host);
+        if (m_bindItem)
+        {
+            RecycleSlot(std::move(slot));
+        }
+    }
+    m_slots.clear();
+    m_childrenViewDirty = true;
+
+    if (IsAttached())
+    {
+        InvalidateMeasure(); // 下一帧按新窗口重挂
+    }
+}
+
+void VirtualListView::ApplyScrollToItems()
+{
+    // 只平移视觉：不重排，命中坐标由 PointToRoot 自动换算
+    const Point offset{ 0.0f, -m_scroll };
+    for (auto &slot : m_slots)
+    {
+        slot.host->Scroll(offset);
+    }
 }
 
 //====================================================================
-// 选择与滚动
+// 选择
 //====================================================================
 
 winrt::event_token VirtualListView::SelectionChanged(winrt::delegate<int> e)
@@ -180,261 +509,304 @@ void VirtualListView::SelectRow(int index)
         return;
     }
     m_selected = index;
-    InvalidateRender();
+    ApplySelectionVisual();
     m_selectionChanged(m_selected);
 }
 
 void VirtualListView::SelectedIndex(int value)
 {
-    const int count = RowCount();
-    SelectRow(std::clamp(value, -1, count - 1));
+    SelectRow(std::clamp(value, -1, ItemCount() - 1));
 }
+
+void VirtualListView::ApplySelectionVisual()
+{
+    // 只改高亮层颜色：已挂载的行容器与内容都保持原样
+    for (auto &slot : m_slots)
+    {
+        SetOverlayColor(*slot.highlight, slot.index == m_selected ? kSelectedOverlay : kTransparent);
+    }
+}
+
+//====================================================================
+// 滚动
+//====================================================================
 
 void VirtualListView::ScrollOffset(float value)
 {
+    EnsureOffsets();
     StopScrollAnimation();
-    m_scroll = value;
-    m_scrollTarget = value;
-    ClampScroll();
+    m_scroll = std::clamp(value, 0.0f, MaxScroll());
+    m_scrollTarget = m_scroll;
+    ApplyScrollToItems();
+    SyncWindow();
     InvalidateRender();
 }
 
-float VirtualListView::ViewportHeight() const
+void VirtualListView::ScrollToIndex(int index)
 {
-    return static_cast<float>(ActualHeight() - m_padding.Top - m_padding.Bottom);
-}
+    EnsureOffsets();
 
-float VirtualListView::ContentHeight() const
-{
-    return static_cast<float>(RowCount()) * m_rowHeight;
-}
-
-float VirtualListView::MaxScroll() const
-{
-    return std::max(0.0f, ContentHeight() - ViewportHeight());
-}
-
-void VirtualListView::ClampScroll()
-{
-    const float maxScroll = MaxScroll();
-    m_scroll = std::clamp(m_scroll, 0.0f, maxScroll);
-    m_scrollTarget = std::clamp(m_scrollTarget, 0.0f, maxScroll);
-}
-
-void VirtualListView::ScrollToRow(int index)
-{
-    const int count = RowCount();
+    const int count = ItemCount();
     if (count <= 0)
     {
         return;
     }
     index = std::clamp(index, 0, count - 1);
+
+    const float height = ItemHeightAt(index);
     const float viewport = ViewportHeight();
     StopScrollAnimation();
-    m_scroll = static_cast<float>(index) * m_rowHeight - (viewport - m_rowHeight) * 0.5f;
+    m_scroll = m_offsets[static_cast<size_t>(index)] - std::max(0.0f, (viewport - height) * 0.5f);
     m_scrollTarget = m_scroll;
     ClampScroll();
+    ApplyScrollToItems();
+    SyncWindow();
     InvalidateRender();
 }
 
-int VirtualListView::RowAtY(float y) const
+//====================================================================
+// 像素滚动动画
+//====================================================================
+
+void VirtualListView::StartScrollAnimation()
 {
-    // 绘制按整数像素偏移，命中测试也用同一个偏移，避免行内上下差异
-    const float local = y + std::floor(m_scroll);
-    if (local < 0.0f)
+    // 动画已在跑：目标值刚被更新过，继续用现有定时器缓动即可
+    if (m_scrollTimer)
     {
-        return -1;
+        return;
     }
-    const int index = static_cast<int>(local / m_rowHeight);
-    return index < RowCount() ? index : -1;
+
+    if (!m_uiHost)
+    {
+        // 宿主不支持定时器时直接落到目标位置，避免卡在半路
+        m_scroll = m_scrollTarget;
+        ApplyScrollToItems();
+        SyncWindow();
+        InvalidateRender();
+        return;
+    }
+
+    std::weak_ptr<VirtualListView> weak =
+        std::static_pointer_cast<VirtualListView>(weak_from_this().lock());
+    m_scrollTimer = m_uiHost->RegisterTimer(15, [weak]
+    {
+        if (auto self = weak.lock())
+        {
+            self->TickScroll();
+        }
+    });
+
+    if (!m_scrollTimer)
+    {
+        m_scroll = m_scrollTarget;
+        ApplyScrollToItems();
+        SyncWindow();
+        InvalidateRender();
+    }
+}
+
+void VirtualListView::StopScrollAnimation()
+{
+    if (m_scrollTimer && m_uiHost)
+    {
+        m_uiHost->UnregisterTimer(m_scrollTimer);
+    }
+    m_scrollTimer = 0;
+}
+
+void VirtualListView::TickScroll()
+{
+    const float maxScroll = MaxScroll();
+    m_scrollTarget = std::clamp(m_scrollTarget, 0.0f, maxScroll);
+
+    const float diff = m_scrollTarget - m_scroll;
+    const bool done = std::abs(diff) < 0.4f;
+    if (done)
+    {
+        m_scroll = m_scrollTarget;
+    }
+    else
+    {
+        // 指数缓动：15ms 一帧，约 150ms 收敛
+        m_scroll += diff * 0.32f;
+    }
+
+    ApplyScrollToItems();
+    SyncWindow();
+    InvalidateRender();
+
+    if (done)
+    {
+        StopScrollAnimation();
+    }
+}
+
+void VirtualListView::OnAttached()
+{
+    ContentControl::OnAttached(); // 把已有的行容器挂到新的宿主视觉上
+    m_scrollTimer = 0;            // 旧宿主上的定时器 id 作废
+}
+
+void VirtualListView::OnDetached()
+{
+    StopScrollAnimation();
+    ContentControl::OnDetached(); // 摘下所有行容器的视觉
+}
+
+void VirtualListView::OnLayoutApplied()
+{
+    // 视口尺寸可能变了：夹紧偏移 → 重算挂载窗口 → 对齐视觉
+    EnsureOffsets();
+    ClampScroll();
+    SyncWindow();
+    ApplyScrollToItems();
 }
 
 //====================================================================
-// Measure / Render
+// 滚动条
 //====================================================================
 
-Size VirtualListView::MeasureOverride(Size availableSize)
+VirtualListView::ScrollBar VirtualListView::Bar()
 {
-    float width = 320.0f;
-    if (availableSize.Width > 0.0f && std::isfinite(availableSize.Width))
-    {
-        width = static_cast<float>(availableSize.Width);
-    }
+    EnsureOffsets();
 
-    float height = 400.0f;
-    if (availableSize.Height > 0.0f && std::isfinite(availableSize.Height))
-    {
-        height = static_cast<float>(availableSize.Height);
-    }
-
-    return Size{ width, height };
-}
-
-VirtualListView::ScrollBar VirtualListView::Bar() const
-{
     ScrollBar bar;
-    const float w = static_cast<float>(ActualWidth());
-    const float h = ViewportHeight();
-    const float content = ContentHeight();
-    if (content <= h || h <= 0.0f)
+    const float height = ViewportHeight();
+    const float contentHeight = ContentHeight();
+    if (height <= 0.0f || contentHeight <= height)
     {
         return bar;
     }
 
     bar.visible = true;
     bar.width = 6.0f;
-    bar.x = w - 10.0f;
+    bar.x = static_cast<float>(ContentSize().Width) - 10.0f;
     bar.trackTop = 4.0f;
-    bar.trackHeight = h - 8.0f;
-    bar.thumbHeight = std::clamp(bar.trackHeight * h / content, 28.0f, bar.trackHeight);
+    bar.trackHeight = height - 8.0f;
+    bar.thumbHeight = std::clamp(bar.trackHeight * height / contentHeight, 28.0f, bar.trackHeight);
     const float maxScroll = MaxScroll();
-    const float t = maxScroll > 0.0f ? m_scroll / maxScroll : 0.0f;
+    const float t = maxScroll > 0.0f ? std::clamp(m_scroll / maxScroll, 0.0f, 1.0f) : 0.0f;
     bar.thumbTop = bar.trackTop + (bar.trackHeight - bar.thumbHeight) * t;
     return bar;
 }
 
-float VirtualListView::ScrollFromThumbY(float y, const ScrollBar &bar) const
+float VirtualListView::ScrollFromThumbY(float contentY, const ScrollBar &bar) const
 {
     const float travel = std::max(1.0f, bar.trackHeight - bar.thumbHeight);
-    const float t = std::clamp((y - bar.trackTop - bar.thumbHeight * 0.5f) / travel, 0.0f, 1.0f);
+    const float t = std::clamp((contentY - bar.trackTop - bar.thumbHeight * 0.5f) / travel, 0.0f, 1.0f);
     return t * MaxScroll();
 }
 
+//====================================================================
+// 自绘：空态提示 + 滚动条（行内容都是真实子控件）
+//====================================================================
+
 void VirtualListView::RenderOverride()
 {
-    const auto pad = m_padding;
-    const float contentW = std::max(0.0f, static_cast<float>(ActualWidth()) - pad.Left - pad.Right);
-    const float contentH = std::max(0.0f, static_cast<float>(ActualHeight()) - pad.Top - pad.Bottom);
-    if (contentW <= 0.f || contentH <= 0.f)
+    EnsureOffsets();
+
+    const Size content = ContentSize();
+    if (content.Width <= 0.0f || content.Height <= 0.0f)
     {
         return;
     }
 
-    D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, contentW, contentH, DpiScale());
+    D2D::SurfaceDrawScope draw(m_surface, m_contentVisual,
+        static_cast<int>(std::ceil(content.Width)),
+        static_cast<int>(std::ceil(content.Height)),
+        DpiScale());
     if (!draw)
     {
         return;
     }
 
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> titleBrush;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> subtitleBrush;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> separatorBrush;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> hoverBrush;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> selectedBrush;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> iconBrush;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> barBrush;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumbBrush;
-
-    const Color accent = fluent::AccentFillColorDefault;
-    draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::TextFillColorPrimary), titleBrush.GetAddressOf());
-    draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::TextFillColorSecondary), subtitleBrush.GetAddressOf());
-    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x12), separatorBrush.GetAddressOf());
-    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x0A), hoverBrush.GetAddressOf());
-    draw->CreateSolidColorBrush(WithAlpha(accent, 0x22), selectedBrush.GetAddressOf());
-    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x14), barBrush.GetAddressOf());
-    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x59), thumbBrush.GetAddressOf());
-
-    const float width = contentW;
-    const float height = contentH;
-    const int count = RowCount();
-
-    if (count == 0)
+    if (ItemCount() == 0)
     {
-        auto layout = D2D::MakeTextLayout(L"暂无内容", 13.0f, width);
+        Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> hintBrush;
+        draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::TextFillColorSecondary), hintBrush.GetAddressOf());
+        auto layout = D2D::MakeTextLayout(L"暂无内容", 13.0f, content.Width);
         layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-        draw->DrawTextLayout(D2D1_POINT_2F{ 16.0f, height * 0.5f - 9.0f }, layout.Get(), subtitleBrush.Get());
+        draw->DrawTextLayout(D2D1_POINT_2F{ 16.0f, content.Height * 0.5f - 9.0f }, layout.Get(), hintBrush.Get());
         return;
     }
 
-    // 像素滚动：位置取整，文字始终落在整像素上，滚动时不会发虚
-    const float offset = std::floor(m_scroll);
-    const int first = std::max(0, static_cast<int>(offset / m_rowHeight));
-    const int last = std::min(count - 1, static_cast<int>((offset + height) / m_rowHeight));
-
-    for (int i = first; i <= last; ++i)
-    {
-        const float top = static_cast<float>(i) * m_rowHeight - offset;
-        if (top + m_rowHeight < 0.0f || top > height)
-        {
-            continue;
-        }
-
-        const bool selected = (i == m_selected);
-        const bool hovered = (i == m_hovered);
-
-        if (selected || hovered)
-        {
-            const D2D1_RECT_F rect{ 4.0f, top + 2.0f, width - 14.0f, top + m_rowHeight - 2.0f };
-            const D2D1_ROUNDED_RECT rounded{ rect, 8.0f, 8.0f };
-            draw->FillRoundedRectangle(rounded, selected ? selectedBrush.Get() : hoverBrush.Get());
-        }
-
-        const ListItem item = m_rowAt ? m_rowAt(i) : ListItem{};
-
-        // 图标占位：圆角色块
-        const float iconSize = 32.0f;
-        const float iconTop = top + (m_rowHeight - iconSize) * 0.5f;
-        iconBrush.Reset();
-        draw->CreateSolidColorBrush(Colors::ToD2DColor(item.iconColor), iconBrush.GetAddressOf());
-        const D2D1_RECT_F iconRect{ 12.0f, iconTop, 12.0f + iconSize, iconTop + iconSize };
-        const D2D1_ROUNDED_RECT iconRounded{ iconRect, 8.0f, 8.0f };
-        draw->FillRoundedRectangle(iconRounded, iconBrush.Get());
-
-        const float textX = 56.0f;
-        const float textWidth = std::max(24.0f, width - textX - 24.0f);
-        const float titleY = item.subtitle.empty() ? top + (m_rowHeight - 18.0f) * 0.5f : top + 7.0f;
-
-        auto title = D2D::MakeTextLayout(Ellipsize(item.title, textWidth, 7.6f), 14.0f, textWidth);
-        title->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-        draw->DrawTextLayout(D2D1_POINT_2F{ textX, titleY }, title.Get(), titleBrush.Get());
-
-        if (!item.subtitle.empty())
-        {
-            auto subtitle = D2D::MakeTextLayout(Ellipsize(item.subtitle, textWidth, 6.2f), 12.0f, textWidth);
-            subtitle->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-            draw->DrawTextLayout(D2D1_POINT_2F{ textX, top + 27.0f }, subtitle.Get(), subtitleBrush.Get());
-        }
-
-        if (i < count - 1)
-        {
-            const D2D1_RECT_F line{ textX, top + m_rowHeight - 1.0f, width - 16.0f, top + m_rowHeight };
-            draw->FillRectangle(line, separatorBrush.Get());
-        }
-    }
-
     const ScrollBar bar = Bar();
-    if (bar.visible)
+    if (!bar.visible)
     {
-        const D2D1_RECT_F track{ bar.x, bar.trackTop, bar.x + bar.width, bar.trackTop + bar.trackHeight };
-        const D2D1_ROUNDED_RECT trackRounded{ track, 3.0f, 3.0f };
-        draw->FillRoundedRectangle(trackRounded, barBrush.Get());
-
-        const D2D1_RECT_F thumb{ bar.x, bar.thumbTop, bar.x + bar.width, bar.thumbTop + bar.thumbHeight };
-        const D2D1_ROUNDED_RECT thumbRounded{ thumb, 3.0f, 3.0f };
-        draw->FillRoundedRectangle(thumbRounded, thumbBrush.Get());
+        return;
     }
+
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> trackBrush;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumbBrush;
+    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x14), trackBrush.GetAddressOf());
+    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x59), thumbBrush.GetAddressOf());
+
+    const D2D1_RECT_F track{ bar.x, bar.trackTop, bar.x + bar.width, bar.trackTop + bar.trackHeight };
+    draw->FillRoundedRectangle(D2D1_ROUNDED_RECT{ track, 3.0f, 3.0f }, trackBrush.Get());
+
+    const D2D1_RECT_F thumb{ bar.x, bar.thumbTop, bar.x + bar.width, bar.thumbTop + bar.thumbHeight };
+    draw->FillRoundedRectangle(D2D1_ROUNDED_RECT{ thumb, 3.0f, 3.0f }, thumbBrush.Get());
 }
 
 //====================================================================
-// 指针
+// 命中测试与指针
 //====================================================================
+
+Control *VirtualListView::HitTest(Point pointInRoot)
+{
+    if (Visibility() != gui::Visibility::Visible || !IsHitTestVisible())
+    {
+        return nullptr;
+    }
+
+    const Point local = PointFromRoot(pointInRoot);
+    if (local.X < 0.0f || local.Y < 0.0f ||
+        local.X > static_cast<float>(ActualWidth()) || local.Y > static_cast<float>(ActualHeight()))
+    {
+        return nullptr;
+    }
+
+    // 滚动条在最上层：命中列表自己，才能拖动滑块
+    const Point content = ContentPoint(local);
+    if (Bar().visible && content.X >= static_cast<float>(ContentSize().Width) - kScrollBarGutter)
+    {
+        return this;
+    }
+
+    // 行的内容优先命中（项内按钮等可正常点击），按下事件再冒泡回列表选中该行
+    for (auto it = m_slots.rbegin(); it != m_slots.rend(); ++it)
+    {
+        if (Control *hit = it->host->HitTest(pointInRoot))
+        {
+            return hit;
+        }
+    }
+
+    return this;
+}
 
 void VirtualListView::OnPointerPressed(PointerArgs &args)
 {
+    EnsureOffsets();
+
     const ScrollBar bar = Bar();
-    if (bar.visible && args.Position.X >= static_cast<float>(ActualWidth()) - 14.0f)
+    const Point content = ContentPoint(args.Position);
+    if (bar.visible && content.X >= static_cast<float>(ContentSize().Width) - kScrollBarGutter)
     {
+        // 拖动滚动条
         m_draggingThumb = true;
         StopScrollAnimation();
-        m_scroll = ScrollFromThumbY(args.Position.Y, bar);
+        m_scroll = std::clamp(ScrollFromThumbY(content.Y, bar), 0.0f, MaxScroll());
         m_scrollTarget = m_scroll;
-        ClampScroll();
+        ApplyScrollToItems();
+        SyncWindow();
         InvalidateRender();
         args.Handled = true;
         return;
     }
 
-    const int row = RowAtY(args.Position.Y);
+    // 按下落在某一行上：选中（点项内容 / 项内控件都会冒泡到这里）
+    const int row = RowAtLocalY(args.Position.Y);
     if (row >= 0)
     {
         SelectRow(row);
@@ -446,21 +818,17 @@ void VirtualListView::OnPointerMoved(PointerArgs &args)
 {
     Control::OnPointerMoved(args);
 
-    if (m_draggingThumb)
+    if (!m_draggingThumb)
     {
-        m_scroll = ScrollFromThumbY(args.Position.Y, Bar());
-        m_scrollTarget = m_scroll;
-        ClampScroll();
-        InvalidateRender();
         return;
     }
 
-    const int hovered = RowAtY(args.Position.Y);
-    if (hovered != m_hovered)
-    {
-        m_hovered = hovered;
-        InvalidateRender();
-    }
+    const Point content = ContentPoint(args.Position);
+    m_scroll = std::clamp(ScrollFromThumbY(content.Y, Bar()), 0.0f, MaxScroll());
+    m_scrollTarget = m_scroll;
+    ApplyScrollToItems();
+    SyncWindow();
+    InvalidateRender();
 }
 
 void VirtualListView::OnPointerReleased(PointerArgs &args)
@@ -471,9 +839,18 @@ void VirtualListView::OnPointerReleased(PointerArgs &args)
 
 void VirtualListView::OnPointerWheel(PointerWheelArgs &args)
 {
+    EnsureOffsets();
+
+    const float maxScroll = MaxScroll();
+    if (maxScroll <= 0.0f)
+    {
+        return; // 不可滚动：交给祖先（例如外层 ScrollView）
+    }
+
     // 一格滚轮 = 3 行，但以像素为单位缓动过去，而不是直接跳行
-    m_scrollTarget -= static_cast<float>(args.Delta) / static_cast<float>(WHEEL_DELTA) * m_rowHeight * 3.0f;
-    m_scrollTarget = std::clamp(m_scrollTarget, 0.0f, MaxScroll());
+    m_scrollTarget = std::clamp(
+        m_scrollTarget - static_cast<float>(args.Delta) / static_cast<float>(WHEEL_DELTA) * m_rowHeight * 3.0f,
+        0.0f, maxScroll);
     StartScrollAnimation();
     args.Handled = true;
 }

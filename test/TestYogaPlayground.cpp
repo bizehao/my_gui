@@ -2428,8 +2428,8 @@ namespace
 					L"offset=(%.1f, %.1f)  scrollable=(%.1f, %.1f)",
 					o.X, o.Y,
 					m_previewScroll->ActualWidth(), m_previewScroll->ActualHeight(),
-					m_previewScroll->ViewportWidth(), m_previewScroll->ViewportHeight(),
-					m_previewScroll->ExtentWidth(), m_previewScroll->ExtentHeight(),
+					m_previewScroll->ViewportSize().Width, m_previewScroll->ViewportSize().Height,
+					m_previewScroll->ExtentSize().Width, m_previewScroll->ExtentSize().Height,
 					m_previewScroll->HorizontalOffset(), m_previewScroll->VerticalOffset(),
 					m_previewScroll->ScrollableWidth(), m_previewScroll->ScrollableHeight());
 				addLine(buf);

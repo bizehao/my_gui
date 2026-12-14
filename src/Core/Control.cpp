@@ -235,7 +235,13 @@ namespace gui
 		{
 			return; // 没有挂载过 直接返回
 		}
-		// 先让子类/容器清理（Panel 会递归摘下自己的子元素）
+
+		// 先让宿主清掉指向本子树的裸指针缓存（悬停 / 按下 / 键盘目标）：
+		// 控件可能随后被销毁（例如虚拟列表回收滚出视口的行），
+		// 宿主若还留着指针，下一次鼠标移动就会解引用已释放的对象
+		m_uiHost->OnControlDetached(*this);
+
+		// 然后让子类/容器清理（Panel 会递归摘下自己的子元素）
 		OnDetached();
 
 		// 窗口先于控件树销毁时，合成视觉可能已经被关闭；
@@ -587,10 +593,7 @@ namespace gui
 		}
 
 		MarkRenderDirty();
-		if (m_uiHost)
-		{
-			m_uiHost->RequestRender();
-		}
+		m_uiHost->RequestRender();
 	}
 
 	void Control::VisitTree(const VisitTreeFun& visitor)

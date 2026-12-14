@@ -86,10 +86,6 @@ namespace gui
 
 	void TextBlock::MakeTextLayout()
 	{
-		if (!IsAttached())
-		{
-			return;
-		}
 		auto d2d = D2D::Get();
 		auto format = d2d.GetTextFormat(m_fontFamily);
 		m_textLayout = D2D::MakeTextLayout(m_text, format);

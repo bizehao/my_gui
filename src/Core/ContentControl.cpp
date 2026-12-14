@@ -23,8 +23,6 @@ namespace gui
             // 同步 Yoga 父子关系：插入顺序即子元素顺序
             YGNodeInsertChild(m_yogaNode, child.m_yogaNode, YGNodeGetChildCount(m_yogaNode));
 
-            child.MarkRenderDirty();
-
             // 有非 0 ZIndex 时按层级重排视觉叠放
             const bool needsOrder = std::ranges::any_of(Children(),
                 [](const std::shared_ptr<Control> c) { return c->ZIndex() != 0; });
@@ -47,6 +45,28 @@ namespace gui
             YGNodeRemoveChild(m_yogaNode, child.m_yogaNode);
             child.Detach();
         }
+    }
+
+    Control* ContentControl::HitTest(Point pointInRoot)
+    {
+        // 自身不可见 / 不参与命中测试 → 整个子树都不参与
+        Control* self = Control::HitTest(pointInRoot);
+        if (!self)
+        {
+            return nullptr;
+        }
+
+        // 子元素后加入者在视觉上更靠上，倒序找第一个命中的
+        const auto children = Children();
+        for (auto it = children.rbegin(); it != children.rend(); ++it)
+        {
+            if (Control* hit = (*it)->HitTest(pointInRoot))
+            {
+                return hit;
+            }
+        }
+
+        return self;
     }
 
     ContentControl::~ContentControl()
@@ -85,8 +105,6 @@ namespace gui
             child->Attach(m_uiHost, m_contentVisual);
             // 同步 Yoga 父子关系：插入顺序即子元素顺序
             YGNodeInsertChild(m_yogaNode, child->m_yogaNode, YGNodeGetChildCount(m_yogaNode));
-
-            child->MarkRenderDirty();
         }
 
         const bool needsOrder = std::ranges::any_of(Children(),
@@ -131,6 +149,11 @@ namespace gui
     {
         for (auto& child : Children())
         {
+            // 与 OnAttached 的插入对称：解除 Yoga 父子关系。
+            // 控件整体摘下时子节点若仍留在自己的 Yoga 子列表里，
+            // 重新挂载（例如虚拟列表复用行容器）会重复插入同一子节点，
+            // 破坏 Yoga 的子列表并导致布局阶段访问错乱的节点。
+            YGNodeRemoveChild(m_yogaNode, child->m_yogaNode);
             child->Detach();
         }
     }

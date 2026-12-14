@@ -357,14 +357,47 @@ namespace gui::ui
 
 		VirtualListNode& RowHeight(float v) { self->RowHeight(v); return *this; }
 
-		VirtualListNode& Items(std::function<int()> count, std::function<gui::ListItem(int)> row)
+		/// data：只给项数，列表按索引向渲染器取项
+		VirtualListNode& Data(std::function<int()> count)
 		{
-			self->SetItems(std::move(count), std::move(row));
+			self->ItemCount(std::move(count));
+			return *this;
+		}
+
+		/// renderItem：index → 该行的视觉对象（可用 DSL 构建）
+		VirtualListNode& RenderItem(std::function<std::shared_ptr<gui::Control>(int, bool)> renderer)
+		{
+			self->RenderItem(std::move(renderer));
+			return *this;
+		}
+
+		/// renderItem + bindItem：启用行复用。
+		///   create 只在回收池没有同类型行时调用；
+		///   bind 复用滚出视口的旧行，把 index 的数据写进 view
+		VirtualListNode& RenderItem(
+			std::function<std::shared_ptr<gui::Control>(int, bool)> create,
+			std::function<void(gui::Control&, int, bool)> bind)
+		{
+			self->RenderItem(std::move(create), std::move(bind));
+			return *this;
+		}
+
+		/// viewType：index → 视图类型；不同类型之间不互相复用（例如分组头与普通行）
+		VirtualListNode& ItemViewType(std::function<int(int)> provider)
+		{
+			self->ItemViewType(std::move(provider));
+			return *this;
+		}
+
+		/// itemHeight：index → 该项高度；不设置则统一用 RowHeight()
+		VirtualListNode& ItemHeight(std::function<float(int)> height)
+		{
+			self->ItemHeight(std::move(height));
 			return *this;
 		}
 
 		VirtualListNode& SelectedIndex(int v) { self->SelectedIndex(v); return *this; }
-		VirtualListNode& ScrollToRow(int v) { self->ScrollToRow(v); return *this; }
+		VirtualListNode& ScrollToIndex(int v) { self->ScrollToIndex(v); return *this; }
 
 		VirtualListNode& OnSelectionChanged(winrt::delegate<int> cb)
 		{
