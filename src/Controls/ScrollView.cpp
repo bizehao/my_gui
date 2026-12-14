@@ -112,9 +112,9 @@ namespace gui
 		InvalidateMeasure();
 	}
 
-	Control* ScrollView::Content() const noexcept
+	std::shared_ptr<Control> ScrollView::Content() const noexcept
 	{
-		return m_content.get();
+		return m_content;
 	}
 
 	//====================================================================

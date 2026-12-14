@@ -258,9 +258,11 @@ namespace gui
 
 			YGNodeCalculateLayout(m_panel->m_yogaNode, clientSizeDip.Width, clientSizeDip.Height, YGDirectionLTR);
 
-			m_panel->ApplyLayout();
-
+			// 先清脏标再落盘：ApplyLayout 里控件可能再次 RequestLayout（例如按新尺寸夹紧后
+			// 改写子项尺寸），这次请求要保留下来排到下一帧，而不是被本帧末尾覆盖掉
 			m_layoutDirty = false;
+
+			m_panel->ApplyLayout();
 
 			//test
 			Util::PrintYogaTree(m_panel->m_yogaNode, L"布局结果");
@@ -381,15 +383,11 @@ namespace gui
 		{
 			return;
 		}
-		if (m_debugHighlightTarget)
-		{
-			m_debugHighlightTarget->SetDebugHighlight(false);
-		}
 		m_debugHighlightTarget = target;
-		if (m_debugHighlightTarget)
-		{
-			m_debugHighlightTarget->SetDebugHighlight(true);
-		}
+
+		// 高亮的点亮 / 熄灭统一由 App 负责（悬浮优先，其次树选中项），
+		// App 同时刷新调试检视窗口的属性文本（target 为空时保留上次显示）。
+		App::Get().UpdateDebugHighlightTarget(target);
 	}
 
 	void CompositionHost::HandleCharInput(UINT code)
@@ -472,6 +470,38 @@ namespace gui
 		}
 		m_hoverTarget = nullptr;
 		UpdateDebugHighlight(nullptr);
+	}
+
+	bool CompositionHost::HandleSetCursor()
+	{
+		if (!m_panel)
+		{
+			return false;
+		}
+
+		// 拖动期间以按下目标为准：拖出分隔条热区后光标仍保持双向箭头，
+		// 否则拖到面板上光标会在箭头与双向箭头之间来回跳
+		Control* target = m_pointerTarget;
+		Point root{};
+		if (!target)
+		{
+			// 不用 m_hoverTarget：WM_SETCURSOR 先于 WM_MOUSEMOVE 到达，
+			// hover 缓存还是上一个位置的控件，按当前光标位置即时命中才准确
+			POINT pt{};
+			::GetCursorPos(&pt);
+			::ScreenToClient(m_hwnd, &pt);
+			root = PhysicalToLogicalMap(Point{ static_cast<float>(pt.x), static_cast<float>(pt.y) });
+			target = m_panel->HitTest(root);
+		}
+		for (Control* c = target; c; c = c->Parent())
+		{
+			if (const HCURSOR cursor = c->CursorOverride(root))
+			{
+				::SetCursor(cursor);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void CompositionHost::HandleMouseDown(UINT uMsg, LPARAM lParam)

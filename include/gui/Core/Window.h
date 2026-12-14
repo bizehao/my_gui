@@ -26,7 +26,8 @@ namespace gui
 	public:
 		Window(const wchar_t* title = L"my_gui Window",
 			HWND parent = nullptr,
-			DWORD style = WS_OVERLAPPEDWINDOW);
+			DWORD style = WS_OVERLAPPEDWINDOW,
+			bool countTowardQuit = true);
 		virtual ~Window();
 
 		Window(const Window&) = delete;
@@ -224,6 +225,9 @@ namespace gui
 		std::wstring m_title;
 		DWORD m_style;
 		bool m_destroyed = false;
+		/// 是否计入 App 的顶级窗口计数（关闭它时驱动消息循环退出）。
+		/// 调试检视窗口等辅助窗口传 false：关闭不退出、也不阻塞其它窗口关闭后的退出。
+		bool m_countTowardQuit = true;
 		/// 已向系统注册 WM_MOUSELEAVE 跟踪（每次离开后需要重新注册）
 		bool m_trackingMouseLeave = false;
 

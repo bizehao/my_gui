@@ -62,6 +62,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 {
 	gui::App::Init();
 
+	gui::App::Get().SetDebugHighlightEnabled(true);
+
 	gui::Window wnd(L"Glass Demo — Acrylic");
 	wnd.SetSize(820, 760);
 	wnd.SetCenter();

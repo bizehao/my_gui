@@ -18,6 +18,7 @@
 #include <winrt/windows.ui.composition.h>
 #include <winrt/Windows.UI.Composition.Desktop.h>
 #include <winrt/Windows.UI.Composition.Diagnostics.h>
+#include <winrt/base.h>
 
 using namespace gui::ui;
 using namespace winrt;

@@ -269,10 +269,21 @@ namespace gui
 		/// 容器类（Panel / ScrollView / Card）override 以递归命中子元素。
 		virtual Control* HitTest(Point pointInRoot);
 
+		/// 鼠标位于本控件上时希望显示的光标（如 SplitContainer 分隔条的双向箭头）。
+		/// pointInRoot 是光标的根坐标（由宿主在 WM_SETCURSOR 时按当前位置即时命中后传入），
+		/// 控件内部用 PointFromRoot 转本地坐标判断，不要依赖 hover 缓存 ——
+		/// WM_SETCURSOR 先于 WM_MOUSEMOVE 到达，hover 状态此时可能还没更新。
+		/// 返回 nullptr 表示不指定：宿主沿父链继续找，都没有则交回系统默认光标。
+		virtual HCURSOR CursorOverride(Point pointInRoot) const { (void)pointInRoot; return nullptr; }
+
 		//==================== 调试高亮 ====================
 		/// 给元素视觉叠加 / 移除一层半透明红色覆盖，用于检视控件边界。
 		/// 宿主在 Alt + 鼠标悬浮时驱动；也可手动调用。
 		void SetDebugHighlight(bool on);
+
+		/// 导出当前控件的可读属性摘要（类型 / 名称 / 布局 / 状态 / 盒模型 / Flex /
+		/// 本地依赖属性），供调试检视窗口显示。
+		std::wstring DebugInfo() const;
 
 		//==================== 附加属性 / 行为 ====================
 

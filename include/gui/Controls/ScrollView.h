@@ -30,7 +30,7 @@ namespace gui
 
         /// 设置唯一的内容子元素（旧内容会被移除）
         void Content(std::shared_ptr<Control> content);
-        Control *Content() const noexcept;
+        std::shared_ptr<Control> Content() const noexcept;
 
         //==================== 滚动方向 / 滚动条 ====================
 
@@ -57,11 +57,9 @@ namespace gui
         double ScrollableHeight() const noexcept;
 
         /// 内容自然尺寸（可滚动轴的无限约束测量结果）
-        double ExtentWidth() const noexcept { return m_extent.Width; }
-        double ExtentHeight() const noexcept { return m_extent.Height; }
+        Size ExtentSize() const noexcept { return m_extent; }
 
-        double ViewportWidth() const noexcept { return m_viewport.Width; }
-        double ViewportHeight() const noexcept { return m_viewport.Height; }
+        Size ViewportSize() const noexcept { return m_viewport; }
 
         //==================== 滚动操作 ====================
 

@@ -13,9 +13,10 @@ namespace gui
 	// 构造 / 析构
 	//====================================================================
 
-	Window::Window(const wchar_t* title, HWND parent, DWORD style)
+	Window::Window(const wchar_t* title, HWND parent, DWORD style, bool countTowardQuit)
 		: m_title(title ? title : L"my_gui Window"),
-		m_style(style)
+		m_style(style),
+		m_countTowardQuit(countTowardQuit)
 	{
 		static const DPI_AWARENESS_CONTEXT context = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2;
 		DPI_AWARENESS_CONTEXT previousDpiContext = SetThreadDpiAwarenessContext(context);
@@ -330,7 +331,10 @@ namespace gui
 	LRESULT Window::OnCreateMsg(UINT, WPARAM, LPARAM, BOOL& bHandled)
 	{
 		bHandled = TRUE;
-		App::Get().AddWindow();
+		if (m_countTowardQuit)
+		{
+			App::Get().AddWindow();
+		}
 
 		// Resize the window to account for DPI. The window might have been created
 		// on a monitor that has > 96 DPI. Windows does not send a window a DPI change
@@ -363,6 +367,9 @@ namespace gui
 			SWP_NOZORDER | SWP_NOACTIVATE);
 
 		m_host.InitComposition(m_hWnd);
+
+		// 登记到 App，供调试检视窗口枚举可检视的顶级窗口根（调试窗口自身 inspectable=false）
+		App::Get().RegisterWindow(this, m_countTowardQuit);
 
 		OnCreate();
 		return 0;
@@ -431,10 +438,14 @@ namespace gui
 	{
 		bHandled = TRUE;
 		m_destroyed = true;
+		App::Get().UnregisterWindow(this);
 		m_host.HandleDestroy();
 		OnDestroy();
 		onDestroy();
-		App::Get().RemoveWindow();
+		if (m_countTowardQuit)
+		{
+			App::Get().RemoveWindow();
+		}
 		return 0;
 	}
 
@@ -537,6 +548,12 @@ namespace gui
 		{
 			bHandled = FALSE;
 			return 0;
+		}
+		// 控件优先：悬停 / 拖动目标声明了自定义光标（如 SplitContainer 分隔条）就用它
+		if (m_host.HandleSetCursor())
+		{
+			bHandled = TRUE;
+			return TRUE;
 		}
 		bool handled = false;
 		onCursor(&handled);

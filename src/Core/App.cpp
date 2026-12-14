@@ -1,7 +1,12 @@
 #include "gui/Core/App.h"
+#include "gui/Core/Control.h"
+#include "gui/Core/DebugWindow.h"
+#include "gui/Core/Window.h"
 #include <winrt/Windows.System.h>
 #include <DispatcherQueue.h>
 #include "gui/Rendering/D2D.h"
+
+#include <algorithm>
 
 namespace gui
 {
@@ -36,7 +41,16 @@ namespace gui
 
     App::~App()
     {
-        
+        // 熄灭所有调试高亮
+        m_hoverHighlightTarget.reset();
+        m_treeHighlightTarget.reset();
+        ApplyDebugHighlight();
+        // 进程退出前确保调试窗口先销毁（它不计入窗口计数，不会驱动退出）
+        if (m_debugWindow)
+        {
+            auto w = std::move(m_debugWindow);
+            w->Destroy();
+        }
     }
 
     void App::AddFonts(const std::vector<std::wstring>& fontNames)
@@ -46,13 +60,124 @@ namespace gui
 
     void App::SetDebugHighlightEnabled(bool enabled) noexcept
     {
+        if (m_debugHighlightEnabled == enabled)
+        {
+            return;
+        }
         m_debugHighlightEnabled = enabled;
+        if (enabled)
+        {
+            EnsureDebugWindow();
+        }
+        else
+        {
+            // 关闭调试时熄灭所有高亮（悬浮 + 树选中）
+            m_hoverHighlightTarget.reset();
+            m_treeHighlightTarget.reset();
+            ApplyDebugHighlight();
+            if (m_debugWindow)
+            {
+                // 先把成员移空，避免窗口关闭回调重入时再次操作
+                auto w = std::move(m_debugWindow);
+                w->Destroy();
+            }
+        }
     }
 
     bool App::DebugHighlightEnabled() const noexcept
     {
         return m_debugHighlightEnabled;
     }
+
+    void App::EnsureDebugWindow()
+    {
+        if (m_debugWindow && m_debugWindow->IsValid())
+        {
+            return;
+        }
+        if (!m_debugWindow)
+        {
+            m_debugWindow = std::make_unique<DebugWindow>();
+        }
+        if (m_debugWindow->Create())
+        {
+            m_debugWindow->SetOnClose([this]() { SetDebugHighlightEnabled(false); });
+            m_debugWindow->SetContent(L"按住 Alt 并将鼠标悬浮到任意控件上，即可查看该控件的属性；左侧为窗口控件树。");
+            // 启动时若已有主窗口，立即把它的控件树画出来
+            m_debugWindow->SetInspectedRoot(InspectableRoot());
+        }
+    }
+
+    void App::UpdateDebugHighlightTarget(Control* target)
+    {
+        if (!m_debugHighlightEnabled)
+        {
+            return;
+        }
+
+        Control* root = nullptr;
+        if (target)
+        {
+            // 走到根，确定属于哪个窗口；调试窗口不检视 / 不高亮自己
+            root = target;
+            while (root->Parent())
+            {
+                root = root->Parent();
+            }
+            EnsureDebugWindow();
+            if (m_debugWindow && m_debugWindow->IsValid() && root == m_debugWindow->Root())
+            {
+                target = nullptr;
+                root = nullptr;
+            }
+        }
+
+        // 更新高亮：Alt 抬起 / 鼠标移出（target 为空）时回落到树选中项
+        m_hoverHighlightTarget = target ? target->weak_from_this() : std::weak_ptr<Control>{};
+        ApplyDebugHighlight();
+
+        // nullptr 时保留上次的属性文本，方便挪到调试窗口阅读
+        if (!target)
+        {
+            return;
+        }
+
+        if (m_debugWindow && m_debugWindow->IsValid())
+        {
+            m_debugWindow->SetInspectedRoot(root);
+            m_debugWindow->ShowControl(target);
+        }
+    }
+
+    void App::HighlightControl(Control* target)
+    {
+        m_treeHighlightTarget = target ? target->weak_from_this() : std::weak_ptr<Control>{};
+        ApplyDebugHighlight();
+    }
+
+    void App::ApplyDebugHighlight()
+    {
+        // 悬浮优先，其次树选中
+        auto hover = m_hoverHighlightTarget.lock();
+        auto tree = m_treeHighlightTarget.lock();
+        Control* effective = hover ? hover.get() : tree.get();
+
+        auto applied = m_appliedHighlight.lock();
+        if (applied.get() == effective)
+        {
+            return;
+        }
+        if (applied)
+        {
+            applied->SetDebugHighlight(false);
+        }
+        m_appliedHighlight = effective ? effective->weak_from_this() : std::weak_ptr<Control>{};
+        if (effective)
+        {
+            effective->SetDebugHighlight(true);
+        }
+    }
+
     int App::Run()
     {
         MSG msg{};
@@ -80,6 +205,37 @@ namespace gui
     {
         // 最后一个顶级窗口销毁 → 退出消息循环
         if (--m_windowCount <= 0) Quit(0);
+    }
+
+    void App::RegisterWindow(Window* w, bool inspectable)
+    {
+        if (!w || !inspectable)
+        {
+            return;
+        }
+        if (std::find(m_inspectableWindows.begin(), m_inspectableWindows.end(), w) == m_inspectableWindows.end())
+        {
+            m_inspectableWindows.push_back(w);
+        }
+    }
+
+    void App::UnregisterWindow(Window* w)
+    {
+        m_inspectableWindows.erase(
+            std::remove(m_inspectableWindows.begin(), m_inspectableWindows.end(), w),
+            m_inspectableWindows.end());
+    }
+
+    Control* App::InspectableRoot() const
+    {
+        for (Window* w : m_inspectableWindows)
+        {
+            if (w && w->RootPanel())
+            {
+                return w->RootPanel();
+            }
+        }
+        return nullptr;
     }
 
     void App::InitDispatcherQueueCtrl()

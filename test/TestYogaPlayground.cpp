@@ -2513,6 +2513,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 {
 	gui::App::Init();
 	gui::App& app = gui::App::Get();
+	app.SetDebugHighlightEnabled(true);
 
 	gui::Window wnd(L"Yoga Playground —— 交互式 Flex 布局练习场");
 	wnd.SetMinSize(1280, 720);

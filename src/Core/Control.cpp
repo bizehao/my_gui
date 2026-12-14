@@ -9,6 +9,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iomanip>
+#include <sstream>
+#include <typeinfo>
 #include <utility>
 
 using winrt::Windows::UI::Composition::ContainerVisual;
@@ -373,6 +376,163 @@ namespace gui
 				parent.as<ContainerVisual>().Children().Remove(m_debugHighlightVisual);
 			}
 		}
+	}
+
+	//====================================================================
+	// 调试属性摘要（供调试检视窗口显示）
+	//====================================================================
+
+	namespace
+	{
+		std::wstring DbgFmt(double v)
+		{
+			if (std::isnan(v)) return L"NaN";
+			if (std::isinf(v)) return v > 0 ? L"+Inf" : L"-Inf";
+			std::wostringstream os;
+			os << std::fixed << std::setprecision(2) << v;
+			std::wstring s = os.str();
+			if (s.find(L'.') != std::wstring::npos)
+			{
+				s.erase(s.find_last_not_of(L'0') + 1);
+				if (!s.empty() && s.back() == L'.') s.pop_back();
+			}
+			return s;
+		}
+
+		std::wstring DbgDim(const DimensionValue& v)
+		{
+			if (v.IsAuto()) return L"Auto";
+			std::wstring s = DbgFmt(v.Value());
+			if (v.IsPercent()) s += L"%";
+			return s;
+		}
+
+		std::wstring DbgDimThk(const DimensionThickness& t)
+		{
+			return L"[" + DbgDim(t[Edge::Left]) + L", " + DbgDim(t[Edge::Top]) + L", "
+				+ DbgDim(t[Edge::Right]) + L", " + DbgDim(t[Edge::Bottom]) + L"]";
+		}
+
+		std::wstring DbgLen(const LengthValue& v)
+		{
+			std::wstring s = DbgFmt(v.Value());
+			if (v.IsPercent()) s += L"%";
+			return s;
+		}
+
+		std::wstring DbgLenThk(const LengthThickness& t)
+		{
+			return L"[" + DbgLen(t[Edge::Left]) + L", " + DbgLen(t[Edge::Top]) + L", "
+				+ DbgLen(t[Edge::Right]) + L", " + DbgLen(t[Edge::Bottom]) + L"]";
+		}
+
+		std::wstring DbgBool(bool v) { return v ? L"true" : L"false"; }
+
+		std::wstring DbgPseudo(PseudoClass pc)
+		{
+			if (pc == PseudoClass::None) return L"None";
+			std::wstring s;
+			if (PseudoClassContains(pc, PseudoClass::Disabled)) s += L"Disabled ";
+			if (PseudoClassContains(pc, PseudoClass::Pressed)) s += L"Pressed ";
+			if (PseudoClassContains(pc, PseudoClass::PointerOver)) s += L"PointerOver ";
+			if (!s.empty()) s.pop_back();
+			return s;
+		}
+
+		std::wstring DbgVisibility(Visibility v)
+		{
+			return v == Visibility::Visible ? L"Visible" : L"Collapsed";
+		}
+
+		std::wstring DbgPosition(PositionType p)
+		{
+			switch (p)
+			{
+			case PositionType::Absolute: return L"Absolute";
+			case PositionType::Static: return L"Static";
+			case PositionType::Relative:
+			default: return L"Relative";
+			}
+		}
+
+		std::wstring DbgAlign(FlexAlign a)
+		{
+			switch (a)
+			{
+			case FlexAlign::Auto: return L"Auto";
+			case FlexAlign::Start: return L"Start";
+			case FlexAlign::End: return L"End";
+			case FlexAlign::Center: return L"Center";
+			case FlexAlign::Stretch: return L"Stretch";
+			case FlexAlign::Baseline: return L"Baseline";
+			case FlexAlign::SpaceBetween: return L"SpaceBetween";
+			case FlexAlign::SpaceAround: return L"SpaceAround";
+			case FlexAlign::SpaceEvenly: return L"SpaceEvenly";
+			default: return L"?";
+			}
+		}
+
+		std::wstring DbgTypeName(const Control& c)
+		{
+			const std::string raw = typeid(c).name();
+			std::wstring s(raw.begin(), raw.end());
+			const wchar_t* prefixes[] = { L"class ", L"struct ", L"enum " };
+			for (const wchar_t* p : prefixes)
+			{
+				const std::wstring pf(p);
+				if (s.size() >= pf.size() && s.compare(0, pf.size(), pf) == 0)
+				{
+					s.erase(0, pf.size());
+					break;
+				}
+			}
+			return s;
+		}
+	} // namespace
+
+	std::wstring Control::DebugInfo() const
+	{
+		std::wstring text;
+		text.reserve(1024);
+
+		text += L"Type: " + DbgTypeName(*this) + L"\n";
+		const std::wstring name = Name();
+		if (!name.empty())
+		{
+			text += L"Name: " + name + L"\n";
+		}
+
+		text += L"\n--- Layout ---\n";
+		text += L"ActualSize:   " + DbgFmt(ActualWidth()) + L" x " + DbgFmt(ActualHeight()) + L"\n";
+		text += L"ActualOffset: " + DbgFmt(ActualOffset().X) + L", " + DbgFmt(ActualOffset().Y) + L"\n";
+		text += L"DesiredSize:  " + DbgFmt(DesiredSize().Width) + L" x " + DbgFmt(DesiredSize().Height) + L"\n";
+		const Size cs = ContentSize();
+		text += L"ContentSize:  " + DbgFmt(cs.Width) + L" x " + DbgFmt(cs.Height) + L"\n";
+
+		text += L"\n--- State ---\n";
+		text += L"PseudoClasses:    " + DbgPseudo(PseudoClasses()) + L"\n";
+		text += L"Visibility:       " + DbgVisibility(Visibility()) + L"\n";
+		text += L"IsEnabled:        " + DbgBool(IsEnabled()) + L"\n";
+		text += L"IsHitTestVisible: " + DbgBool(IsHitTestVisible()) + L"\n";
+
+		text += L"\n--- Box ---\n";
+		text += L"Margin:          " + DbgDimThk(Margin()) + L"\n";
+		text += L"Padding:         " + DbgLenThk(Padding()) + L"\n";
+		text += L"BorderThickness: " + DbgFmt(BorderThickness()) + L"\n";
+		text += L"CornerRadius:    " + DbgFmt(CornerRadius()) + L"\n";
+		text += L"ClipToBounds:    " + DbgBool(ClipToBounds()) + L"\n";
+
+		text += L"\n--- Flex ---\n";
+		text += L"Position:   " + DbgPosition(Position()) + L"\n";
+		text += L"FlexGrow:   " + DbgFmt(FlexGrow()) + L"\n";
+		text += L"FlexShrink: " + DbgFmt(FlexShrink()) + L"\n";
+		text += L"FlexBasis:  " + DbgDim(FlexBasis()) + L"\n";
+		text += L"AlignSelf:  " + DbgAlign(AlignSelf()) + L"\n";
+
+		text += L"\n--- Local Properties ---\n";
+		text += DebugProperties();
+
+		return text;
 	}
 
 	//====================================================================

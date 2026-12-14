@@ -106,6 +106,9 @@ namespace gui
         void HandleMouseUp(UINT uMsg, LPARAM lParam);
         /// WM_MOUSEWHEEL：派发到指针下的控件。
         void HandleMouseWheel(WPARAM wParam, LPARAM lParam);
+        /// WM_SETCURSOR（客户区）：询问悬停 / 拖动目标及其父链是否要自定义光标，
+        /// 需要则 SetCursor 并返回 true；返回 false 时交回窗口默认处理（箭头）。
+        bool HandleSetCursor();
         /// 根据 Alt 状态与指针下控件更新调试高亮（Alt+悬浮时显示红色覆盖）。
         void UpdateDebugHighlight(Control* candidate);
 

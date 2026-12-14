@@ -43,8 +43,10 @@
 #include "gui/Controls/Card.h"
 #include "gui/Controls/Clock.h"
 #include "gui/Controls/ScrollView.h"
+#include "gui/Controls/SplitContainer.h"
 #include "gui/Controls/Slider.h"
 #include "gui/Controls/VirtualListView.h"
+#include "gui/Controls/TreeView.h"
 #include "gui/Controls/TextBlock.h"
 #include "gui/Controls/TextBox.h"
 #include "gui/Controls/CheckBox.h"
@@ -371,6 +373,31 @@ namespace gui::ui
 		}
 	};
 
+	struct TreeViewNode : public Node<TreeViewNode>
+	{
+		std::shared_ptr<gui::TreeView> self = std::make_shared<gui::TreeView>();
+
+		TreeViewNode& RowHeight(float v) { self->RowHeight(v); return *this; }
+		TreeViewNode& Indent(float v) { self->Indent(v); return *this; }
+
+		TreeViewNode& Roots(std::initializer_list<std::shared_ptr<gui::TreeViewNode>> roots)
+		{
+			self->SetRoots(std::vector<std::shared_ptr<gui::TreeViewNode>>(roots));
+			return *this;
+		}
+
+		TreeViewNode& SelectedNode(gui::TreeViewNode *v) { self->SelectedNode(v); return *this; }
+		TreeViewNode& ScrollIntoView(gui::TreeViewNode *v) { self->ScrollIntoView(v); return *this; }
+		TreeViewNode& ExpandAll() { self->ExpandAll(); return *this; }
+		TreeViewNode& CollapseAll() { self->CollapseAll(); return *this; }
+
+		TreeViewNode& OnSelectionChanged(winrt::delegate<gui::TreeViewNode *> cb)
+		{
+			self->SelectionChanged(std::move(cb));
+			return *this;
+		}
+	};
+
 	struct ScrollViewNode : public Node<ScrollViewNode>
 	{
 		std::shared_ptr<gui::ScrollView> self = std::make_shared<gui::ScrollView>();
@@ -398,6 +425,27 @@ namespace gui::ui
 		ScrollViewNode& OnViewChanged(winrt::delegate<double, double> cb)
 		{
 			self->ViewChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct SplitContainerNode : public Node<SplitContainerNode>
+	{
+		std::shared_ptr<gui::SplitContainer> self = std::make_shared<gui::SplitContainer>();
+
+		/// 排列方向：Horizontal（左右）/ Vertical（上下）
+		SplitContainerNode& Direction(gui::Orientation v) { self->Orientation(v); return *this; }
+		SplitContainerNode& SplitOffset(float v) { self->SplitOffset(v); return *this; }
+		SplitContainerNode& SplitterWidth(float v) { self->SplitterWidth(v); return *this; }
+		SplitContainerNode& MinPane1Length(float v) { self->MinPane1Length(v); return *this; }
+		SplitContainerNode& MinPane2Length(float v) { self->MinPane2Length(v); return *this; }
+
+		SplitContainerNode& Pane1(std::shared_ptr<gui::Control> c)
+		{
+			self->Pane1(std::move(c)); return *this;
+		}
+		SplitContainerNode& Pane2(std::shared_ptr<gui::Control> c)
+		{
+			self->Pane2(std::move(c)); return *this;
 		}
 	};
 
@@ -751,7 +799,11 @@ namespace gui::ui
 
 	/// 虚拟化列表
 	inline VirtualListNode VirtualList_() { return {}; }
+	/// 树形视图
+	inline TreeViewNode TreeView_() { return {}; }
 	inline ScrollViewNode ScrollView_() { return {}; }
+	/// 两栏分隔容器
+	inline SplitContainerNode SplitContainer_() { return {}; }
 
 	/// 文本块
 	inline TextBlockNode Text_(std::wstring text = L"")

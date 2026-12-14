@@ -64,7 +64,9 @@ add_library(gui STATIC
     src/Controls/Card.cpp
     src/Controls/Slider.cpp
     src/Controls/ScrollView.cpp
+    src/Controls/SplitContainer.cpp
     src/Controls/VirtualListView.cpp
+    src/Controls/TreeView.cpp
     "src/Core/Panel.cpp"
     src/Controls/TextBlock.cpp
     src/Controls/TextBox.cpp
@@ -74,6 +76,7 @@ add_library(gui STATIC
     src/Controls/Clock.cpp
     # Shell：应用、窗口、对话框
     "src/Core/App.cpp"
+    "src/Core/DebugWindow.cpp"
     "src/Core/Dialog.cpp"
     "src/Core/Window.cpp"
     # Util：工具
@@ -121,7 +124,9 @@ add_custom_test("TestControl" WIN32 test/TestControl.cpp res/Resource.rct)
 add_custom_test("TestGrid" WIN32 test/TestGrid.cpp res/Resource.rct)
 add_custom_test("TestSlider" WIN32 test/TestSlider.cpp res/Resource.rct)
 add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
+add_custom_test("TestTreeView" WIN32 test/TestTreeView.cpp res/Resource.rct)
 add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
+add_custom_test("TestSplitContainer" WIN32 test/TestSplitContainer.cpp res/Resource.rct)
 add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
 add_custom_test("TestFont" WIN32 test/TestFont.cpp res/Resource.rct)
 add_custom_test("TestVisual" WIN32 test/TestVisual.cpp res/Resource.rct)
