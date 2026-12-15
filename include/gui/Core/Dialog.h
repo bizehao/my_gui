@@ -20,6 +20,9 @@ namespace gui
     ///   * Create(parent) + Show() —— 非模态，由宿主自己跑消息循环；
     ///   * RootPanel() 拿到根面板，往里 AddChild 控件。
     ///
+    /// 与 Window 一样转发鼠标滚轮、自定义光标、键盘 / 字符 / IME 和宿主失焦，
+    /// 因此 Dialog 里的 TextBox 等输入控件可以正常输入；ESC / Enter 仍走对话框默认行为。
+    ///
     /// 模板来源：纯代码构建最小 DLGTEMPLATE（不依赖 .rc 资源文件）。
     ///
     /// 禁止复制/移动：ATL thunk 绑死 this。
@@ -70,6 +73,26 @@ namespace gui
         const std::wstring &Title() const noexcept { return m_title; }
         bool IsModal() const noexcept { return m_modal; }
 
+        /// 当前 DPI（创建前为 96）。
+        UINT GetDpi() const noexcept { return m_dpi; }
+        /// 当前 DPI 缩放系数（dpi / 96）。
+        double GetScale() const noexcept { return static_cast<double>(m_dpi) / 96.0; }
+
+        /// 设置客户区尺寸，参数为 DIP。
+        /// 尚未创建时改写下次 OnInitDialog 使用的初始尺寸。
+        void SetSize(float w, float h);
+
+        /// 设置窗口左上角位置（物理像素，与 Win32 一致）。
+        void SetPosition(int x, int y);
+
+        /// 居中：有父窗口时相对父窗口居中，否则居中于屏幕。
+        void SetCenter();
+
+        /// 开启 / 关闭对话框的 Acrylic（亚克力）背景，语义与 Window::Acrylic 一致。
+        /// 开启后根面板不要铺不透明底色，否则看不到背后的模糊。
+        void Acrylic(bool enable = true);
+        bool IsAcrylic() const noexcept { return m_acrylic; }
+
         /// 根面板：所有控件挂在它下面。DoModal / Create 成功后才有效。
         Panel *RootPanel() const noexcept { return m_host.RootPanel(); }
 
@@ -108,6 +131,16 @@ namespace gui
             MESSAGE_HANDLER(WM_RBUTTONDOWN, OnMouseDownMsg)
             MESSAGE_HANDLER(WM_LBUTTONUP,   OnMouseUpMsg)
             MESSAGE_HANDLER(WM_RBUTTONUP,   OnMouseUpMsg)
+            MESSAGE_HANDLER(WM_MOUSEWHEEL,  OnMouseWheelMsg)
+            MESSAGE_HANDLER(WM_SETCURSOR,   OnSetCursorMsg)
+            MESSAGE_HANDLER(WM_KEYDOWN,     OnKeyDownMsg)
+            MESSAGE_HANDLER(WM_KEYUP,       OnKeyUpMsg)
+            MESSAGE_HANDLER(WM_SYSKEYDOWN,  OnSysKeyDownMsg)
+            MESSAGE_HANDLER(WM_SYSKEYUP,    OnSysKeyUpMsg)
+            MESSAGE_HANDLER(WM_CHAR,        OnCharMsg)
+            MESSAGE_HANDLER(WM_IME_STARTCOMPOSITION, OnImeStartMsg)
+            MESSAGE_HANDLER(WM_KILLFOCUS,   OnKillFocusMsg)
+            MESSAGE_HANDLER(WM_COMMAND,     OnCommandMsg)
             MESSAGE_HANDLER(WM_CLOSE,       OnCloseMsg)
             MESSAGE_HANDLER(WM_DESTROY,     OnDestroyMsg)
         END_MSG_MAP()
@@ -123,6 +156,16 @@ namespace gui
         LRESULT OnCaptureChangedMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnMouseDownMsg(UINT uMsg, WPARAM, LPARAM lParam, BOOL &bHandled);
         LRESULT OnMouseUpMsg(UINT uMsg, WPARAM, LPARAM lParam, BOOL &bHandled);
+        LRESULT OnMouseWheelMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
+        LRESULT OnSetCursorMsg(UINT, WPARAM, LPARAM lParam, BOOL &bHandled);
+        LRESULT OnKeyDownMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
+        LRESULT OnKeyUpMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
+        LRESULT OnSysKeyDownMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
+        LRESULT OnSysKeyUpMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
+        LRESULT OnCharMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
+        LRESULT OnImeStartMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
+        LRESULT OnKillFocusMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
+        LRESULT OnCommandMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
         LRESULT OnCloseMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnDestroyMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
 
@@ -137,6 +180,9 @@ namespace gui
         bool m_destroyed = false;
         /// 已向系统注册 WM_MOUSELEAVE 跟踪（每次离开后需要重新注册）
         bool m_trackingMouseLeave = false;
+
+        UINT m_dpi = 96;
+        bool m_acrylic = false;
 
         /// 渲染 + 布局 + 指针输入的公共实现（与 Window 共享）
         CompositionHost m_host;

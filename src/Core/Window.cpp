@@ -561,8 +561,11 @@ namespace gui
 		// 不吞消息：保留系统默认处理（Alt+F4、Tab 导航、菜单快捷键等）
 		bHandled = FALSE;
 		onKeyDown(static_cast<UINT>(wParam));
-		// 键盘目标控件（TextBox 等）可能需要处理；不吞消息，系统默认照常进行
-		m_host.HandleKeyDown(static_cast<UINT>(wParam));
+		// 键盘目标控件（TextBox 等）可能需要处理；宿主关闭 popup 时会消费该消息
+		if (m_host.HandleKeyDown(static_cast<UINT>(wParam)))
+		{
+			bHandled = TRUE;
+		}
 		return 0;
 	}
 
@@ -579,7 +582,10 @@ namespace gui
 		// 不吞消息：保留系统默认处理（Alt+F4、菜单快捷键等）
 		bHandled = FALSE;
 		onKeyDown(static_cast<UINT>(wParam));
-		m_host.HandleKeyDown(static_cast<UINT>(wParam));
+		if (m_host.HandleKeyDown(static_cast<UINT>(wParam)))
+		{
+			bHandled = TRUE;
+		}
 		return 0;
 	}
 

@@ -1,5 +1,9 @@
 #include "gui/Core/Dialog.h"
 
+#include <dwmapi.h>
+
+#include <cmath>
+
 namespace gui
 {
     //====================================================================
@@ -32,7 +36,9 @@ namespace gui
         //--- DLGTEMPLATE header ---
         DLGTEMPLATE tmpl{};
         tmpl.style      = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER;
-        tmpl.dwExtendedStyle = 0;
+        // 内容完全由 DirectComposition 绘制：不要重定向位图，客户区才能透明，
+        // DWM 系统背景 / HostBackdropBrush 也才有东西可采样（与 Window 一致）。
+        tmpl.dwExtendedStyle = WS_EX_NOREDIRECTIONBITMAP;
         tmpl.cdit       = 0;      // 无子控件
         tmpl.x = 0; tmpl.y = 0;
         tmpl.cx = 0; tmpl.cy = 0; // 实际尺寸在 OnInitDialog 里设
@@ -90,6 +96,7 @@ namespace gui
         _AtlWinModule.AddCreateWndData(&this->m_thunk.cd, this);
 
         m_modal = true;
+        m_destroyed = false;
         auto tmpl = BuildDialogTemplate();
 
         INT_PTR ret = ::DialogBoxIndirectParamW(
@@ -121,6 +128,7 @@ namespace gui
         }
         _AtlWinModule.AddCreateWndData(&this->m_thunk.cd, this);
 
+        m_destroyed = false;
         auto tmpl = BuildDialogTemplate();
 
         HWND hWnd = ::CreateDialogIndirectParamW(
@@ -150,6 +158,63 @@ namespace gui
         ShowWindow(SW_HIDE);
     }
 
+    void Dialog::SetSize(float w, float h)
+    {
+        if (!m_hWnd)
+        {
+            // 尚未创建：改写下次 OnInitDialog 使用的初始尺寸（DIP）
+            m_width = static_cast<int>(std::lround(w));
+            m_height = static_cast<int>(std::lround(h));
+            return;
+        }
+
+        // w / h 是 DIP 客户区尺寸；先换算成物理像素，再加上当前 DPI 下的非客户区边框
+        RECT rc{ 0, 0,
+            MulDiv(static_cast<LONG>(std::lround(w)), static_cast<int>(m_dpi), 96),
+            MulDiv(static_cast<LONG>(std::lround(h)), static_cast<int>(m_dpi), 96) };
+        ::AdjustWindowRectExForDpi(&rc, GetStyle(), FALSE, GetExStyle(), m_dpi);
+        SetWindowPos(nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    void Dialog::SetPosition(int x, int y)
+    {
+        SetWindowPos(nullptr, x, y, 0, 0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+    }
+
+    void Dialog::SetCenter()
+    {
+        CenterWindow();
+    }
+
+    void Dialog::Acrylic(bool enable)
+    {
+        if (m_acrylic == enable)
+        {
+            return;
+        }
+        m_acrylic = enable;
+
+        bool systemAcrylic = false;
+        if (enable)
+        {
+            // Win11 22H2+：交给 DWM 的系统背景，DWMSBT_TRANSIENTWINDOW 即亚克力。
+            // 旧系统这个调用会失败（E_INVALIDARG），走下面的 Composition 回退。
+            DWM_SYSTEMBACKDROP_TYPE type = DWMSBT_TRANSIENTWINDOW;
+            systemAcrylic = SUCCEEDED(::DwmSetWindowAttribute(
+                m_hWnd, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type)));
+        }
+        else
+        {
+            DWM_SYSTEMBACKDROP_TYPE type = DWMSBT_NONE;
+            ::DwmSetWindowAttribute(m_hWnd, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
+        }
+
+        // 系统背景成功时只要把合成层变透明；失败则由 Host 用 HostBackdropBrush 兜底
+        m_host.SetBackdrop(enable, systemAcrylic);
+    }
+
     //====================================================================
     // 消息分发 → 虚函数钩子 / 渲染帧 / 指针输入
     //====================================================================
@@ -160,10 +225,17 @@ namespace gui
 
         // 构造参数是 DIP 客户区尺寸；系统窗口尺寸使用物理像素，并包含非客户区边框
         const UINT dpi = ::GetDpiForWindow(m_hWnd);
+        m_dpi = dpi;
         RECT rc{ 0, 0, MulDiv(m_width, dpi, 96), MulDiv(m_height, dpi, 96) };
         ::AdjustWindowRectExForDpi(&rc, GetStyle(), FALSE, GetExStyle(), dpi);
         SetWindowPos(nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+        // 模态对话框默认居中于父窗口；无父窗口时交给模板的 DS_CENTER（屏幕居中）
+        if (HWND owner = GetParent())
+        {
+            CenterWindow(owner);
+        }
 
         // 建立 Composition 渲染管线 + 根 Panel，然后请求首帧
         m_host.InitComposition(m_hWnd);
@@ -190,6 +262,7 @@ namespace gui
         const UINT dpi = HIWORD(wParam);
         const auto *suggested = reinterpret_cast<const RECT *>(lParam);
 
+        m_dpi = dpi;
         m_host.HandleDpiChanged(dpi);
         // 按系统建议调整物理窗口矩形；WM_SIZE 会同步新的客户区尺寸
         SetWindowPos(nullptr, suggested->left, suggested->top,
@@ -268,6 +341,121 @@ namespace gui
         return 0;
     }
 
+    LRESULT Dialog::OnMouseWheelMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled)
+    {
+        bHandled = TRUE;
+        // 控件级滚轮分发（ScrollView / VirtualListView 等需要）
+        m_host.HandleMouseWheel(wParam, lParam);
+        return 0;
+    }
+
+    LRESULT Dialog::OnSetCursorMsg(UINT, WPARAM, LPARAM lParam, BOOL &bHandled)
+    {
+        // 只在客户区询问光标；边框、标题栏等交回默认处理
+        if (LOWORD(lParam) != HTCLIENT)
+        {
+            bHandled = FALSE;
+            return 0;
+        }
+        // 悬停 / 拖动目标声明了自定义光标（如 SplitContainer 分隔条）就用它
+        if (m_host.HandleSetCursor())
+        {
+            bHandled = TRUE;
+            return TRUE;
+        }
+        bHandled = FALSE;
+        return 0;
+    }
+
+    //------------------------------ 键盘 / IME ------------------------------
+
+    LRESULT Dialog::OnKeyDownMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled)
+    {
+        // 不吞消息：DefDlgProc 还要处理 ESC / Tab / Enter 等对话框默认行为。
+        // 例外：popup 打开时宿主会消费 Esc（关闭弹窗），否则会顺带关掉整个对话框。
+        bHandled = FALSE;
+        if (m_host.HandleKeyDown(static_cast<UINT>(wParam)))
+        {
+            bHandled = TRUE;
+        }
+        return 0;
+    }
+
+    LRESULT Dialog::OnKeyUpMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled)
+    {
+        bHandled = FALSE;
+        m_host.HandleKeyUp(static_cast<UINT>(wParam));
+        return 0;
+    }
+
+    LRESULT Dialog::OnSysKeyDownMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled)
+    {
+        bHandled = FALSE;
+        if (m_host.HandleKeyDown(static_cast<UINT>(wParam)))
+        {
+            bHandled = TRUE;
+        }
+        return 0;
+    }
+
+    LRESULT Dialog::OnSysKeyUpMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled)
+    {
+        bHandled = FALSE;
+        m_host.HandleKeyUp(static_cast<UINT>(wParam));
+        return 0;
+    }
+
+    LRESULT Dialog::OnCharMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled)
+    {
+        bHandled = TRUE;
+        m_host.HandleCharInput(static_cast<UINT>(wParam));
+        return 0;
+    }
+
+    LRESULT Dialog::OnImeStartMsg(UINT, WPARAM, LPARAM, BOOL &bHandled)
+    {
+        // 必须交回默认处理，否则输入法的组字窗口建不出来
+        bHandled = FALSE;
+        m_host.HandleImeStart();
+        return 0;
+    }
+
+    LRESULT Dialog::OnKillFocusMsg(UINT, WPARAM, LPARAM, BOOL &bHandled)
+    {
+        // 宿主失焦：键盘目标一并失焦，清光标 / 关闪烁；默认焦点处理照常进行
+        bHandled = FALSE;
+        m_host.HandleHostBlur();
+        return 0;
+    }
+
+    LRESULT Dialog::OnCommandMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled)
+    {
+        const WORD id = LOWORD(wParam);
+        const WORD code = HIWORD(wParam);
+
+        // 自定义控件不是原生按钮，IDOK / IDCANCEL 通常由 ESC / Enter 或宿主主动触发；
+        // 这里统一收口到 OnClose / EndDialog，避免误触发 DefDlgProc 直接结束对话框。
+        if (code == BN_CLICKED && (id == IDOK || id == IDCANCEL))
+        {
+            bHandled = TRUE;
+            if (id == IDOK)
+            {
+                if (m_modal)
+                    ::EndDialog(m_hWnd, IDOK);
+                else
+                    ::DestroyWindow(m_hWnd);
+            }
+            else
+            {
+                OnClose();
+            }
+            return 0;
+        }
+
+        bHandled = FALSE;
+        return 0;
+    }
+
     LRESULT Dialog::OnCloseMsg(UINT, WPARAM, LPARAM, BOOL &bHandled)
     {
         bHandled = TRUE;
@@ -279,6 +467,9 @@ namespace gui
     {
         bHandled = TRUE;
         m_destroyed = true;
+        // 非模态对象可以被复用（关闭后再次 Create）：窗口重建后需要重新注册
+        // WM_MOUSELEAVE 跟踪，否则新窗口里的 hover 在鼠标移出时不会复位。
+        m_trackingMouseLeave = false;
         m_host.HandleDestroy();
         OnDestroy();
         return 0;

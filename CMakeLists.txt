@@ -70,6 +70,8 @@ add_library(gui STATIC
     "src/Core/Panel.cpp"
     src/Controls/TextBlock.cpp
     src/Controls/TextBox.cpp
+    src/Controls/ToolTip.cpp
+    src/Controls/Popup.cpp
     src/Controls/SelectableControl.cpp
     src/Controls/CheckBox.cpp
     src/Controls/RadioButton.cpp

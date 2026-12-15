@@ -3,14 +3,39 @@
 #include "gui/Core/Control.h"
 #include "gui/Core/App.h"
 #include "gui/Core/Panel.h"
+#include "gui/Controls/Popup.h"
+#include "gui/Controls/ToolTip.h"
 #include <windows.ui.composition.interop.h>
 #include "gui/Rendering/D2D.h"
 #include "gui/Util/Util.h"
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
 namespace gui
 {
+	namespace
+	{
+		/// popup 的关闭时机是否包含 mode
+		bool DismissOn(const Popup &popup, PopupDismissMode mode) noexcept
+		{
+			return (static_cast<std::uint32_t>(popup.DismissMode()) &
+				static_cast<std::uint32_t>(mode)) != 0;
+		}
+
+		/// node 是否在 root 子树里（含 root 自身）
+		bool IsInSubtree(const Control *node, const Control *root) noexcept
+		{
+			for (const Control *c = node; c != nullptr; c = c->Parent())
+			{
+				if (c == root)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+	} // namespace
 	//====================================================================
 	// 构造 / 析构
 	//====================================================================
@@ -18,6 +43,21 @@ namespace gui
 	CompositionHost::CompositionHost() = default;
 	CompositionHost::~CompositionHost()
 	{
+		// 窗口路径下 HandleDestroy 已清理；这里兜底无窗口 / 异常退出路径
+		CancelToolTipTimers();
+
+		// popup 已打开但宿主先销毁：断开反向指针，避免业务侧后续 Close() 访问悬空宿主
+		for (auto &popup : m_popups)
+		{
+			popup->m_open = false;
+			popup->m_host = nullptr;
+			popup->m_root.reset();
+		}
+		m_popups.clear();
+
+		// 浮层里的 tooltip 由 overlay Panel 持有，先断开引用再释放根面板
+		m_toolTipView.reset();
+		m_overlayPanel = nullptr;
 		m_panel = nullptr;
 	}
 
@@ -81,6 +121,16 @@ namespace gui
 		m_panel = std::make_shared<Panel>();
 		m_panel->Name(L"RootPanel");
 		m_panel->Attach(this, m_rootVisual); // 把本 host（UiHost）传给 Panel，子元素沿 Panel 拿到同一 host
+
+		// 浮层：主内容之上，独立 Yoga 根，专门承载 tooltip 等不参与主布局 / 命中的元素。
+		// 必须等主 Panel Attach 之后再 InsertAtTop，否则主内容视觉会盖住浮层。
+		m_overlayVisual = m_compositor.CreateContainerVisual();
+		m_overlayVisual.RelativeSizeAdjustment({ 1.0f, 1.0f });
+		m_rootVisual.Children().InsertAtTop(m_overlayVisual);
+
+		m_overlayPanel = std::make_shared<Panel>();
+		m_overlayPanel->Name(L"OverlayPanel");
+		m_overlayPanel->Attach(this, m_overlayVisual);
 
 		RequestLayout();
 		RequestRender();
@@ -234,6 +284,30 @@ namespace gui
 		{
 			m_debugHighlightTarget = nullptr;
 		}
+
+		// tooltip 目标被摘下：立即收起，否则后续计时器会拿到悬空指针
+		if (inside(m_toolTipTarget))
+		{
+			HideToolTip();
+		}
+
+		// popup 的锚点被摘下：定位依赖锚点，必须立即关闭（先收集再关，避免遍历中改容器）
+		if (!m_popups.empty())
+		{
+			std::vector<Popup *> toClose;
+			for (const auto &popup : m_popups)
+			{
+				const auto anchor = popup->m_anchor.lock();
+				if (anchor && inside(anchor.get()))
+				{
+					toClose.push_back(popup.get());
+				}
+			}
+			for (Popup *popup : toClose)
+			{
+				ClosePopup(*popup);
+			}
+		}
 	}
 
 	void CompositionHost::SetKeyboardTarget(Control* ctl)
@@ -293,19 +367,221 @@ namespace gui
 
 			YGNodeCalculateLayout(m_panel->m_yogaNode, clientSizeDip.Width, clientSizeDip.Height, YGDirectionLTR);
 			m_panel->ApplyLayout(dpiChanged);
+
+			// 浮层单独求解：与主树同尺寸、同 DPI，但布局 / 命中完全隔离
+			LayoutOverlay(dpiChanged);
+
+			// popup 的尺寸只有求解后才知道：算好位置再求解一次，
+			// 否则打开后的第一帧会短暂出现在 (0,0) 再跳到锚点旁边。
+			if (!m_popups.empty() && UpdatePopupPlacements())
+			{
+				LayoutOverlay(dpiChanged);
+			}
 		}
 
 		// Render pass：每个控件自己的 IsRenderDirty 决定是否重画 D2D surface
 		const bool renderRequested = std::exchange(m_renderDirty, false);
-		if (renderRequested || m_panel->IsRenderDirty() || m_panel->IsRenderSubtreeDirty())
+		const bool overlayDirty = m_overlayPanel &&
+			(m_overlayPanel->IsRenderDirty() || m_overlayPanel->IsRenderSubtreeDirty());
+		if (renderRequested || m_panel->IsRenderDirty() || m_panel->IsRenderSubtreeDirty() || overlayDirty)
 		{
 			m_panel->Render();
+			if (m_overlayPanel)
+			{
+				m_overlayPanel->Render();
+			}
 		}
 
 		m_inFrame = false;
 		if (m_layoutDirty || m_renderDirty)
 		{
 			ScheduleFrame();
+		}
+	}
+
+	//====================================================================
+	// Popup：浮层弹窗栈
+	//====================================================================
+
+	void CompositionHost::LayoutOverlay(bool dpiChanged)
+	{
+		if (!m_overlayPanel)
+		{
+			return;
+		}
+		const auto clientSizeDip = PhysicalToLogicalMap(m_clientSize);
+		YGNodeStyleSetWidth(m_overlayPanel->m_yogaNode, clientSizeDip.Width);
+		YGNodeStyleSetHeight(m_overlayPanel->m_yogaNode, clientSizeDip.Height);
+		YGNodeCalculateLayout(m_overlayPanel->m_yogaNode,
+			clientSizeDip.Width, clientSizeDip.Height, YGDirectionLTR);
+		m_overlayPanel->ApplyLayout(dpiChanged);
+	}
+
+	void CompositionHost::RefreshPopupZOrder()
+	{
+		// 栈底在下、栈顶在上；基准值低于 ToolTipView 的 1000，tooltip 永远盖在 popup 之上
+		constexpr int base = 100;
+		for (std::size_t i = 0; i < m_popups.size(); ++i)
+		{
+			if (Control *root = m_popups[i]->m_root.get())
+			{
+				root->ZIndex(base + static_cast<int>(i));
+			}
+		}
+	}
+
+	bool CompositionHost::OpenPopup(Popup &popup, Control * /*anchor*/)
+	{
+		if (m_hostDestroying || !m_overlayPanel)
+		{
+			return false;
+		}
+		if (popup.m_open)
+		{
+			RequestLayout();
+			return true;
+		}
+		if (!popup.EnsureRoot() || !popup.m_root || popup.m_root->Parent() != nullptr)
+		{
+			// 内容为空 / 已挂在别处：宁可不开，也不要和一个已有父容器的控件抢视觉
+			return false;
+		}
+
+		std::shared_ptr<Popup> keeper;
+		try
+		{
+			keeper = popup.shared_from_this();
+		}
+		catch (const std::bad_weak_ptr &)
+		{
+			// popup 不是由 shared_ptr 管理：宿主无法保证生命周期，拒绝打开
+			return false;
+		}
+
+		popup.m_host = this;
+		popup.m_open = true;
+		popup.m_positionApplied = false;
+		popup.m_appliedOverlay = false;
+
+		m_overlayPanel->AddChild(popup.m_root);
+		m_popups.push_back(std::move(keeper));
+		RefreshPopupZOrder();
+		RequestLayout();
+		return true;
+	}
+
+	void CompositionHost::ClosePopup(Popup &popup)
+	{
+		const auto it = std::find_if(m_popups.begin(), m_popups.end(),
+			[&popup](const std::shared_ptr<Popup> &item) { return item.get() == &popup; });
+		if (it == m_popups.end())
+		{
+			return;
+		}
+
+		// 先摘栈再摘视觉：摘视觉会触发 Detach → OnControlDetached，重入时栈里不该还有它
+		const std::shared_ptr<Popup> keep = std::move(*it);
+		m_popups.erase(it);
+
+		keep->m_open = false;
+		keep->m_host = nullptr;
+		keep->m_positionApplied = false;
+		keep->m_appliedOverlay = false;
+		if (m_overlayPanel && keep->m_root && keep->m_root->Parent() == m_overlayPanel.get())
+		{
+			m_overlayPanel->RemoveChild(keep->m_root.get());
+		}
+		RefreshPopupZOrder();
+		RequestLayout();
+		RequestRender();
+
+		// 收尾通知放在最后：回调里可以安全地重新打开 / 操作控件
+		keep->RaiseClosed();
+	}
+
+	void CompositionHost::CloseAllPopups()
+	{
+		// 拷贝一份：Closed 回调里可能又打开新的 popup
+		const std::vector<std::shared_ptr<Popup>> snapshot = m_popups;
+		for (const auto &popup : snapshot)
+		{
+			if (popup->m_open)
+			{
+				ClosePopup(*popup);
+			}
+		}
+	}
+
+	bool CompositionHost::UpdatePopupPlacements()
+	{
+		if (m_popups.empty())
+		{
+			return false;
+		}
+
+		const std::vector<std::shared_ptr<Popup>> snapshot = m_popups;
+		const Size client = PhysicalToLogicalMap(m_clientSize);
+		bool changed = false;
+		for (const auto &popup : snapshot)
+		{
+			if (!popup->m_open)
+			{
+				continue;
+			}
+			// 锚点已被销毁：直接关闭，避免按悬空锚点算位置
+			if (!popup->AnchorAlive())
+			{
+				ClosePopup(*popup);
+				continue;
+			}
+			if (popup->UpdatePlacement(client))
+			{
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	Control *CompositionHost::HitTestPopup(Point pointInRoot)
+	{
+		// 栈顶优先：后打开的 popup 盖住先打开的
+		for (auto it = m_popups.rbegin(); it != m_popups.rend(); ++it)
+		{
+			Control *root = (*it)->m_root.get();
+			if (root && root->Parent() == m_overlayPanel.get())
+			{
+				if (Control *hit = root->HitTest(pointInRoot))
+				{
+					return hit;
+				}
+			}
+		}
+		return nullptr;
+	}
+
+	void CompositionHost::DispatchPointerDown(Control *target, PointerArgs &args)
+	{
+		m_pointerTarget = target;
+		if (!target)
+		{
+			return;
+		}
+
+		// 捕获鼠标：拖出窗口后仍能收到 move / up，避免拖动状态卡死
+		if (m_hwnd)
+		{
+			::SetCapture(m_hwnd);
+		}
+
+		// 沿父链冒泡（与滚轮一致）：命中的子控件不处理时交给祖先，
+		// 列表（VirtualListView）等容器才能感知落在项内容 / 项内控件上的按下
+		for (Control *t = target; t; t = t->Parent())
+		{
+			t->RaisePointerPressed(args);
+			if (args.Handled)
+			{
+				break;
+			}
 		}
 	}
 
@@ -340,6 +616,8 @@ namespace gui
 		if (m_clientSize.Width != size.Width || m_clientSize.Height != size.Height)
 		{
 			m_clientSize = size;
+			// 尺寸变化后 tooltip 的贴边位置已经失效，先收起
+			HideToolTip();
 			RequestLayout();
 		}
 	}
@@ -366,12 +644,32 @@ namespace gui
 
 	void CompositionHost::HandleDestroy()
 	{
+		// 窗口即将销毁：拒绝新 popup，并把已打开的都关掉（Closed 回调此刻仍能访问控件树）
+		m_hostDestroying = true;
+		CloseAllPopups();
+
+		// 先断开 tooltip 状态，避免随后 Detach 控件树时再触发失效
+		CancelToolTipTimers();
+		m_toolTipTarget = nullptr;
+		m_toolTipHoverTarget = nullptr;
+		m_toolTipVisible = false;
+
 		for (const auto& kv : m_timers)
 		{
 			::KillTimer(m_hwnd, static_cast<UINT_PTR>(kv.first));
 		}
-		m_panel->Detach();
 		m_timers.clear();
+		if (m_panel)
+		{
+			m_panel->Detach();
+		}
+		if (m_overlayPanel)
+		{
+			m_overlayPanel->Detach();
+		}
+		m_toolTipView.reset();
+		m_overlayPanel.reset();
+		m_overlayVisual = nullptr;
 		m_pointerTarget = nullptr;
 		m_hoverTarget = nullptr;
 		m_keyboardTarget = nullptr;
@@ -382,17 +680,30 @@ namespace gui
 	// 键盘 / IME / 窗口焦点
 	//====================================================================
 
-	void CompositionHost::HandleKeyDown(UINT vk)
+	bool CompositionHost::HandleKeyDown(UINT vk)
 	{
 		if (vk == VK_MENU)
 		{
 			UpdateDebugHighlight(m_hoverTarget);
 		}
 
+		// Esc 先关栈顶 popup：返回 true 让调用方吞掉消息，
+		// 对话框路径下也就不会触发 DefDlgProc 的"Esc = IDCANCEL"。
+		if (vk == VK_ESCAPE && !m_popups.empty())
+		{
+			const std::shared_ptr<Popup> top = m_popups.back();
+			if (DismissOn(*top, PopupDismissMode::Escape))
+			{
+				ClosePopup(*top);
+				return true;
+			}
+		}
+
 		if (m_keyboardTarget)
 		{
 			m_keyboardTarget->OnKeyDown(vk);
 		}
+		return false;
 	}
 
 	void CompositionHost::HandleKeyUp(UINT vk)
@@ -440,6 +751,19 @@ namespace gui
 
 	void CompositionHost::HandleHostBlur()
 	{
+		// 窗口失焦：tooltip 不能再停留在屏幕上
+		HideToolTip();
+
+		// popup 按 DismissMode 决定是否失焦即关（菜单默认关，None 的常驻面板可保留）
+		const std::vector<std::shared_ptr<Popup>> snapshot = m_popups;
+		for (const auto &popup : snapshot)
+		{
+			if (popup->m_open && DismissOn(*popup, PopupDismissMode::HostBlur))
+			{
+				ClosePopup(*popup);
+			}
+		}
+
 		// 窗口失焦时键盘目标一并失焦 —— 让它清光标 / 关闪烁。
 		// 先解绑再通知，避免控件失焦处理里回调 SetKeyboardTarget(nullptr) 时重入。
 		if (Control* target = m_keyboardTarget)
@@ -463,8 +787,12 @@ namespace gui
 		args.IsLeftButtonPressed = (wParam & MK_LBUTTON) != 0;
 		args.IsRightButtonPressed = (wParam & MK_RBUTTON) != 0;
 
-		// 命中测试得到当前指针下的控件（未按下时的分发目标）
-		Control* hit = m_panel->HitTest(args.PositionInRoot);
+		// 命中测试得到当前指针下的控件（未按下时的分发目标）：popup 栈在浮层里，优先命中
+		Control* hit = HitTestPopup(args.PositionInRoot);
+		if (!hit)
+		{
+			hit = m_panel->HitTest(args.PositionInRoot);
+		}
 		UpdateDebugHighlight(hit);
 
 		// 悬停目标变化：旧目标不再被悬停，给它补发一次 move（本地坐标落在界外 → 它会退出 hover 态）。
@@ -477,6 +805,10 @@ namespace gui
 			}
 			m_hoverTarget = hit;
 		}
+
+		// tooltip：目标变化时重排延迟计时；拖动 / 按键期间保持隐藏。
+		// 放在指针派发之前，避免控件回调改动树后拿到失效的命中指针。
+		UpdateToolTipHover(hit, args.PositionInRoot);
 
 		// 派发到指针下的控件；按着键拖动期间固定发给按下目标（相当于指针捕获）
 		Control* target = m_pointerTarget ? m_pointerTarget : hit;
@@ -502,6 +834,7 @@ namespace gui
 		}
 		m_hoverTarget = nullptr;
 		UpdateDebugHighlight(nullptr);
+		HideToolTip();
 	}
 
 	bool CompositionHost::HandleSetCursor()
@@ -523,7 +856,12 @@ namespace gui
 			::GetCursorPos(&pt);
 			::ScreenToClient(m_hwnd, &pt);
 			root = PhysicalToLogicalMap(Point{ static_cast<float>(pt.x), static_cast<float>(pt.y) });
-			target = m_panel->HitTest(root);
+			// popup 在浮层里，优先于主树
+			target = HitTestPopup(root);
+			if (!target)
+			{
+				target = m_panel->HitTest(root);
+			}
 		}
 		for (Control* c = target; c; c = c->Parent())
 		{
@@ -540,6 +878,12 @@ namespace gui
 	{
 		if (!m_panel) return;
 
+		// 上一次"点击外部关闭"没有收到抬起（松开在窗口外）：清掉残留的吞点击标记
+		m_swallowClickUp = false;
+
+		// 按下即收起 tooltip（原生 tooltip 同样在点击时消失）
+		HideToolTip();
+
 		// 左键 / 右键共用本处理函数，按消息号区分（暂不区分中键）
 		const POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		const bool right = (uMsg == WM_RBUTTONDOWN);
@@ -549,30 +893,70 @@ namespace gui
 		args.IsLeftButtonPressed = !right;
 		args.IsRightButtonPressed = right;
 
-		m_pointerTarget = m_panel->HitTest(args.PositionInRoot);
-		if (m_pointerTarget)
+		// popup 优先：命中内容树时按普通控件分发
+		if (Control* popupHit = HitTestPopup(args.PositionInRoot))
 		{
-			// 捕获鼠标：拖出窗口后仍能收到 move / up，避免拖动状态卡死
-			if (m_hwnd)
-			{
-				::SetCapture(m_hwnd);
-			}
+			DispatchPointerDown(popupHit, args);
+			return;
+		}
 
-			// 沿父链冒泡（与滚轮一致）：命中的子控件不处理时交给祖先，
-			// 列表（VirtualListView）等容器才能感知落在项内容 / 项内控件上的按下
-			for (Control* target = m_pointerTarget; target; target = target->Parent())
+		Control* mainHit = m_panel->HitTest(args.PositionInRoot);
+
+		if (!m_popups.empty())
+		{
+			// 点在某个 popup 的锚点上：等价于 toggle —— 关闭并吞掉这次点击，
+			// 这样锚点自己的 OnClick 不会再把它打开一次。
+			Popup* anchorPopup = nullptr;
+			for (auto it = m_popups.rbegin(); it != m_popups.rend(); ++it)
 			{
-				target->RaisePointerPressed(args);
-				if (args.Handled)
+				const auto anchor = (*it)->m_anchor.lock();
+				if (anchor && mainHit && IsInSubtree(mainHit, anchor.get()))
 				{
+					anchorPopup = it->get();
 					break;
 				}
 			}
+
+			if (anchorPopup)
+			{
+				if (DismissOn(*anchorPopup, PopupDismissMode::OutsideClick))
+				{
+					ClosePopup(*anchorPopup);
+					m_swallowClickUp = true;
+					return;
+				}
+			}
+			else
+			{
+				// 点在 popup 之外：所有允许外部点击关闭的 popup 一起关，
+				// 这次按下 + 抬起都不再传给下面的控件（不做穿透）。
+				bool closed = false;
+				const std::vector<std::shared_ptr<Popup>> snapshot = m_popups;
+				for (const auto &popup : snapshot)
+				{
+					if (popup->m_open && DismissOn(*popup, PopupDismissMode::OutsideClick))
+					{
+						ClosePopup(*popup);
+						closed = true;
+					}
+				}
+				if (closed)
+				{
+					m_swallowClickUp = true;
+					return;
+				}
+			}
+			// DismissMode 不允许关闭（例如常驻面板）：按普通点击继续往下走
 		}
+
+		DispatchPointerDown(mainHit, args);
 	}
 
 	void CompositionHost::HandleCaptureChanged()
 	{
+		// 捕获被抢走（Alt+Tab 等）时 tooltip 一并收起
+		HideToolTip();
+
 		if (!m_pointerTarget)
 		{
 			return;
@@ -588,6 +972,17 @@ namespace gui
 	void CompositionHost::HandleMouseUp(UINT uMsg, LPARAM lParam)
 	{
 		if (!m_panel) return;
+
+		// 该次点击是"关闭 popup"的那一下：抬起也要吞掉，不能穿透给下面的控件
+		if (m_swallowClickUp)
+		{
+			m_swallowClickUp = false;
+			if (m_hwnd && ::GetCapture() == m_hwnd)
+			{
+				::ReleaseCapture();
+			}
+			return;
+		}
 
 		const POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		const bool right = (uMsg == WM_RBUTTONUP);
@@ -616,6 +1011,9 @@ namespace gui
 	{
 		if (!m_panel) return;
 
+		// 滚动会让 tooltip 与目标位置脱节，直接收起
+		HideToolTip();
+
 		// 滚轮消息的坐标是屏幕坐标
 		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		::ScreenToClient(m_hwnd, &pt);
@@ -624,8 +1022,15 @@ namespace gui
 		args.PositionInRoot = PhysicalToLogicalMap(Point{ static_cast<float>(pt.x), static_cast<float>(pt.y) });
 		args.Delta = GET_WHEEL_DELTA_WPARAM(wParam);
 
+		// popup 优先（内容里可能有自己的 ScrollView），其次主树
+		Control* hit = HitTestPopup(args.PositionInRoot);
+		if (!hit)
+		{
+			hit = m_panel->HitTest(args.PositionInRoot);
+		}
+
 		// 沿父链冒泡：命中的子控件不处理时交给祖先，ScrollView 等容器才能收到滚轮
-		for (Control* target = m_panel->HitTest(args.PositionInRoot); target; target = target->Parent())
+		for (Control* target = hit; target; target = target->Parent())
 		{
 			target->RaisePointerWheel(args);
 			if (args.Handled)
@@ -639,6 +1044,8 @@ namespace gui
 	{
 		if (m_dpi != dpi)
 		{
+			// 旧的 DIP 定位已失效，收起后由下一次悬停重新展示
+			HideToolTip();
 			m_dpi = dpi;
 			m_dpiChanged = true;
 			RequestLayout();
@@ -653,6 +1060,179 @@ namespace gui
 	UINT CompositionHost::LogicalToPhysicalMap(UINT value) const noexcept
 	{
 		return MulDiv(value, m_dpi, 96);
+	}
+
+	//====================================================================
+	// ToolTip：悬停计时 / 浮层定位
+	//====================================================================
+
+	void CompositionHost::CancelToolTipTimers()
+	{
+		if (m_toolTipShowTimer)
+		{
+			UnregisterTimer(m_toolTipShowTimer);
+			m_toolTipShowTimer = 0;
+		}
+		if (m_toolTipHideTimer)
+		{
+			UnregisterTimer(m_toolTipHideTimer);
+			m_toolTipHideTimer = 0;
+		}
+	}
+
+	void CompositionHost::HideToolTip()
+	{
+		CancelToolTipTimers();
+		m_toolTipTarget = nullptr;
+		m_toolTipHoverTarget = nullptr;
+
+		if (!m_toolTipVisible)
+		{
+			return;
+		}
+		m_toolTipVisible = false;
+		if (m_toolTipView)
+		{
+			m_toolTipView->Visibility(gui::Visibility::Collapsed);
+		}
+	}
+
+	void CompositionHost::UpdateToolTipHover(Control *target, Point pointerRoot)
+	{
+		// 拖动 / 鼠标按键期间不显示 tooltip，与原生行为一致
+		const bool buttonDown =
+			(::GetKeyState(VK_LBUTTON) & 0x8000) != 0 ||
+			(::GetKeyState(VK_RBUTTON) & 0x8000) != 0;
+		if (m_pointerTarget || buttonDown)
+		{
+			HideToolTip();
+			return;
+		}
+
+		m_toolTipPointer = pointerRoot;
+
+		// 鼠标大多数移动都没有跨控件，先短路，避免每次都沿父链查侧表
+		if (target == m_toolTipHoverTarget)
+		{
+			return;
+		}
+
+		// 沿父链找第一个声明了 tooltip 的控件：
+		// 这样悬停控件内部的子元素时，tooltip 仍归属于外层控件，不会来回闪。
+		Control *owner = nullptr;
+		for (Control *c = target; c != nullptr; c = c->Parent())
+		{
+			if (ToolTip::Get(*c))
+			{
+				owner = c;
+				break;
+			}
+		}
+
+		if (owner == m_toolTipTarget)
+		{
+			m_toolTipHoverTarget = target;
+			return;
+		}
+
+		// 归属变化：取消旧计时器并收起旧的浮层
+		HideToolTip();
+		m_toolTipHoverTarget = target;
+		m_toolTipTarget = owner;
+
+		if (!owner)
+		{
+			return;
+		}
+
+		const auto options = ToolTip::Get(*owner);
+		if (!options || options->text.empty())
+		{
+			m_toolTipTarget = nullptr;
+			return;
+		}
+
+		if (options->showDelayMs <= 0)
+		{
+			ShowToolTip();
+			return;
+		}
+
+		m_toolTipShowTimer = RegisterTimer(
+			static_cast<uint32_t>(options->showDelayMs),
+			[this]()
+			{
+				// SetTimer 是周期定时器，这里要主动注销，保证只触发一次
+				const uintptr_t self = m_toolTipShowTimer;
+				m_toolTipShowTimer = 0;
+				UnregisterTimer(self);
+				ShowToolTip();
+			});
+	}
+
+	void CompositionHost::ShowToolTip()
+	{
+		m_toolTipShowTimer = 0;
+		if (!m_overlayPanel || !m_toolTipTarget)
+		{
+			return;
+		}
+
+		const auto options = ToolTip::Get(*m_toolTipTarget);
+		if (!options || options->text.empty())
+		{
+			HideToolTip();
+			return;
+		}
+
+		if (!m_toolTipView)
+		{
+			m_toolTipView = std::make_shared<ToolTipView>();
+			m_overlayPanel->AddChild(m_toolTipView);
+		}
+
+		const Size client = PhysicalToLogicalMap(m_clientSize);
+		constexpr float margin = 4.0f;
+		const float maxWidth = std::min(options->maxWidth,
+			std::max(1.0f, client.Width - margin * 2.0f));
+
+		// 先按最大宽度生成文本布局并算出实际尺寸，再决定位置
+		const Size size = m_toolTipView->Prepare(options->text, maxWidth);
+
+		float x = m_toolTipPointer.X + options->offsetX;
+		float y = m_toolTipPointer.Y + options->offsetY;
+
+		// 右侧 / 下方越界时翻转，避免浮层跑到窗口外
+		if (x + size.Width > client.Width - margin)
+		{
+			x = client.Width - margin - size.Width;
+		}
+		if (y + size.Height > client.Height - margin)
+		{
+			y = m_toolTipPointer.Y - options->offsetY - size.Height;
+		}
+		x = std::max(margin, x);
+		y = std::max(margin, y);
+
+		m_toolTipView->Inset(DimensionThickness{
+			DimensionValue::Point(x), DimensionValue::Point(y),
+			DimensionValue::Auto(), DimensionValue::Auto() });
+		m_toolTipView->Visibility(gui::Visibility::Visible);
+		m_toolTipVisible = true;
+
+		if (options->durationMs > 0)
+		{
+			m_toolTipHideTimer = RegisterTimer(
+				static_cast<uint32_t>(options->durationMs),
+				[this]()
+				{
+					// 同样是一次性：先注销自身，否则每 durationMs 都会重复收起
+					const uintptr_t self = m_toolTipHideTimer;
+					m_toolTipHideTimer = 0;
+					UnregisterTimer(self);
+					HideToolTip();
+				});
+		}
 	}
 
 } // namespace gui

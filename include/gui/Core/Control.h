@@ -472,6 +472,7 @@ namespace gui
 		friend class Window;
 		friend class Dialog; // Dialog 与 Window 对齐，需要 Attach / MarkMeasureDirty 等受保护成员
 		friend class CompositionHost; // Window / Dialog 共享的渲染宿主，需要 Attach / Layout
+		friend class Popup; // 弹窗需要取锚点所在宿主（m_uiHost）后转交给 CompositionHost
 		friend class ScrollView; // 滚动容器直接给内容子元素施加视觉平移
 		friend class VirtualListView; // 虚拟列表按滚动偏移平移已挂载的项（只动视觉，不重排）
 

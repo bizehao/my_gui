@@ -12,11 +12,14 @@
 #include <functional>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 namespace gui
 {
     class Control;
     class Panel;
+    class Popup;
+    class ToolTipView;
 
     /// Window / Dialog 共享的 Composition 渲染宿主。
     ///
@@ -89,7 +92,8 @@ namespace gui
 
         /// WM_KEYDOWN / WM_CHAR / WM_IME_STARTCOMPOSITION：派发给键盘目标控件。
         /// 控件自己维护"要不要"吃掉这条消息 —— TextBox 聚焦时会处理，否则空跑。
-        void HandleKeyDown(UINT vk);
+        /// 返回 true 表示宿主已消费（当前只有「Esc 关闭 popup」会消费），调用方应吞掉该消息。
+        bool HandleKeyDown(UINT vk);
         void HandleCharInput(UINT code);
         void HandleImeStart();
         /// WM_KILLFOCUS：宿主窗口失焦，键盘目标一并失焦。
@@ -114,6 +118,17 @@ namespace gui
         bool HandleSetCursor();
         /// 根据 Alt 状态与指针下控件更新调试高亮（Alt+悬浮时显示红色覆盖）。
         void UpdateDebugHighlight(Control* candidate);
+
+        //==== Popup：浮层弹窗栈（由 Popup 调用，业务代码一般不直接用）====
+
+        /// 把 popup 内容挂到浮层并入栈（栈顶为最后打开者）。已打开 / 内容已挂在别处返回 false。
+        bool OpenPopup(Popup &popup, Control *anchor);
+        /// 关闭并从浮层摘下；Closed 回调会触发
+        void ClosePopup(Popup &popup);
+        /// 关闭所有 popup（窗口销毁等场景）
+        void CloseAllPopups();
+        /// 命中测试 popup 栈（栈顶优先），返回内容树里命中的控件；未命中返回 nullptr
+        Control *HitTestPopup(Point pointInRoot);
 
         void HandleDpiChanged(UINT dpi);
 
@@ -168,5 +183,44 @@ namespace gui
         std::unordered_map<uintptr_t, std::function<void()>> m_timers;
         /// 下一个定时器 id。从固定基址自增，避开窗口自身用的小整数 id。
         uintptr_t m_nextTimerId = 0x70000000;
+
+    private:
+        /// 悬停目标变化：取消旧的待显示 / 自动隐藏，必要时为新的目标排一次延迟显示。
+        void UpdateToolTipHover(Control *target, Point pointerRoot);
+        /// 真正显示 tooltip（来自延迟计时器或 showDelayMs == 0）
+        void ShowToolTip();
+        /// 隐藏并清空当前 tooltip 目标
+        void HideToolTip();
+        /// 只取消工具提示的两个计时器
+        void CancelToolTipTimers();
+
+        /// 求解浮层布局（与主树同尺寸，独立 Yoga 根）
+        void LayoutOverlay(bool dpiChanged);
+        /// 重新计算全部 popup 的位置；返回是否有 Inset 变化（需要再求解一次浮层）
+        bool UpdatePopupPlacements();
+        /// 重排 popup 的 ZIndex（栈底在下，全部低于 tooltip）
+        void RefreshPopupZOrder();
+        /// 分发一次指针按下（捕获 + 沿父链冒泡）
+        void DispatchPointerDown(Control *target, PointerArgs &args);
+
+        /// 浮层：始终位于主内容之上，独立 Yoga 根，不参与主树命中
+        winrt::Windows::UI::Composition::ContainerVisual m_overlayVisual{ nullptr };
+        std::shared_ptr<Panel> m_overlayPanel;
+        std::shared_ptr<ToolTipView> m_toolTipView;
+
+        Control *m_toolTipTarget = nullptr;
+        /// 上一次命中的具体控件；只有命中变化时才需要重新沿父链找 tooltip 归属
+        Control *m_toolTipHoverTarget = nullptr;
+        Point m_toolTipPointer{};
+        uintptr_t m_toolTipShowTimer = 0;
+        uintptr_t m_toolTipHideTimer = 0;
+        bool m_toolTipVisible = false;
+
+        /// popup 栈：下标越大越靠上，全部挂在 m_overlayPanel 上
+        std::vector<std::shared_ptr<Popup>> m_popups;
+        /// 点击外部关闭 popup 后，随后的抬起要吞掉，不能传给下面的控件
+        bool m_swallowClickUp = false;
+        /// 窗口正在销毁：拒绝新的 popup 打开
+        bool m_hostDestroying = false;
     };
 } // namespace gui

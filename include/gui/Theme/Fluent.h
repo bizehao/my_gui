@@ -21,6 +21,16 @@ namespace gui::fluent
     /// WinUI 默认按钮内边距（ButtonPadding）
     inline constexpr Thickness ButtonPadding{ 11.0f, 5.0f, 11.0f, 6.0f };
 
+    //==================== ToolTip ====================
+    /// Fluent 默认 tooltip 是深色浮层 + 白字
+    inline constexpr Color ToolTipBackground = Colors::FromArgb(0xF0, 0x1F, 0x1F, 0x1F);
+    inline constexpr Color ToolTipForeground = Colors::FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+    inline constexpr Color ToolTipBorderColor = Colors::FromArgb(0x26, 0xFF, 0xFF, 0xFF);
+    inline constexpr float ToolTipBorderThickness = 1.0f;
+    inline constexpr float ToolTipCornerRadius = 4.0f;
+    inline constexpr float ToolTipFontSize = 12.0f;
+    inline constexpr Thickness ToolTipPadding{ 8.0f, 4.0f, 8.0f, 4.0f };
+
     //==================== 文本色 ====================
     inline constexpr Color TextFillColorPrimary = Colors::FromArgb(0xE4, 0x00, 0x00, 0x00);
     inline constexpr Color TextFillColorSecondary = Colors::FromArgb(0x9E, 0x00, 0x00, 0x00);

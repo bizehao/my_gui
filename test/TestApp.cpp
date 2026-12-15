@@ -7,6 +7,9 @@
 #include <gui/Util/Colors.h>
 #include <gui/Controls/TextBlock.h>
 #include <gui/Controls/Button.h>
+#include <gui/Controls/ToolTip.h>
+#include <gui/Controls/Popup.h>
+#include <gui/Core/Dialog.h>
 #include <gui/Dsl.h>
 #include <iostream>
 #include <winrt/Windows.Foundation.h>
@@ -24,6 +27,116 @@ using namespace gui::ui;
 using namespace winrt;
 using namespace winrt::Windows::Foundation;
 using namespace std::chrono_literals;
+
+// Dialog 示例：继承 gui::Dialog，在 OnInitDialog 里往 RootPanel 抛控件。
+// 模态显示用 DoModal(parent)，确定 / 取消通过 EndDialog 返回 nRetCode。
+// （Dialog 会自动居中于父窗口；Esc 走对话框默认行为 = IDCANCEL。）
+class DemoDialog final : public gui::Dialog
+{
+public:
+    DemoDialog() : gui::Dialog(L"my_gui Dialog 示例", 380, 260) {}
+
+protected:
+    BOOL OnInitDialog() override
+    {
+        // 基类此时已经建好 Composition 管线和根 Panel，可以直接加控件
+        if (!gui::Dialog::OnInitDialog())
+        {
+            return FALSE;
+        }
+
+        auto root = std::make_shared<gui::Panel>();
+        root->FlexDirection(gui::FlexDirection::Column);
+        root->RowGap(10.0f);
+        root->Padding(gui::LengthThickness::All(gui::LengthValue::Point(16)));
+
+        root->AddChild(
+            Text_(L"这是一个模态对话框，内容同样是 gui 控件：")
+                .FontSize(14)
+                .Foreground("#FF202020"));
+
+        auto input = TextBox_(L"")
+            .Placeholder(L"对话框里也可以正常输入…")
+            .Height(gui::DimensionValue::Point(64))
+            .FontSize(14)
+            .Foreground("#FF000000")
+            .Background("#FFFFFFFF")
+            .Border(1, "#33000000")
+            .Corner(4);
+        root->AddChild(input);
+
+        auto ok = Button_()
+            .Corner(4)
+            .Text(L"确定（IDOK）")
+            .Background("#4A90E2", gui::PseudoClass::None)
+            .Background("#3A7BC8", gui::PseudoClass::PointerOver)
+            .Foreground("#FFFFFFFF")
+            .OnClick([this]() { EndDialog(IDOK); });
+        auto cancel = Button_()
+            .Corner(4)
+            .Text(L"取消（IDCANCEL）")
+            .OnClick([this]() { EndDialog(IDCANCEL); });
+
+        root->AddChild(ok);
+        root->AddChild(cancel);
+
+        RootPanel()->AddChild(root);
+        return TRUE;
+    }
+};
+
+// 非模态 Dialog 示例：Create + Show，不阻塞主窗口。
+// 对象需要自己保活（这里由按钮的 Click 回调持有 shared_ptr）；
+// 关闭请用 Destroy()，或在控件回调里 PostMessage(WM_CLOSE) 延后销毁，
+// 不要在控件的事件回调里直接 Destroy —— 窗口销毁会同步析构整棵控件树，
+// 当前正在执行的控件会被一起释放。
+class NonModalDialog final : public gui::Dialog
+{
+public:
+    NonModalDialog() : gui::Dialog(L"my_gui 非模态对话框", 340, 210) {}
+
+protected:
+    BOOL OnInitDialog() override
+    {
+        if (!gui::Dialog::OnInitDialog())
+        {
+            return FALSE;
+        }
+
+        auto root = std::make_shared<gui::Panel>();
+        root->FlexDirection(gui::FlexDirection::Column);
+        root->RowGap(10.0f);
+        root->Padding(gui::LengthThickness::All(gui::LengthValue::Point(16)));
+
+        root->AddChild(
+            Text_(L"非模态：不会阻塞主窗口，和主窗口可以交替操作。")
+                .FontSize(14)
+                .Foreground("#FF202020"));
+
+        auto input = TextBox_(L"")
+            .Placeholder(L"这里同样可以输入…")
+            .Height(gui::DimensionValue::Point(56))
+            .FontSize(14)
+            .Foreground("#FF000000")
+            .Background("#FFFFFFFF")
+            .Border(1, "#33000000")
+            .Corner(4);
+        root->AddChild(input);
+
+        auto closeBtn = Button_()
+            .Corner(4)
+            .Text(L"关闭（Destroy）")
+            .OnClick([this]()
+                {
+                    // 延后到本次输入派发结束再销毁窗口，避免析构正在执行的控件
+                    ::PostMessage(Handle(), WM_CLOSE, 0, 0);
+                });
+        root->AddChild(closeBtn);
+
+        RootPanel()->AddChild(root);
+        return TRUE;
+    }
+};
 
 //struct A {};
 //struct B{};
@@ -123,6 +236,137 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 			});
 	stackPanel->AddChild(addBtn);
 	stackPanel->AddChild(deleteBtn);
+
+	// tooltip 示例：短文本
+	gui::ToolTip::Set(*addBtn, L"添加一个按钮");
+	// tooltip 示例：长文本折行 + 更短的显示延迟
+	gui::ToolTip::Set(*deleteBtn, gui::ToolTipOptions{
+		.text = L"删除最早添加的那个按钮。文本较长时会按 maxWidth 自动折行，"
+				L"并且靠近窗口边缘时浮层会翻转、贴边显示。",
+		.showDelayMs = 300,
+		.maxWidth = 260.0f,
+		});
+	// tooltip 示例：挂在父 Panel 上，验证沿父链归属（子控件未设置时使用父级 tooltip）
+	gui::ToolTip::Set(*stackPanel, L"这是一个容器 Panel 的 tooltip");
+
+	// popup 示例：按钮点开后弹出菜单。
+	// 关闭时机：点外部（吞掉这次点击）、点锚点自身（宿主自动 toggle）、Esc、窗口失焦。
+	auto popupMenu = std::make_shared<gui::Popup>();
+	popupMenu->Placement(gui::PopupPlacement::Bottom);
+	popupMenu->Offset(0.0f, 6.0f);
+	popupMenu->MaxHeight(260.0f);
+
+	auto popupContent = std::make_shared<gui::Panel>();
+	popupContent->FlexDirection(gui::FlexDirection::Column);
+	popupContent->RowGap(6.0f);
+	popupContent->Padding(gui::LengthThickness::All(gui::LengthValue::Point(8)));
+	popupContent->MinWidth(gui::DimensionValue::Point(200));
+	popupContent->BorderThickness(1);
+	popupContent->CornerRadius(8);
+	{
+		// popup 默认不带装饰：背景 / 描边 / 圆角全部由内容控件自己提供
+		gui::ControlStyle menuStyle;
+		menuStyle.normal.Background(gui::Colors::FromHex(L"#FFFFFFFF"))
+			.BorderColor(gui::Colors::FromHex(L"#33000000"));
+		popupContent->Style(menuStyle);
+	}
+
+	auto popupItemA = Button_()
+		.Corner(4)
+		.Center()
+		.Text(L"菜单项 A")
+		.Background("#E8F0FE", gui::PseudoClass::None)
+		.Background("#D2E3FC", gui::PseudoClass::PointerOver)
+		.OnClick([popupMenu]() { popupMenu->Close(); });
+	auto popupItemB = Button_()
+		.Corner(4)
+		.Center()
+		.Text(L"菜单项 B")
+		.Background("#E8F0FE", gui::PseudoClass::None)
+		.Background("#D2E3FC", gui::PseudoClass::PointerOver)
+		.OnClick([popupMenu]() { popupMenu->Close(); });
+	// popup 内的控件悬停时仍能显示 tooltip（父链查表照旧）
+	gui::ToolTip::Set(*popupItemB, L"popup 内的控件也能显示 tooltip");
+
+	popupContent->AddChild(popupItemA);
+	popupContent->AddChild(popupItemB);
+	popupMenu->Content(popupContent);
+
+	auto popupBtn = Button_()
+		.Corner(6)
+		.Border(2, "#4A90E2")
+		.Center()
+		.Text(L"打开 popup 菜单")
+		.Background("#E8F0FE", gui::PseudoClass::None)
+		.Background("#D2E3FC", gui::PseudoClass::PointerOver)
+		.Background("#B3D4F5", gui::PseudoClass::Pressed)
+		.With([popupMenu](gui::Button& button)
+			{
+				// target 取的是控件对象本身的地址（button 只是它的引用），
+				// 按钮对象由控件树持有，生命周期覆盖该回调。
+				button.Click([popupMenu, target = &button]() { popupMenu->Toggle(*target); });
+			});
+	stackPanel->AddChild(popupBtn);
+
+	// Dialog 示例：模态对话框；返回值显示在按钮上方的文本里
+	auto dialogResult = Text_(L"对话框返回值：—")
+		.FontSize(14)
+		.Foreground("#FF404040");
+	stackPanel->AddChild(dialogResult);
+
+	auto dialogBtn = Button_()
+		.Corner(6)
+		.Border(2, "#7A5AF8")
+		.Center()
+		.Text(L"打开对话框（模态）")
+		.Background("#F0EDFF", gui::PseudoClass::None)
+		.Background("#E3DDFF", gui::PseudoClass::PointerOver)
+		.Background("#D3C9FF", gui::PseudoClass::Pressed)
+		.With([&wnd, textControl = dialogResult.self](gui::Button& button)
+			{
+				button.Click([&wnd, textControl]()
+					{
+						DemoDialog dialog;
+						// DoModal 阻塞到 EndDialog；父窗口在模态期间被禁用
+						const INT_PTR result = dialog.DoModal(wnd.Handle());
+
+						std::wstring text = L"对话框返回值：" + std::to_wstring(result);
+						if (result == IDOK)
+						{
+							text += L"（确定）";
+						}
+						else if (result == IDCANCEL)
+						{
+							text += L"（取消）";
+						}
+						textControl->Text(text);
+					});
+			});
+	stackPanel->AddChild(dialogBtn);
+
+	// 非模态示例：Create + Show。对象由下面的 shared_ptr 保活；
+	// 关闭后 m_hWnd 会变为空，再次点击按钮可复用同一对象重新 Create。
+	auto nonModalDialog = std::make_shared<NonModalDialog>();
+	auto nonModalBtn = Button_()
+		.Corner(6)
+		.Border(2, "#0FA36B")
+		.Center()
+		.Text(L"打开对话框（非模态）")
+		.Background("#E7F7F0", gui::PseudoClass::None)
+		.Background("#D2F0E3", gui::PseudoClass::PointerOver)
+		.Background("#BDE8D7", gui::PseudoClass::Pressed)
+		.With([&wnd, nonModalDialog](gui::Button& button)
+			{
+				button.Click([&wnd, nonModalDialog]()
+					{
+						if (!nonModalDialog->IsValid() && !nonModalDialog->Create(wnd.Handle()))
+						{
+							return;
+						}
+						nonModalDialog->Show();
+					});
+			});
+	stackPanel->AddChild(nonModalBtn);
 
 	auto scrollview = ScrollView_()
 		.Center()
