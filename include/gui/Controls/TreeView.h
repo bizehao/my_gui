@@ -144,7 +144,7 @@ namespace gui
         void CollapseAll();
 
     protected:
-        Size MeasureOverride(Size availableSize) override;
+        Size MeasureOverride(const MeasureConstraints& constraints) override;
         void RenderOverride() override;
 
         void OnPointerPressed(PointerArgs &args) override;

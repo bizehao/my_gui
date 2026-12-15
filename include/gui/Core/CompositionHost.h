@@ -75,7 +75,7 @@ namespace gui
 
         //==== 消息侧公共处理（由 Window / Dialog 的消息处理器调用）====
 
-        /// WM_SIZE：更新客户区尺寸并请求重绘（布局脏标由窗口的 OnSize 钩子负责）。
+        /// WM_SIZE：客户区尺寸发生变化时请求布局。
         void HandleSize(int w, int h);
         /// WM_ERASEBKGND：返回 1，告诉系统背景已由 Composition 合成，避免 GDI 闪烁。
         LRESULT HandleEraseBkgnd();
@@ -147,8 +147,9 @@ namespace gui
 
         std::shared_ptr<Panel> m_panel;
         Size m_clientSize{ 0.0f, 0.0f };   ///< 最近一次 WM_SIZE 的客户区大小（物理像素）
-        bool m_renderDirty = true;        ///< 需要重新同步视觉 / 重画 D2D
+        bool m_renderDirty = true;        ///< 有控件请求 D2D 重画
         bool m_layoutDirty = true;        ///< 需要重新求解 Yoga 布局
+        bool m_dpiChanged = false;        ///< 按新 DPI 同步全部视觉和绘制表面
         bool m_frameScheduled = false;    ///< 已排队的帧（WM_PAINT 待处理）
         bool m_inFrame = false;           ///< 正在执行帧回调（防止重入）
 

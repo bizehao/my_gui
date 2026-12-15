@@ -191,20 +191,12 @@ namespace gui
 
     float TextBox::ContentW() const
     {
-        if (!IsAttached()) return 0.f;
-        auto pad = m_padding;
-        const float border2 = BorderThickness() * 2.0f;
-        const float totalW = static_cast<float>(ActualWidth());
-        return std::max(0.f, totalW - border2 - (pad.Left + pad.Right));
+        return IsAttached() ? ContentSize().Width : 0.0f;
     }
 
     float TextBox::ContentH() const
     {
-        if (!IsAttached()) return 0.f;
-        auto pad = m_padding;
-        const float border2 = BorderThickness() * 2.0f;
-        const float totalH = static_cast<float>(ActualHeight());
-        return std::max(0.f, totalH - border2 - (pad.Top + pad.Bottom));
+        return IsAttached() ? ContentSize().Height : 0.0f;
     }
 
     float TextBox::TextH() const
@@ -271,8 +263,9 @@ namespace gui
         m_lastLayoutW = wrap;
     }
 
-    Size TextBox::MeasureOverride(Size availableSize)
+    Size TextBox::MeasureOverride(const MeasureConstraints& constraints)
     {
+        const Size availableSize = constraints.Available;
         // 文本框默认填满约束；约束未知时退回经验尺寸
         const float width = (std::isfinite(availableSize.Width) && availableSize.Width > 0.0f)
             ? availableSize.Width : 200.0f;
@@ -310,12 +303,9 @@ namespace gui
     int TextBox::HitTextIndex(Point pointInRoot) const
     {
         if (!m_textLayout) return 0;
-        auto pad = m_padding;
-		auto rootOrigin = PointToRoot(Point{});
-        // pointInRoot 是根坐标（客户区坐标）；内容区原点是 控件原点 + border + padding
-        const float border = BorderThickness();
-        const float ox = pointInRoot.X - rootOrigin.X - border - pad.Left;
-        const float oy = pointInRoot.Y - rootOrigin.Y - border - pad.Top + m_scrollY - VCenterOffset();
+        const auto origin = PointToRoot({ m_contentBounds.X, m_contentBounds.Y });
+        const float ox = pointInRoot.X - origin.X;
+        const float oy = pointInRoot.Y - origin.Y + m_scrollY - VCenterOffset();
         BOOL isTrailingHit{ FALSE }, isInside{ FALSE };
         DWRITE_HIT_TEST_METRICS hm{};
         m_textLayout->HitTestPoint(ox, oy, &isTrailingHit, &isInside, &hm);
@@ -429,13 +419,7 @@ namespace gui
     bool TextBox::IsPosInScrollBar(Point pointInRoot) const
     {
         if (!NeedScrollBar()) return false;
-        auto rootOrigin = PointToRoot(Point{});
-        const auto pad = m_padding;
-        const float border = BorderThickness();
-        // 绘制与命中统一使用内容区坐标：滚动条位于内容区右缘，
-        // 视觉位置与命中区域严格一致
-        const float left = rootOrigin.X + border + pad.Left;
-        const float top = rootOrigin.Y + border + pad.Top;
+        const auto [left, top] = PointToRoot({ m_contentBounds.X, m_contentBounds.Y });
         const float right = left + ContentW();
         const float bottom = top + ContentH();
         return pointInRoot.X >= right - ScrollBarW && pointInRoot.X < right
@@ -445,11 +429,7 @@ namespace gui
     bool TextBox::IsPosInThumb(Point pointInRoot) const
     {
         if (!IsPosInScrollBar(pointInRoot)) return false;
-        auto rootOrigin = PointToRoot(Point{});
-        const auto pad = m_padding;
-        const float border = BorderThickness();
-        // ThumbY 是相对内容区的偏移，需补上内容区原点（边框 + 内边距）
-        const float top = rootOrigin.Y + border + pad.Top + ThumbY();
+        const float top = PointToRoot({ m_contentBounds.X, m_contentBounds.Y + ThumbY() }).Y;
         return pointInRoot.Y >= top && pointInRoot.Y < top + ThumbH();
     }
 
@@ -476,10 +456,7 @@ namespace gui
             const float trackFree = ContentH() - ThumbH();
             if (!IsPosInThumb(args.PositionInRoot) && trackFree > 0.f)
             {
-                auto rootOrigin = PointToRoot(Point{});
-                const auto pad = m_padding;
-                const float border = BorderThickness();
-                const float contentTop = rootOrigin.Y + border + pad.Top;
+                const float contentTop = PointToRoot({ m_contentBounds.X, m_contentBounds.Y }).Y;
                 SetScrollY(std::round(args.PositionInRoot.Y - contentTop - ThumbH() * 0.5f));
             }
             m_dragStartY = args.PositionInRoot.Y;
@@ -754,13 +731,11 @@ namespace gui
         HIMC himc = ::ImmGetContext(hwnd);
         if (!himc) return;
 
-        auto pad = m_padding;
         const float scale = DpiScale();
         // ImmSet* 使用窗口客户区的物理像素坐标；控件布局与光标位置均为 DIP
-        auto rootOrigin = PointToRoot(Point{});
-        const float border = BorderThickness();
-        const LONG ox = std::lround((rootOrigin.X + border + pad.Left) * scale);
-        const LONG oy = std::lround((rootOrigin.Y + border + pad.Top + m_caretPos.y - m_scrollY + VCenterOffset()) * scale);
+        const auto origin = PointToRoot({ m_contentBounds.X, m_contentBounds.Y });
+        const LONG ox = std::lround(origin.X * scale);
+        const LONG oy = std::lround((origin.Y + m_caretPos.y - m_scrollY + VCenterOffset()) * scale);
         const LONG caretW = std::lround(CaretW * scale);
         const LONG caretH = std::lround(m_caretHeight * scale);
 

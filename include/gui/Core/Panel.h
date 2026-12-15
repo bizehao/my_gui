@@ -11,7 +11,7 @@ namespace gui
     /// 容器控件：持有一组子元素，并作为 flex 容器参与 Yoga 布局。
     ///
     /// 参考 Microsoft.UI.Xaml.Controls.Panel 与 React Native 的 flex 容器：
-    ///   * 自身不再挂载可替换的 Layout 插件，flex 属性直接坐在 Panel 上；
+    ///   * 容器的 Flex 依赖属性在值变化时直接更新对应的 Yoga 样式；
     ///   * 子元素按 Yoga 节点顺序参与主轴 / 交叉轴排布；
     ///   * 全局只有这一种布局模型（flex）。
     ///
@@ -20,6 +20,17 @@ namespace gui
     {
     public:
         Panel();
+
+        //==================== Flex 容器依赖属性 ====================
+
+        static const DependencyProperty& FlexDirectionProperty();
+        static const DependencyProperty& WrapProperty();
+        static const DependencyProperty& JustifyContentProperty();
+        static const DependencyProperty& AlignItemsProperty();
+        static const DependencyProperty& AlignContentProperty();
+        static const DependencyProperty& RowGapProperty();
+        static const DependencyProperty& ColumnGapProperty();
+
         //==================== 子元素 ====================
 
         /// 添加子元素（已存在则忽略）；若 Panel 已挂载，会把该子元素视觉挂到自身视觉下
@@ -40,40 +51,35 @@ namespace gui
 
         /// 主轴方向，默认 Column（与 React Native 一致）
         void FlexDirection(gui::FlexDirection value);
-        gui::FlexDirection FlexDirection() const noexcept { return m_flexDirection; }
+        gui::FlexDirection FlexDirection() const;
 
         /// 换行策略，默认 NoWrap
         void Wrap(FlexWrap value);
-        FlexWrap Wrap() const noexcept { return m_wrap; }
+        FlexWrap Wrap() const;
 
         /// 主轴对齐，默认 Start
         void JustifyContent(FlexJustify value);
-        FlexJustify JustifyContent() const noexcept { return m_justify; }
+        FlexJustify JustifyContent() const;
 
         /// 单行内交叉轴对齐，默认 Stretch
         void AlignItems(FlexAlign value);
-        FlexAlign AlignItems() const noexcept { return m_alignItems; }
+        FlexAlign AlignItems() const;
 
         /// 多行时行与行之间的对齐，默认 Start
         void AlignContent(FlexAlign value);
-        FlexAlign AlignContent() const noexcept { return m_alignContent; }
+        FlexAlign AlignContent() const;
 
         /// 行间距，默认 0
         void RowGap(float value);
-        float RowGap() const noexcept { return m_rowGap; }
+        float RowGap() const;
 
         /// 列间距，默认 0
         void ColumnGap(float value);
-        float ColumnGap() const noexcept { return m_columnGap; }
-
-        /// 叠加模式：所有子元素绝对定位并铺满容器（替代旧 FrameLayout）
-        void Overlay(bool value);
-        bool Overlay() const noexcept { return m_overlay; }
+        float ColumnGap() const;
 
         std::span<const std::shared_ptr<Control>> Children() const override;
 
     protected:
-        void OnPrepareLayout() override;
         /// 布局完成：子元素边框盒发生变化，命中索引需要重建
         void OnLayoutApplied() override;
         /// 子元素 ZIndex 变化：重排视觉叠放并让命中顺序失效
@@ -131,16 +137,8 @@ namespace gui
         ChildQuadTree m_spatialIndex;
         bool m_spatialIndexDirty = true;
         std::vector<std::size_t> m_hitCandidates; ///< 查询候选缓冲，避免每次命中都分配
+        std::vector<std::size_t> m_contentsChildren; ///< 无布局盒的子项需要递归命中
         std::vector<std::size_t> m_hitOrder;      ///< 按 ZIndex 排序的命中顺序
         bool m_hitOrderDirty = true;
-
-        gui::FlexDirection m_flexDirection = gui::FlexDirection::Column;
-        FlexWrap m_wrap = FlexWrap::NoWrap;
-        FlexJustify m_justify = FlexJustify::Start;
-        FlexAlign m_alignItems = FlexAlign::Stretch;
-        FlexAlign m_alignContent = FlexAlign::Start;
-        float m_rowGap = 0.0f;
-        float m_columnGap = 0.0f;
-        bool m_overlay = false;
     };
 } // namespace gui

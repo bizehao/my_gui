@@ -125,6 +125,8 @@ add_custom_test("TestGrid" WIN32 test/TestGrid.cpp res/Resource.rct)
 add_custom_test("TestSlider" WIN32 test/TestSlider.cpp res/Resource.rct)
 add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
 add_custom_test("TestDirty" WIN32 test/TestDirty.cpp res/Resource.rct)
+enable_testing()
+add_test(NAME RenderLayoutDirty COMMAND TestDirty --verify)
 add_custom_test("TestTreeView" WIN32 test/TestTreeView.cpp res/Resource.rct)
 add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
 add_custom_test("TestSplitContainer" WIN32 test/TestSplitContainer.cpp res/Resource.rct)
@@ -148,6 +150,8 @@ target_compile_definitions(TestDependencyProperty PRIVATE
 target_compile_options(TestDependencyProperty PRIVATE /utf-8 /bigobj /Zc:__cplusplus)
 # winrt::event 的异常上报路径需要 Windows Runtime 导入库
 target_link_libraries(TestDependencyProperty PRIVATE WindowsApp.lib)
+
+add_subdirectory(example)
 
 
 

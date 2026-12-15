@@ -375,7 +375,7 @@ int TreeView::VisibleCount() const
 
 float TreeView::ViewportHeight() const
 {
-    return static_cast<float>(ActualHeight() - m_padding.Top - m_padding.Bottom);
+    return ContentSize().Height;
 }
 
 float TreeView::ContentHeight() const
@@ -561,8 +561,9 @@ float TreeView::ScrollFromThumbY(float y, const ScrollBar &bar) const
 
 //---------------- Measure / Render ----------------
 
-Size TreeView::MeasureOverride(Size availableSize)
+Size TreeView::MeasureOverride(const MeasureConstraints& constraints)
 {
+    const Size availableSize = constraints.Available;
     float width = 320.0f;
     if (availableSize.Width > 0.0f && std::isfinite(availableSize.Width))
     {
@@ -580,9 +581,7 @@ void TreeView::RenderOverride()
 {
     EnsureVisible();
 
-    const auto pad = m_padding;
-    const float contentW = std::max(0.0f, static_cast<float>(ActualWidth()) - pad.Left - pad.Right);
-    const float contentH = std::max(0.0f, static_cast<float>(ActualHeight()) - pad.Top - pad.Bottom);
+    const auto [contentW, contentH] = ContentSize();
     if (contentW <= 0.f || contentH <= 0.f)
     {
         return;

@@ -630,7 +630,7 @@ flowchart TB
 
       <h3>6.5 默认值与边界</h3>
       <ul>
-        <li><code>Panel</code> 默认 <code>Column</code>（RN 语义），不是 WinUI 的叠加；窗口根面板显式使用 <code>Overlay(true)</code> 保持旧 Frame 行为。</li>
+        <li>窗口根面板和普通 <code>Panel</code> 默认按 <code>Column</code> 排列。需要叠放的子项自行声明 <code>Position(PositionType::Absolute)</code> 和 <code>Inset</code>。</li>
         <li><code>flexShrink</code> 默认 0；<code>.Grow(v)</code> 会自动置 1，避免“文本被压成一条线”的意外。</li>
         <li>可见性 <code>Collapsed</code> 映射为 <code>display:none</code>，不参与布局。</li>
       </ul>
@@ -812,7 +812,7 @@ flowchart TB
             <tr>
               <td class="dim">叠层</td>
               <td><code>FrameLayout</code></td>
-              <td><code>Panel::Overlay(true)</code>（绝对定位铺满）</td>
+              <td>子项使用 <code>Position(PositionType::Absolute)</code>，四边 <code>Inset</code> 设为 0 可铺满父级。</td>
             </tr>
             <tr>
               <td class="dim">堆叠预设</td>

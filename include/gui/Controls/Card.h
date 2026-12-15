@@ -53,7 +53,6 @@ namespace gui
         std::span<const std::shared_ptr<Control>> Children() const override;
 
     protected:
-        void OnPrepareLayout() override;
         Control *HitTest(Point pointInRoot) override;
 
         void OnAttached() override;

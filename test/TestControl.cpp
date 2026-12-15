@@ -97,6 +97,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		});
 
 	auto root = Flex_(FlexDirection::Column, 16)
+		.Grow(1).Basis(0)
 		.Padding(24)
 		.Background("#CCF3F5F9")
 		.Children({

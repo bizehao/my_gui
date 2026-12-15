@@ -1,0 +1,3 @@
+HADAL_REGULAR RCDATA "@HADAL_FONT_DIR@/InstrumentSans-Regular.ttf"
+HADAL_BOLD RCDATA "@HADAL_FONT_DIR@/InstrumentSans-Bold.ttf"
+HADAL_MONO RCDATA "@HADAL_FONT_DIR@/JetBrainsMono-Regular.ttf"

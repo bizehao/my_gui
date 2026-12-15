@@ -273,15 +273,15 @@ namespace gui {
 
     D2D::SurfaceDrawScope::SurfaceDrawScope(Composition::CompositionDrawingSurface& surface,
         const Composition::SpriteVisual& visual,
-        int dipWidth, int dipHeight, float dpiScale) : m_surface(surface)
+        float dipWidth, float dipHeight, float dpiScale) : m_surface(surface)
     {
         if (dipWidth <= 0 || dipHeight <= 0) return;
         const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
 
-        // 视觉树已是物理像素：surface 直接取内容视觉的实际尺寸，与视觉严格 1:1，
-        // 合成器不做任何重采样。表达式尚未求值（首帧）时回退到传入尺寸。
-        int pxW = DipToPx(dipWidth, scale);
-        int pxH = DipToPx(dipHeight, scale);
+        // 使用与内容视觉相同的 DIP → 像素转换。
+        const int pxW = static_cast<int>(DipToPx(dipWidth, scale));
+        const int pxH = static_cast<int>(DipToPx(dipHeight, scale));
+        if (pxW <= 0 || pxH <= 0) return;
 
         // 首次创建：顺带把 surface 设成 visual 的画刷；之后只按需 resize
         if (!m_surface)
@@ -319,7 +319,7 @@ namespace gui {
         m_context->SetDpi(96, 96);
         // 平移到 surface 在图集里的位置：offset 是物理像素，而变换作用在 DIP 上，故除以 scale
         m_context->SetTransform(
-            D2D1::Matrix3x2F::Scale(dpiScale, dpiScale)*
+            D2D1::Matrix3x2F::Scale(scale, scale)*
             D2D1::Matrix3x2F::Translation(static_cast<float>(offset.x), static_cast<float>(offset.y))
             );
 

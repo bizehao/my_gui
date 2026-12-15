@@ -50,8 +50,9 @@ namespace gui
     Control* ContentControl::HitTest(Point pointInRoot)
     {
         // 自身不可见 / 不参与命中测试 → 整个子树都不参与
-        Control* self = Control::HitTest(pointInRoot);
-        if (!self)
+        const bool hasBox = EffectiveDisplay() != DisplayMode::Contents;
+        Control* self = hasBox ? Control::HitTest(pointInRoot) : nullptr;
+        if ((hasBox && !self) || !IsHitTestVisible())
         {
             return nullptr;
         }
@@ -87,11 +88,6 @@ namespace gui
     {
         for (auto& child : Children())
         {
-            // Collapsed 不参与渲染：整棵子树都不可见，直接跳过
-            if (child->Visibility() == Visibility::Collapsed)
-            {
-                continue;
-            }
             // 子控件自己判断「自身 / 子树是否脏」，未脏时 Render() 立即返回
             child->Render();
         }

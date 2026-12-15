@@ -126,6 +126,12 @@ namespace gui::ui
 		/// 宽高比（width / height），RN 的 aspectRatio
 		D& AspectRatio(double v) { get_self().self->AspectRatio(v); return get_self(); }
 
+		//==================== 定位 ====================
+
+		D& Position(gui::PositionType value) { get_self().self->Position(value); return get_self(); }
+		D& Inset(gui::DimensionThickness value) { get_self().self->Inset(value); return get_self(); }
+		D& Inset(gui::Edge edge, gui::DimensionValue value) { get_self().self->Inset(edge, value); return get_self(); }
+
 		//==================== 对齐 / 边距 ====================
 
 		// 常用对齐快捷方式（均落到 alignSelf，Auto 表示沿用容器 AlignItems）
@@ -592,13 +598,11 @@ namespace gui::ui
 	};
 
 	/// 容器布局预设：只描述 flex 容器属性，由 Panel_ 应用到底层 Panel。
-	/// Stack_ / Frame_ 都返回这个结构，保持既有调用写法。
 	struct LayoutSpec
 	{
 		FlexDirection direction = FlexDirection::Column;
 		float rowGap = 0.0f;
 		float columnGap = 0.0f;
-		bool overlay = false;
 	};
 
 	struct PanelNode : public Node<PanelNode>
@@ -625,8 +629,6 @@ namespace gui::ui
 		PanelNode &ColumnGap(float v) { self->ColumnGap(v); return *this; }
 		/// 行间距与列间距一起设置
 		PanelNode &Gap(float v) { self->RowGap(v); self->ColumnGap(v); return *this; }
-		/// 叠加模式：所有子元素绝对定位并铺满容器
-		PanelNode &Overlay(bool v = true) { self->Overlay(v); return *this; }
 	};
 
 	//==================================================================
@@ -792,14 +794,13 @@ namespace gui::ui
 	/// 纯色块 / 矩形（底层就是 Control）
 	inline ControlNode Rect_() { return {}; }
 
-	/// 容器；默认 Column（与 React Native 一致），可传 Stack_ / Frame_ 预设
+	/// 容器默认 Column，可传 Stack_ 预设。叠放由子项的 Position 和 Inset 指定。
 	inline PanelNode Panel_(LayoutSpec spec = {})
 	{
 		PanelNode n;
 		n.self->FlexDirection(spec.direction);
 		n.self->RowGap(spec.rowGap);
 		n.self->ColumnGap(spec.columnGap);
-		n.self->Overlay(spec.overlay);
 		return n;
 	}
 
@@ -867,15 +868,6 @@ namespace gui::ui
 			? FlexDirection::Column : FlexDirection::Row;
 		spec.rowGap = spacing;
 		spec.columnGap = spacing;
-		return spec;
-	}
-
-	/// 叠层布局预设：子元素共享整块空间，按对齐定位
-	inline LayoutSpec Frame_()
-	{
-		LayoutSpec spec;
-		spec.direction = FlexDirection::Column;
-		spec.overlay = true;
 		return spec;
 	}
 

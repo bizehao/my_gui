@@ -77,7 +77,6 @@ namespace gui
         std::span<const std::shared_ptr<Control>> Children() const override;
 
     protected:
-        void OnPrepareLayout() override;
         void OnLayoutApplied() override;
         Control *HitTest(Point pointInRoot) override;
 
@@ -113,6 +112,7 @@ namespace gui
         bool CanScrollX() const noexcept;
         bool CanScrollY() const noexcept;
         bool IsBarVisible(bool vertical) const noexcept;
+        void SyncLayoutStyle();
 
         BarMetrics VerticalBarMetrics() const;
         BarMetrics HorizontalBarMetrics() const;

@@ -5,6 +5,7 @@
 #include "gui/Util/Colors.h"
 
 #include <windows.h>
+#include <winrt/Windows.Foundation.Collections.h>
 
 #include <algorithm>
 #include <array>
@@ -21,17 +22,12 @@ namespace
     /// 超出直接丢弃（再多的行下次也会重新滚回视口）
     constexpr size_t kMaxRecycled = 32;
 
-    /// 右侧留给滚动条的宽度：行不铺到这里，否则不透明的行会盖住自绘的滚动条
+    /// 右侧留给滚动条的宽度
     constexpr float kScrollBarGutter = 14.0f;
 
     /// 选中高亮：在行内容之上叠一层半透明强调色
     constexpr Color kSelectedOverlay{ 0x26, 0x00, 0x78, 0xD4 };
     constexpr Color kTransparent{ 0x00, 0x00, 0x00, 0x00 };
-
-    D2D1_COLOR_F WithAlpha(Color color, uint8_t alpha)
-    {
-        return D2D1_COLOR_F{ color.R / 255.0f, color.G / 255.0f, color.B / 255.0f, alpha / 255.0f };
-    }
 
     /// 纯视觉地改底色：只动样式（合成层画刷），不触发重排 / 重绘
     void SetOverlayColor(Control &control, Color color)
@@ -160,6 +156,7 @@ void VirtualListView::Refresh()
     ClampScroll();
     SyncWindow();
     InvalidateRender();
+    UpdateScrollBarVisual();
 }
 
 int VirtualListView::ItemCount() const
@@ -256,13 +253,12 @@ int VirtualListView::IndexAt(float contentY) const
 
 int VirtualListView::RowAtLocalY(float localY) const
 {
-    return IndexAt(localY - BorderThickness() - m_padding.Top + m_scroll);
+    return IndexAt(localY - m_contentBounds.Y + m_scroll);
 }
 
 Point VirtualListView::ContentPoint(Point local) const
 {
-    const float border = BorderThickness();
-    return Point{ local.X - border - m_padding.Left, local.Y - border - m_padding.Top };
+    return Point{ local.X - m_contentBounds.X, local.Y - m_contentBounds.Y };
 }
 
 //====================================================================
@@ -406,8 +402,6 @@ void VirtualListView::MountItem(int index)
 
     AttachChild(*host);
 
-    // 位置与尺寸必须在挂载之后再写：控件脱离视觉树时 InvalidateMeasure 会被直接丢弃，
-    // 复用的行会保留上一次的 Yoga 位置，回滚时表现为行序错乱。
     // 列表接管项的位置与尺寸：铺满内容区宽（右侧让出滚动条槽），top = 偏移，height = 该项高度
     host->Position(PositionType::Absolute);
     host->Inset(Edge::Left, DimensionValue::Point(0.0f));
@@ -418,7 +412,7 @@ void VirtualListView::MountItem(int index)
     // 新挂载项立即对齐当前滚动位置（布局计算结果出来后会再落一次）
     host->Scroll(Point{ 0.0f, -m_scroll });
 
-    InvalidateMeasure();
+    InvalidateLayout();
 }
 
 void VirtualListView::UnmountAt(size_t position)
@@ -440,7 +434,7 @@ void VirtualListView::UnmountAt(size_t position)
         RecycleSlot(std::move(slot));
     }
 
-    InvalidateMeasure();
+    InvalidateLayout();
 }
 
 void VirtualListView::RecycleSlot(Slot &&slot)
@@ -474,7 +468,7 @@ void VirtualListView::ResetMounts()
 
     if (IsAttached())
     {
-        InvalidateMeasure(); // 下一帧按新窗口重挂
+        InvalidateLayout(); // 下一帧按新窗口重挂
     }
 }
 
@@ -486,6 +480,7 @@ void VirtualListView::ApplyScrollToItems()
     {
         slot.host->Scroll(offset);
     }
+    UpdateScrollBarVisual();
 }
 
 //====================================================================
@@ -539,7 +534,6 @@ void VirtualListView::ScrollOffset(float value)
     m_scrollTarget = m_scroll;
     ApplyScrollToItems();
     SyncWindow();
-    InvalidateRender();
 }
 
 void VirtualListView::ScrollToIndex(int index)
@@ -561,7 +555,6 @@ void VirtualListView::ScrollToIndex(int index)
     ClampScroll();
     ApplyScrollToItems();
     SyncWindow();
-    InvalidateRender();
 }
 
 //====================================================================
@@ -582,7 +575,6 @@ void VirtualListView::StartScrollAnimation()
         m_scroll = m_scrollTarget;
         ApplyScrollToItems();
         SyncWindow();
-        InvalidateRender();
         return;
     }
 
@@ -601,7 +593,6 @@ void VirtualListView::StartScrollAnimation()
         m_scroll = m_scrollTarget;
         ApplyScrollToItems();
         SyncWindow();
-        InvalidateRender();
     }
 }
 
@@ -633,7 +624,6 @@ void VirtualListView::TickScroll()
 
     ApplyScrollToItems();
     SyncWindow();
-    InvalidateRender();
 
     if (done)
     {
@@ -645,12 +635,29 @@ void VirtualListView::OnAttached()
 {
     ContentControl::OnAttached(); // 把已有的行容器挂到新的宿主视觉上
     m_scrollTimer = 0;            // 旧宿主上的定时器 id 作废
+
+    const auto compositor = m_elementVisual.Compositor();
+    m_scrollBarVisual = compositor.CreateShapeVisual();
+    m_scrollBarVisual.IsVisible(false);
+    m_scrollTrack = compositor.CreateRoundedRectangleGeometry();
+    m_scrollThumb = compositor.CreateRoundedRectangleGeometry();
+    auto track = compositor.CreateSpriteShape(m_scrollTrack);
+    auto thumb = compositor.CreateSpriteShape(m_scrollThumb);
+    track.FillBrush(compositor.CreateColorBrush(Color{ 0x14, 0, 0, 0 }));
+    thumb.FillBrush(compositor.CreateColorBrush(Color{ 0x59, 0, 0, 0 }));
+    m_scrollBarVisual.Shapes().Append(track);
+    m_scrollBarVisual.Shapes().Append(thumb);
+    m_elementVisual.Children().InsertAtTop(m_scrollBarVisual);
 }
 
 void VirtualListView::OnDetached()
 {
     StopScrollAnimation();
     ContentControl::OnDetached(); // 摘下所有行容器的视觉
+    m_scrollBarVisual = nullptr;
+    m_scrollTrack = nullptr;
+    m_scrollThumb = nullptr;
+    m_surface = nullptr;
 }
 
 void VirtualListView::OnLayoutApplied()
@@ -673,7 +680,7 @@ VirtualListView::ScrollBar VirtualListView::Bar()
     ScrollBar bar;
     const float height = ViewportHeight();
     const float contentHeight = ContentHeight();
-    if (height <= 0.0f || contentHeight <= height)
+    if (height <= 8.0f || ContentSize().Width <= 10.0f || contentHeight <= height)
     {
         return bar;
     }
@@ -683,11 +690,37 @@ VirtualListView::ScrollBar VirtualListView::Bar()
     bar.x = static_cast<float>(ContentSize().Width) - 10.0f;
     bar.trackTop = 4.0f;
     bar.trackHeight = height - 8.0f;
-    bar.thumbHeight = std::clamp(bar.trackHeight * height / contentHeight, 28.0f, bar.trackHeight);
+    bar.thumbHeight = std::clamp(bar.trackHeight * height / contentHeight,
+        std::min(28.0f, bar.trackHeight), bar.trackHeight);
     const float maxScroll = MaxScroll();
     const float t = maxScroll > 0.0f ? std::clamp(m_scroll / maxScroll, 0.0f, 1.0f) : 0.0f;
     bar.thumbTop = bar.trackTop + (bar.trackHeight - bar.thumbHeight) * t;
     return bar;
+}
+
+void VirtualListView::UpdateScrollBarVisual()
+{
+    if (!m_scrollBarVisual)
+    {
+        return;
+    }
+
+    const ScrollBar bar = Bar();
+    m_scrollBarVisual.IsVisible(bar.visible);
+    if (!bar.visible)
+    {
+        return;
+    }
+
+    const float scale = DpiScale();
+    m_scrollBarVisual.Offset({ DipToPx(m_contentBounds.X, scale), DipToPx(m_contentBounds.Y, scale), 0.0f });
+    m_scrollBarVisual.Size({ DipToPx(m_contentBounds.Width, scale), DipToPx(m_contentBounds.Height, scale) });
+    m_scrollTrack.Offset({ bar.x * scale, bar.trackTop * scale });
+    m_scrollTrack.Size({ bar.width * scale, bar.trackHeight * scale });
+    m_scrollTrack.CornerRadius({ 3.0f * scale, 3.0f * scale });
+    m_scrollThumb.Offset({ bar.x * scale, bar.thumbTop * scale });
+    m_scrollThumb.Size({ bar.width * scale, bar.thumbHeight * scale });
+    m_scrollThumb.CornerRadius({ 3.0f * scale, 3.0f * scale });
 }
 
 float VirtualListView::ScrollFromThumbY(float contentY, const ScrollBar &bar) const
@@ -698,54 +731,36 @@ float VirtualListView::ScrollFromThumbY(float contentY, const ScrollBar &bar) co
 }
 
 //====================================================================
-// 自绘：空态提示 + 滚动条（行内容都是真实子控件）
+// 自绘空态提示
 //====================================================================
 
 void VirtualListView::RenderOverride()
 {
-    EnsureOffsets();
-
     const Size content = ContentSize();
-    if (content.Width <= 0.0f || content.Height <= 0.0f)
+    if (ItemCount() != 0 || content.Width <= 0.0f || content.Height <= 0.0f)
     {
+        if (m_surface)
+        {
+            m_contentVisual.Brush(nullptr);
+            m_surface = nullptr;
+        }
         return;
     }
 
-    D2D::SurfaceDrawScope draw(m_surface, m_contentVisual,
-        static_cast<int>(std::ceil(content.Width)),
-        static_cast<int>(std::ceil(content.Height)),
-        DpiScale());
+    D2D::SurfaceDrawScope draw(m_surface, m_contentVisual, content.Width, content.Height, DpiScale());
     if (!draw)
     {
         return;
     }
 
-    if (ItemCount() == 0)
+    auto layout = D2D::MakeTextLayout(L"暂无内容", 13.0f, content.Width);
+    if (layout)
     {
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> hintBrush;
         draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::TextFillColorSecondary), hintBrush.GetAddressOf());
-        auto layout = D2D::MakeTextLayout(L"暂无内容", 13.0f, content.Width);
         layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         draw->DrawTextLayout(D2D1_POINT_2F{ 16.0f, content.Height * 0.5f - 9.0f }, layout.Get(), hintBrush.Get());
-        return;
     }
-
-    const ScrollBar bar = Bar();
-    if (!bar.visible)
-    {
-        return;
-    }
-
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> trackBrush;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumbBrush;
-    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x14), trackBrush.GetAddressOf());
-    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x59), thumbBrush.GetAddressOf());
-
-    const D2D1_RECT_F track{ bar.x, bar.trackTop, bar.x + bar.width, bar.trackTop + bar.trackHeight };
-    draw->FillRoundedRectangle(D2D1_ROUNDED_RECT{ track, 3.0f, 3.0f }, trackBrush.Get());
-
-    const D2D1_RECT_F thumb{ bar.x, bar.thumbTop, bar.x + bar.width, bar.thumbTop + bar.thumbHeight };
-    draw->FillRoundedRectangle(D2D1_ROUNDED_RECT{ thumb, 3.0f, 3.0f }, thumbBrush.Get());
 }
 
 //====================================================================
@@ -754,7 +769,11 @@ void VirtualListView::RenderOverride()
 
 Control *VirtualListView::HitTest(Point pointInRoot)
 {
-    if (Visibility() != gui::Visibility::Visible || !IsHitTestVisible())
+    if (EffectiveDisplay() == gui::DisplayMode::Contents)
+    {
+        return ContentControl::HitTest(pointInRoot);
+    }
+    if (EffectiveDisplay() == gui::DisplayMode::None || !IsHitTestVisible())
     {
         return nullptr;
     }
@@ -800,7 +819,6 @@ void VirtualListView::OnPointerPressed(PointerArgs &args)
         m_scrollTarget = m_scroll;
         ApplyScrollToItems();
         SyncWindow();
-        InvalidateRender();
         args.Handled = true;
         return;
     }
@@ -828,7 +846,6 @@ void VirtualListView::OnPointerMoved(PointerArgs &args)
     m_scrollTarget = m_scroll;
     ApplyScrollToItems();
     SyncWindow();
-    InvalidateRender();
 }
 
 void VirtualListView::OnPointerReleased(PointerArgs &args)

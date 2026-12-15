@@ -484,7 +484,7 @@ namespace
 		//================================================================
 		void BuildChrome()
 		{
-			auto root = Panel_();
+			auto root = Panel_().Grow(1).Basis(0);
 			root->FlexDirection(FlexDirection::Row);
 			root.Background("#FFF1F5F9");
 			m_wnd->RootPanel()->AddChild(root);

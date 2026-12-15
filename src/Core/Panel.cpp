@@ -1,4 +1,5 @@
 #include "gui/Core/Panel.h"
+#include "YogaFlex.h"
 
 #include <winrt/Windows.UI.Composition.h>
 
@@ -16,7 +17,9 @@ namespace gui
 
 	Panel::Panel()
 	{
-		// 容器节点不注册 measure 回调，尺寸由 Yoga 从子节点推导
+		// Yoga 默认间距未定义，显式对齐依赖属性的零间距默认值。
+		YGNodeStyleSetGap(YogaNode(), YGGutterRow, 0.0f);
+		YGNodeStyleSetGap(YogaNode(), YGGutterColumn, 0.0f);
 	}
 
 	//====================================================================
@@ -25,7 +28,7 @@ namespace gui
 
 	void Panel::AddChild(std::shared_ptr<Control> child)
 	{
-		if (!child)
+		if (!child || child.get() == this || child->IsAttached())
 		{
 			return;
 		}
@@ -39,17 +42,8 @@ namespace gui
 		m_spatialIndexDirty = true;
 		InvalidateHitOrder();
 
-		Control& added = *m_children.back();
-
-		AttachChild(added);
-
-		// 叠加模式下新加入的子元素也要立即绝对定位铺满
-		if (m_overlay)
-		{
-			OnPrepareLayout();
-		}
-
-		Control::InvalidateMeasure();
+		AttachChild(*m_children.back());
+		InvalidateLayout();
 	}
 
 	void Panel::RemoveChild(Control* child)
@@ -67,7 +61,7 @@ namespace gui
 				m_spatialIndexDirty = true;
 				InvalidateHitOrder();
 
-				Control::InvalidateMeasure();
+				InvalidateLayout();
 				return;
 			}
 		}
@@ -86,7 +80,12 @@ namespace gui
 		m_children.clear();
 		m_spatialIndexDirty = true;
 		InvalidateHitOrder();
-		Control::InvalidateMeasure();
+		InvalidateLayout();
+	}
+
+	std::span<const std::shared_ptr<Control>> Panel::Children() const
+	{
+		return std::span<const std::shared_ptr<Control>>{m_children};
 	}
 
 	std::size_t Panel::ChildCount() const noexcept
@@ -102,7 +101,7 @@ namespace gui
 	Control* Panel::HitTest(Point pointInRoot)
 	{
 		// 自身不可见 / 不参与命中测试 → 整个子树都不参与
-		if (Visibility() != gui::Visibility::Visible || !IsHitTestVisible())
+		if (EffectiveDisplay() == gui::DisplayMode::None || !IsHitTestVisible())
 		{
 			return nullptr;
 		}
@@ -116,11 +115,12 @@ namespace gui
 			// 先切到 Panel 边框盒本地，再扣掉 border + padding
 			const Point local = PointFromRoot(pointInRoot);
 			const Point contentPoint{
-				local.X - BorderThickness() - m_padding.Left,
-				local.Y - BorderThickness() - m_padding.Top };
+				local.X - m_contentBounds.X,
+				local.Y - m_contentBounds.Y };
 
 			m_hitCandidates.clear();
 			m_spatialIndex.Query(contentPoint, m_hitCandidates);
+			m_hitCandidates.insert(m_hitCandidates.end(), m_contentsChildren.begin(), m_contentsChildren.end());
 
 			// 按 (ZIndex, 添加顺序) 升序重排候选，再从顶到底逐个确认
 			std::sort(m_hitCandidates.begin(), m_hitCandidates.end(),
@@ -130,6 +130,7 @@ namespace gui
 					const int zb = m_children[b]->ZIndex();
 					return za != zb ? za < zb : a < b;
 				});
+			m_hitCandidates.erase(std::unique(m_hitCandidates.begin(), m_hitCandidates.end()), m_hitCandidates.end());
 			for (auto it = m_hitCandidates.rbegin(); it != m_hitCandidates.rend(); ++it)
 			{
 				if (Control* hit = m_children[*it]->HitTest(pointInRoot))
@@ -200,8 +201,13 @@ namespace gui
 
 		std::vector<Rect> rects;
 		rects.reserve(m_children.size());
+		m_contentsChildren.clear();
 		for (const auto& child : m_children)
 		{
+			if (child->EffectiveDisplay() == gui::DisplayMode::Contents)
+			{
+				m_contentsChildren.push_back(rects.size());
+			}
 			const Point offset = child->ActualOffset();
 			rects.push_back(Rect{
 				offset.X, offset.Y,
@@ -367,160 +373,122 @@ namespace gui
 	// Flex 容器属性
 	//====================================================================
 
+	const DependencyProperty& Panel::FlexDirectionProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<gui::FlexDirection, Panel>(
+			L"FlexDirection", gui::FlexDirection::Column, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& panel = static_cast<Panel&>(sender);
+				YGNodeStyleSetFlexDirection(panel.YogaNode(), detail::ToYogaFlexDirection(panel.FlexDirection()));
+				panel.InvalidateLayout();
+			});
+		return p;
+	}
+
 	void Panel::FlexDirection(gui::FlexDirection value)
 	{
-		if (m_flexDirection == value) return;
-		m_flexDirection = value;
-		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
+		SetValue(FlexDirectionProperty(), value);
+	}
+	gui::FlexDirection Panel::FlexDirection() const { return GetValue<gui::FlexDirection>(FlexDirectionProperty()); }
+
+	const DependencyProperty& Panel::WrapProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<FlexWrap, Panel>(
+			L"Wrap", FlexWrap::NoWrap, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& panel = static_cast<Panel&>(sender);
+				YGNodeStyleSetFlexWrap(panel.YogaNode(), detail::ToYogaWrap(panel.Wrap()));
+				panel.InvalidateLayout();
+			});
+		return p;
 	}
 
 	void Panel::Wrap(FlexWrap value)
 	{
-		if (m_wrap == value) return;
-		m_wrap = value;
-		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
+		SetValue(WrapProperty(), value);
+	}
+	FlexWrap Panel::Wrap() const { return GetValue<FlexWrap>(WrapProperty()); }
+
+	const DependencyProperty& Panel::JustifyContentProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<FlexJustify, Panel>(
+			L"JustifyContent", FlexJustify::Start, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& panel = static_cast<Panel&>(sender);
+				YGNodeStyleSetJustifyContent(panel.YogaNode(), detail::ToYogaJustify(panel.JustifyContent()));
+				panel.InvalidateLayout();
+			});
+		return p;
 	}
 
 	void Panel::JustifyContent(FlexJustify value)
 	{
-		if (m_justify == value) return;
-		m_justify = value;
-		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
+		SetValue(JustifyContentProperty(), value);
+	}
+	FlexJustify Panel::JustifyContent() const { return GetValue<FlexJustify>(JustifyContentProperty()); }
+
+	const DependencyProperty& Panel::AlignItemsProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<FlexAlign, Panel>(
+			L"AlignItems", FlexAlign::Stretch, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& panel = static_cast<Panel&>(sender);
+				YGNodeStyleSetAlignItems(panel.YogaNode(), detail::ToYogaAlign(panel.AlignItems()));
+				panel.InvalidateLayout();
+			});
+		return p;
 	}
 
 	void Panel::AlignItems(FlexAlign value)
 	{
-		if (m_alignItems == value) return;
-		m_alignItems = value;
-		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
+		SetValue(AlignItemsProperty(), value);
+	}
+	FlexAlign Panel::AlignItems() const { return GetValue<FlexAlign>(AlignItemsProperty()); }
+
+	const DependencyProperty& Panel::AlignContentProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<FlexAlign, Panel>(
+			L"AlignContent", FlexAlign::Start, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& panel = static_cast<Panel&>(sender);
+				YGNodeStyleSetAlignContent(panel.YogaNode(), detail::ToYogaAlign(panel.AlignContent()));
+				panel.InvalidateLayout();
+			});
+		return p;
 	}
 
 	void Panel::AlignContent(FlexAlign value)
 	{
-		if (m_alignContent == value) return;
-		m_alignContent = value;
-		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
+		SetValue(AlignContentProperty(), value);
+	}
+	FlexAlign Panel::AlignContent() const { return GetValue<FlexAlign>(AlignContentProperty()); }
+
+	const DependencyProperty& Panel::RowGapProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<float, Panel>(
+			L"RowGap", 0.0f, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& panel = static_cast<Panel&>(sender);
+				YGNodeStyleSetGap(panel.YogaNode(), YGGutterRow, panel.RowGap());
+				panel.InvalidateLayout();
+			});
+		return p;
 	}
 
 	void Panel::RowGap(float value)
 	{
-		const float clamped = std::max(0.0f, value);
-		if (m_rowGap == clamped) return;
-		m_rowGap = clamped;
-		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
+		SetValue(RowGapProperty(), std::max(0.0f, value));
+	}
+	float Panel::RowGap() const { return std::max(0.0f, GetValue<float>(RowGapProperty())); }
+
+	const DependencyProperty& Panel::ColumnGapProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<float, Panel>(
+			L"ColumnGap", 0.0f, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& panel = static_cast<Panel&>(sender);
+				YGNodeStyleSetGap(panel.YogaNode(), YGGutterColumn, panel.ColumnGap());
+				panel.InvalidateLayout();
+			});
+		return p;
 	}
 
 	void Panel::ColumnGap(float value)
 	{
-		const float clamped = std::max(0.0f, value);
-		if (m_columnGap == clamped) return;
-		m_columnGap = clamped;
-		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
+		SetValue(ColumnGapProperty(), std::max(0.0f, value));
 	}
-
-	void Panel::Overlay(bool value)
-	{
-		if (m_overlay == value) return;
-		m_overlay = value;
-		// 派生样式统一在 Control::OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
-	}
-
-	std::span<const std::shared_ptr<Control>> Panel::Children() const
-	{
-		return std::span<const std::shared_ptr<Control>>{m_children};
-	}
-
-	void Panel::OnPrepareLayout()
-	{
-		const YGNodeRef node = YogaNode();
-		YGNodeStyleSetFlexDirection(node, [&]() -> YGFlexDirection
-		{
-			switch (m_flexDirection)
-			{
-			case gui::FlexDirection::Column:        return YGFlexDirectionColumn;
-			case gui::FlexDirection::RowReverse:    return YGFlexDirectionRowReverse;
-			case gui::FlexDirection::ColumnReverse: return YGFlexDirectionColumnReverse;
-			case gui::FlexDirection::Row:
-			default:                           return YGFlexDirectionRow;
-			}
-		}());
-
-		YGNodeStyleSetFlexWrap(node, [&]() -> YGWrap
-		{
-			switch (m_wrap)
-			{
-			case FlexWrap::Wrap:        return YGWrapWrap;
-			case FlexWrap::WrapReverse: return YGWrapWrapReverse;
-			case FlexWrap::NoWrap:
-			default:                    return YGWrapNoWrap;
-			}
-		}());
-
-		YGNodeStyleSetJustifyContent(node, [&]() -> YGJustify
-		{
-			switch (m_justify)
-			{
-			case FlexJustify::End:          return YGJustifyFlexEnd;
-			case FlexJustify::Center:       return YGJustifyCenter;
-			case FlexJustify::SpaceBetween: return YGJustifySpaceBetween;
-			case FlexJustify::SpaceAround:  return YGJustifySpaceAround;
-			case FlexJustify::SpaceEvenly:  return YGJustifySpaceEvenly;
-			case FlexJustify::Start:
-			default:                        return YGJustifyFlexStart;
-			}
-		}());
-
-		const auto toYogaAlign = [](FlexAlign value) -> YGAlign
-		{
-			switch (value)
-			{
-			case FlexAlign::Start:        return YGAlignFlexStart;
-			case FlexAlign::End:          return YGAlignFlexEnd;
-			case FlexAlign::Center:       return YGAlignCenter;
-			case FlexAlign::Stretch:      return YGAlignStretch;
-			case FlexAlign::Baseline:     return YGAlignBaseline;
-			case FlexAlign::SpaceBetween: return YGAlignSpaceBetween;
-			case FlexAlign::SpaceAround:  return YGAlignSpaceAround;
-			case FlexAlign::SpaceEvenly:  return YGAlignSpaceEvenly;
-			case FlexAlign::Auto:
-			default:                      return YGAlignAuto;
-			}
-		};
-		YGNodeStyleSetAlignItems(node, toYogaAlign(m_alignItems));
-		YGNodeStyleSetAlignContent(node, toYogaAlign(m_alignContent));
-		YGNodeStyleSetGap(node, YGGutterRow, m_rowGap);
-		YGNodeStyleSetGap(node, YGGutterColumn, m_columnGap);
-
-		// 叠加模式：所有子元素绝对定位并铺满容器（旧 FrameLayout 的等价物）
-		const size_t childCount = YGNodeGetChildCount(node);
-		for (size_t i = 0; i < childCount; ++i)
-		{
-			YGNodeRef child = YGNodeGetChild(node, i);
-			if (m_overlay)
-			{
-				YGNodeStyleSetPositionType(child, YGPositionTypeAbsolute);
-				YGNodeStyleSetPosition(child, YGEdgeLeft, 0.0f);
-				YGNodeStyleSetPosition(child, YGEdgeTop, 0.0f);
-				YGNodeStyleSetPosition(child, YGEdgeRight, 0.0f);
-				YGNodeStyleSetPosition(child, YGEdgeBottom, 0.0f);
-			}
-			else
-			{
-				// 关闭叠加时还原为普通 flex 子项，否则会残留绝对定位
-				YGNodeStyleSetPositionType(child, YGPositionTypeRelative);
-				YGNodeStyleSetPosition(child, YGEdgeLeft, YGUndefined);
-				YGNodeStyleSetPosition(child, YGEdgeTop, YGUndefined);
-				YGNodeStyleSetPosition(child, YGEdgeRight, YGUndefined);
-				YGNodeStyleSetPosition(child, YGEdgeBottom, YGUndefined);
-			}
-		}
-	}
+	float Panel::ColumnGap() const { return std::max(0.0f, GetValue<float>(ColumnGapProperty())); }
 } // namespace gui

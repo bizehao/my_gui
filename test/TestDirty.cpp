@@ -13,18 +13,25 @@
 //====================================================================
 
 #include <gui/Core/App.h>
+#include <gui/Core/CompositionHost.h>
 #include <gui/Core/ContentControl.h>
 #include <gui/Core/Panel.h>
 #include <gui/Core/Window.h>
+#include <gui/Controls/ScrollView.h>
+#include <gui/Controls/VirtualListView.h>
+#include <gui/Controls/SplitContainer.h>
 #include <gui/Dsl.h>
 #include <gui/Util/Colors.h>
 
 #include <cmath>
+#include <cstdio>
 #include <format>
 #include <functional>
 #include <memory>
 #include <random>
 #include <span>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -67,11 +74,29 @@ namespace
 		}
 
 		int Seq() const noexcept { return m_seq; }
+		int MeasureCount = 0;
+		int RenderCount = 0;
+		int ContentSizeChanges = 0;
+		bool RedrawDuringRender = false;
+		bool RelayoutDuringMeasure = false;
 
-		gui::Size MeasureOverride(gui::Size) override
+		void RequestRedraw() { InvalidateRender(); }
+		void RequestMeasure() { InvalidateMeasure(); }
+
+		gui::Size MeasureOverride(const MeasureConstraints&) override
 		{
 			++g_measureCount;
+			++MeasureCount;
+			if (std::exchange(RelayoutDuringMeasure, false))
+			{
+				InvalidateLayout();
+			}
 			return gui::Size{ kBoxWidth, kBoxHeight };
+		}
+
+		void OnContentSizeChanged(gui::Size) override
+		{
+			++ContentSizeChanges;
 		}
 
 		void OnLayoutApplied() override
@@ -84,16 +109,283 @@ namespace
 		{
 			// 背景由基类的合成层绘制，这里只统计「本控件被重画」的次数
 			++g_renderCount;
+			++RenderCount;
+			if (std::exchange(RedrawDuringRender, false))
+			{
+				InvalidateRender();
+			}
 		}
 
 	private:
 		int m_seq = 0;
 	};
+
+	int VerifyDirty()
+	{
+		const HWND hwnd = ::CreateWindowExW(0, L"Static", L"", WS_POPUP, 0, 0, 800, 600,
+			nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+		if (!hwnd)
+		{
+			std::fputs("Could not create the regression test window.\n", stderr);
+			return 1;
+		}
+
+		int failures = 0;
+		const auto check = [&failures](bool passed, const char* label)
+		{
+			if (!passed)
+			{
+				++failures;
+				std::fprintf(stderr, "FAIL: %s\n", label);
+			}
+		};
+		const auto closeEnough = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+		const auto pad = [](float p)
+		{
+			return gui::LengthThickness{ gui::LengthValue::Point(p), gui::LengthValue::Point(p),
+				gui::LengthValue::Point(p), gui::LengthValue::Point(p) };
+		};
+
+		// 未挂载的 Panel 没有布局帧，属性变更也必须立即同步到 Yoga。
+		gui::Panel panel;
+		const auto node = panel.YogaNode();
+		const auto hasDefaultFlex = [&] {
+			return YGNodeStyleGetFlexDirection(node) == YGFlexDirectionColumn &&
+				YGNodeStyleGetFlexWrap(node) == YGWrapNoWrap &&
+				YGNodeStyleGetJustifyContent(node) == YGJustifyFlexStart &&
+				YGNodeStyleGetAlignItems(node) == YGAlignStretch &&
+				YGNodeStyleGetAlignContent(node) == YGAlignFlexStart &&
+				YGNodeStyleGetGap(node, YGGutterRow) == 0.0f &&
+				YGNodeStyleGetGap(node, YGGutterColumn) == 0.0f;
+		};
+		check(hasDefaultFlex(), "a new panel has the default flex styles");
+		panel.FlexDirection(gui::FlexDirection::RowReverse);
+		panel.Wrap(gui::FlexWrap::WrapReverse);
+		panel.JustifyContent(gui::FlexJustify::SpaceEvenly);
+		panel.AlignItems(gui::FlexAlign::Center);
+		panel.SetValue(gui::Panel::AlignContentProperty(), gui::FlexAlign::End);
+		panel.RowGap(7.0f);
+		panel.ColumnGap(13.0f);
+		check(YGNodeStyleGetFlexDirection(node) == YGFlexDirectionRowReverse &&
+			YGNodeStyleGetFlexWrap(node) == YGWrapWrapReverse &&
+			YGNodeStyleGetJustifyContent(node) == YGJustifySpaceEvenly &&
+			YGNodeStyleGetAlignItems(node) == YGAlignCenter &&
+			YGNodeStyleGetAlignContent(node) == YGAlignFlexEnd &&
+			YGNodeStyleGetGap(node, YGGutterRow) == 7.0f &&
+			YGNodeStyleGetGap(node, YGGutterColumn) == 13.0f,
+			"flex properties update Yoga before attachment");
+		panel.RowGap(-1.0f);
+		check(panel.RowGap() == 0.0f && YGNodeStyleGetGap(node, YGGutterRow) == 0.0f &&
+			YGNodeStyleGetGap(node, YGGutterColumn) == 13.0f, "negative row gap clamps independently");
+		for (const auto* property : { &gui::Panel::FlexDirectionProperty(), &gui::Panel::WrapProperty(),
+			&gui::Panel::JustifyContentProperty(), &gui::Panel::AlignItemsProperty(),
+			&gui::Panel::AlignContentProperty(), &gui::Panel::RowGapProperty(), &gui::Panel::ColumnGapProperty() })
+		{
+			panel.ClearValue(*property);
+		}
+		check(hasDefaultFlex(), "ClearValue restores the default flex styles");
+
+		gui::SplitContainer split;
+		check(YGNodeStyleGetFlexDirection(split.YogaNode()) == YGFlexDirectionRow &&
+			YGNodeStyleGetAlignItems(split.YogaNode()) == YGAlignStretch,
+			"a new split container has its default Yoga styles");
+		split.Orientation(gui::Orientation::Vertical);
+		check(YGNodeStyleGetFlexDirection(split.YogaNode()) == YGFlexDirectionColumn,
+			"changing split orientation updates Yoga immediately");
+		split.Orientation(gui::Orientation::Horizontal);
+		check(YGNodeStyleGetFlexDirection(split.YogaNode()) == YGFlexDirectionRow,
+			"changing split orientation back updates Yoga immediately");
+
+		gui::CompositionHost host;
+		host.InitComposition(hwnd);
+		host.HandleDpiChanged(96);
+		host.HandleSize(800, 600);
+		auto& root = *host.RootPanel();
+
+		const auto probe = std::make_shared<ProbeBox>(0);
+		probe->RelayoutDuringMeasure = true;
+		root.AddChild(probe);
+		root.FlexDirection(gui::FlexDirection::Row);
+		check(YGNodeStyleGetFlexDirection(root.YogaNode()) == YGFlexDirectionRow,
+			"panel flex direction is ready before the first layout");
+		probe->RequestMeasure();
+		probe->RequestMeasure();
+		host.HandlePaint();
+		check(probe->MeasureCount > 0 && host.m_layoutDirty, "layout request during measure survives");
+		root.FlexDirection(gui::FlexDirection::Column);
+		check(YGNodeStyleGetFlexDirection(root.YogaNode()) == YGFlexDirectionColumn,
+			"panel flex direction updates immediately on an attached control");
+		host.HandlePaint();
+		root.ColumnGap(8.0f);
+		check(host.m_layoutDirty && YGNodeStyleGetGap(root.YogaNode(), YGGutterColumn) == 8.0f,
+			"an attached panel updates Yoga immediately and requests layout");
+		host.HandlePaint();
+		root.ColumnGap(8.0f);
+		check(!host.m_layoutDirty, "repeating the same gap does not request layout");
+		root.ClearValue(gui::Panel::ColumnGapProperty());
+		check(host.m_layoutDirty && root.ColumnGap() == 0.0f, "clearing a changed gap requests layout");
+		probe->Width(gui::DimensionValue::Point(kBoxWidth));
+		probe->Height(gui::DimensionValue::Point(kBoxHeight));
+		probe->Position(gui::PositionType::Absolute);
+		probe->Inset(gui::Edge::Left, gui::DimensionValue::Point(25.0f));
+		host.HandlePaint();
+		check(closeEnough(probe->ActualOffset().X, 25.0f), "normal Panel preserves absolute positioning");
+
+		probe->RedrawDuringRender = true;
+		probe->RequestRedraw();
+		const int beforeRedraw = probe->RenderCount;
+		host.HandlePaint();
+		check(host.m_renderDirty && host.m_frameScheduled && probe->IsRenderDirty() &&
+			probe->RenderCount == beforeRedraw + 1, "render request during drawing schedules another frame");
+		host.HandlePaint();
+		check(!probe->IsRenderDirty() && probe->RenderCount == beforeRedraw + 2, "the next frame draws the probe");
+		const int beforeLayout = probe->ContentSizeChanges;
+		probe->Inset(gui::Edge::Left, gui::DimensionValue::Point(32.0f));
+		host.HandlePaint();
+		check(closeEnough(probe->ActualOffset().X, 32.0f) && probe->RenderCount == beforeRedraw + 2 &&
+			probe->ContentSizeChanges == beforeLayout, "position-only layout skips drawing and size callback");
+
+		probe->Padding(pad(10));
+		host.HandlePaint();
+		check(closeEnough(probe->ActualWidth(), kBoxWidth) && closeEnough(probe->ContentSize().Width, 100.0f) &&
+			probe->RenderCount == beforeRedraw + 3 &&
+			probe->ContentSizeChanges == beforeLayout + 1, "padding redraws with a fixed border box");
+
+		const auto sibling = std::make_shared<ProbeBox>(1);
+		root.AddChild(sibling);
+		probe->Inset(gui::Edge::Left, gui::DimensionValue::Point(41.0f));
+		host.HandlePaint();
+		check(closeEnough(probe->ActualOffset().X, 41.0f) && closeEnough(sibling->ActualOffset().Y, 0.0f) &&
+			YGNodeStyleGetPositionType(sibling->YogaNode()) == YGPositionTypeRelative,
+			"an absolute child keeps its inset and leaves its sibling in normal flow");
+		probe->Position(gui::PositionType::Relative);
+		host.HandlePaint();
+		check(closeEnough(sibling->ActualOffset().Y, kBoxHeight),
+			"returning a child to normal flow moves its sibling");
+		probe->Position(gui::PositionType::Absolute);
+		host.HandlePaint();
+		check(closeEnough(probe->ActualOffset().X, 41.0f) && closeEnough(sibling->ActualOffset().Y, 0.0f),
+			"switching back to absolute preserves the child's inset");
+		root.RemoveChild(sibling.get());
+
+		probe->Display(gui::DisplayMode::None);
+		probe->Visibility(gui::Visibility::Collapsed);
+		probe->Visibility(gui::Visibility::Visible);
+		const int beforeHidden = probe->RenderCount;
+		probe->RequestRedraw();
+		host.HandlePaint();
+		check(YGNodeStyleGetDisplay(probe->YogaNode()) == YGDisplayNone && probe->RenderCount == beforeHidden &&
+			!probe->GetVisual().Parent().IsVisible() && !probe->HitTest({ 42.0f, 1.0f }),
+			"Display(None) survives the visibility round trip and suppresses drawing and hits");
+		probe->Display(gui::DisplayMode::Flex);
+		host.HandlePaint();
+		check(probe->RenderCount == beforeHidden + 1 && probe->GetVisual().Parent().IsVisible(),
+			"showing a hidden control redraws it");
+
+		const int beforeDpi = probe->RenderCount;
+		host.HandleDpiChanged(120);
+		host.HandleSize(1000, 750);
+		host.HandlePaint();
+		check(closeEnough(probe->ActualWidth(), kBoxWidth) && closeEnough(probe->GetVisual().Size().x, 125.0f) &&
+			probe->RenderCount == beforeDpi + 1, "DPI updates visual pixels at the same logical size");
+
+		root.RemoveChild(probe.get());
+		check(!probe->Parent() && !YGNodeGetOwner(probe->YogaNode()), "removing a control clears both parent links");
+		root.AddChild(probe);
+		host.HandlePaint();
+		check(probe->Parent() == &root && probe->RenderCount == beforeDpi + 2 &&
+			YGNodeStyleGetPositionType(probe->YogaNode()) == YGPositionTypeAbsolute &&
+			closeEnough(probe->ActualOffset().X, 41.0f), "reattaching redraws without changing positioning");
+
+		root.ClearChildren();
+		const auto scroll = std::make_shared<gui::ScrollView>();
+		check(YGNodeStyleGetFlexDirection(scroll->YogaNode()) == YGFlexDirectionColumn &&
+			YGNodeStyleGetOverflow(scroll->YogaNode()) == YGOverflowScroll,
+			"a new scroll view has its default Yoga styles");
+		scroll->Content(probe);
+		root.AddChild(scroll);
+		scroll->VerticalScrollMode(gui::ScrollMode::Disabled);
+		scroll->HorizontalScrollMode(gui::ScrollMode::Enabled);
+		check(YGNodeStyleGetFlexDirection(scroll->YogaNode()) == YGFlexDirectionRow &&
+			YGNodeStyleGetOverflow(scroll->YogaNode()) == YGOverflowScroll,
+			"scroll modes update Yoga before the first layout");
+		host.HandlePaint();
+		check(YGNodeStyleGetFlexDirection(scroll->YogaNode()) == YGFlexDirectionRow &&
+			YGNodeStyleGetOverflow(scroll->YogaNode()) == YGOverflowScroll && !host.m_layoutDirty,
+			"horizontal scrolling updates direction and overflow before layout");
+		scroll->HorizontalScrollMode(gui::ScrollMode::Disabled);
+		host.HandlePaint();
+		check(YGNodeStyleGetFlexDirection(scroll->YogaNode()) == YGFlexDirectionColumn &&
+			YGNodeStyleGetOverflow(scroll->YogaNode()) == YGOverflowHidden && !host.m_layoutDirty,
+			"disabling scrolling updates layout styles without another frame");
+
+		root.ClearChildren();
+		root.Padding(pad(12));
+		for (int i = 0; i < 16; ++i)
+		{
+			auto filler = std::make_shared<gui::Control>();
+			filler->Width(gui::DimensionValue::Point(0));
+			filler->Height(gui::DimensionValue::Point(0));
+			root.AddChild(std::move(filler));
+		}
+		const auto wrapper = std::make_shared<gui::Panel>();
+		wrapper->Display(gui::DisplayMode::Contents);
+		wrapper->ClipToBounds(true);
+		wrapper->Visibility(gui::Visibility::Collapsed);
+		const auto child = std::make_shared<ProbeBox>(1);
+		child->Width(gui::DimensionValue::Point(40.0f));
+		child->Height(gui::DimensionValue::Point(20.0f));
+		wrapper->AddChild(child);
+		root.AddChild(wrapper);
+		host.HandlePaint();
+		check(child->RenderCount == 0 && !wrapper->GetVisual().Parent().IsVisible(), "preconfigured hidden subtree stays hidden");
+		wrapper->Visibility(gui::Visibility::Visible);
+		host.HandlePaint();
+		const auto topLeft = child->PointToRoot({});
+		check(wrapper->ActualWidth() == 0.0f && closeEnough(topLeft.X, 12.0f) && closeEnough(topLeft.Y, 12.0f) &&
+			child->RenderCount == 1 && root.HitTest({ 13.0f, 13.0f }) == child.get(),
+			"Contents children retain Yoga coordinates and work with the Panel hit-test index");
+
+		root.ClearChildren();
+		const auto list = std::make_shared<gui::VirtualListView>();
+		list->Width(gui::DimensionValue::Point(300.0f));
+		list->Height(gui::DimensionValue::Point(192.0f));
+		list->ItemCount([] { return 100; });
+		list->RenderItem([](int index, bool) { return std::make_shared<ProbeBox>(index); });
+		root.AddChild(list);
+		host.HandlePaint();
+		host.HandlePaint();
+		check(!list->Children().empty(), "the list mounts its visible rows");
+		if (!list->Children().empty())
+		{
+			const auto listVisual = list->GetVisual().as<winrt::Windows::UI::Composition::SpriteVisual>();
+			const auto firstRow = list->Children().front();
+			const float firstY = firstRow->PointToRoot({}).Y;
+			list->ScrollOffset(1.0f);
+			check(!host.m_layoutDirty && !list->IsRenderDirty() && !listVisual.Brush() &&
+				closeEnough(firstRow->PointToRoot({}).Y, firstY - 1.0f),
+				"scrolling within the same rows only updates Composition visuals");
+			list->ScrollToIndex(40);
+			check(host.m_layoutDirty && !firstRow->Parent() && !YGNodeGetOwner(firstRow->YogaNode()),
+				"scrolling to a new group schedules layout and detaches the old rows");
+			host.HandlePaint();
+			check(!list->Children().empty() && list->Children().front()->ActualHeight() > 0.0f &&
+				!listVisual.Brush(), "newly mounted rows get layout without a list surface");
+		}
+
+		host.HandleDestroy();
+		::DestroyWindow(hwnd);
+		return failures ? 1 : 0;
+	}
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int nCmdShow)
 {
 	gui::App::Init();
+	if (std::wstring_view{ commandLine } == L"--verify")
+	{
+		return VerifyDirty();
+	}
 	gui::App &app = gui::App::Get();
 
 	gui::Window wnd(L"Measure / Layout / Render 校验");
@@ -126,7 +418,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		int dirty = 0;
 		for (const auto &child : children)
 		{
-			const gui::Size desired = child->DesiredSize();
+			const gui::Size desired = child->LayoutSlotSize();
 			const gui::Rect bound = child->Bound();
 			if (std::fabs(desired.Width - kBoxWidth) > 0.5f ||
 				std::fabs(desired.Height - kBoxHeight) > 0.5f)
@@ -144,12 +436,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 			}
 		}
 
-		const gui::Size contentSize = container->DesiredSize();
+		const gui::Size LayoutSlotSize = container->LayoutSlotSize();
 		std::wstring text = std::format(
 			L"控件 {}   measure {}   layout {}   render {}   当前脏 {}\n"
 			L"Desired 异常 {}   Bounds 异常 {}   容器内容 {:.0f} x {:.0f}",
 			children.size(), g_measureCount, g_layoutCount, g_renderCount, dirty,
-			badDesired, badBounds, contentSize.Width, contentSize.Height);
+			badDesired, badBounds, LayoutSlotSize.Width, LayoutSlotSize.Height);
 
 		if (text != lastText)
 		{
@@ -268,6 +560,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		.Children({ FlexItem(container).Grow(1) });
 
 	auto root = Flex_(gui::FlexDirection::Column, 12)
+		.Grow(1).Basis(0)
 		.Padding(20)
 		.Background("#FFF3F5F9")
 		.Children({

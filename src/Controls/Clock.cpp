@@ -128,8 +128,9 @@ namespace gui
     // 布局：保持正圆
     //====================================================================
 
-    Size Clock::MeasureOverride(Size availableSize)
+    Size Clock::MeasureOverride(const MeasureConstraints& constraints)
     {
+        const Size availableSize = constraints.Available;
         float side = std::min(availableSize.Width, availableSize.Height);
         if (!std::isfinite(side) || !(side > 0.0f))
         {
@@ -144,8 +145,7 @@ namespace gui
 
     void Clock::RenderOverride()
     {
-        const float widthDip = static_cast<float>(ActualWidth());
-        const float heightDip = static_cast<float>(ActualHeight());
+        const auto [widthDip, heightDip] = ContentSize();
         if (widthDip <= 0.f || heightDip <= 0.f)
         {
             return;

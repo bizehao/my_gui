@@ -57,7 +57,7 @@ namespace gui {
 		public:
 			SurfaceDrawScope(winrt::Windows::UI::Composition::CompositionDrawingSurface &surface,
 				const winrt::Windows::UI::Composition::SpriteVisual &visual,
-				int dipWidth, int dipHeight, float dpiScale = 1.0f);
+				float dipWidth, float dipHeight, float dpiScale = 1.0f);
 			~SurfaceDrawScope();
 
 			SurfaceDrawScope(const SurfaceDrawScope &) = delete;

@@ -38,6 +38,7 @@ namespace gui
 	{
 		// 面板超出边界时由容器裁剪，避免拖动 / 缩小时画到外面
 		ClipToBounds(true);
+		SyncLayoutStyle();
 	}
 
 	SplitContainer::~SplitContainer() = default;
@@ -61,7 +62,7 @@ namespace gui
 		SyncChildren();
 		RebuildPanes();
 		ApplyPaneSizes();
-		InvalidateMeasure();
+		InvalidateLayout();
 	}
 
 	void SplitContainer::Pane2(std::shared_ptr<Control> pane)
@@ -78,7 +79,7 @@ namespace gui
 		SyncChildren();
 		RebuildPanes();
 		ApplyPaneSizes();
-		InvalidateMeasure();
+		InvalidateLayout();
 	}
 
 	void SplitContainer::SyncChildren()
@@ -136,8 +137,9 @@ namespace gui
 			return;
 		}
 		m_orientation = value;
+		SyncLayoutStyle();
 		ApplyPaneSizes();
-		InvalidateMeasure();
+		InvalidateLayout();
 		UpdateSplitterVisual();
 	}
 
@@ -151,7 +153,7 @@ namespace gui
 		m_splitOffset = clamped;
 		ApplyPaneSizes();
 		UpdateSplitterVisual();
-		InvalidateMeasure();
+		InvalidateLayout();
 	}
 
 	void SplitContainer::SplitterWidth(float value)
@@ -165,7 +167,7 @@ namespace gui
 		m_splitOffset = ClampOffset(m_splitOffset);
 		ApplyPaneSizes();
 		UpdateSplitterVisual();
-		InvalidateMeasure();
+		InvalidateLayout();
 	}
 
 	void SplitContainer::MinPane1Length(float value)
@@ -195,8 +197,7 @@ namespace gui
 
 	float SplitContainer::ContentOriginMain() const
 	{
-		const float border = BorderThickness();
-		return border + (IsHorizontal() ? m_padding.Left : m_padding.Top);
+		return IsHorizontal() ? m_contentBounds.X : m_contentBounds.Y;
 	}
 
 	float SplitContainer::ClampOffset(float value) const
@@ -214,8 +215,7 @@ namespace gui
 
 	void SplitContainer::ApplyPaneSizes()
 	{
-		// 主方向尺寸写在子控件的依赖属性上：Yoga 样式由子控件自己的
-		// OnPrepareLayout 落盘（宿主是父先子后的先序遍历，直接写子 Yoga 节点会被覆盖）
+		// 主方向尺寸通过子控件的依赖属性同步到 Yoga。
 		if (m_pane1)
 		{
 			if (IsHorizontal())
@@ -248,9 +248,8 @@ namespace gui
 		}
 	}
 
-	void SplitContainer::OnPrepareLayout()
+	void SplitContainer::SyncLayoutStyle()
 	{
-		Control::OnPrepareLayout();
 		const YGNodeRef node = YogaNode();
 		YGNodeStyleSetFlexDirection(node,
 			IsHorizontal() ? YGFlexDirectionRow : YGFlexDirectionColumn);
@@ -320,8 +319,8 @@ namespace gui
 		// 布局是 DIP，合成视觉是物理像素
 		const float scale = DpiScale();
 		const Size content = ContentSize();
-		const float originX = (BorderThickness() + m_padding.Left) * scale;
-		const float originY = (BorderThickness() + m_padding.Top) * scale;
+		const float originX = DipToPx(m_contentBounds.X, scale);
+		const float originY = DipToPx(m_contentBounds.Y, scale);
 		const float thickness = (m_dragging || m_hoverSplitter) ? kActiveThickness : kRestThickness;
 
 		m_splitterBrush.Color(SplitterColor(m_dragging, m_hoverSplitter));
@@ -358,7 +357,11 @@ namespace gui
 
 	Control *SplitContainer::HitTest(Point pointInRoot)
 	{
-		if (Visibility() != gui::Visibility::Visible || !IsHitTestVisible())
+		if (EffectiveDisplay() == gui::DisplayMode::Contents)
+		{
+			return ContentControl::HitTest(pointInRoot);
+		}
+		if (EffectiveDisplay() == gui::DisplayMode::None || !IsHitTestVisible())
 		{
 			return nullptr;
 		}

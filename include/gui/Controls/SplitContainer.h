@@ -68,7 +68,6 @@ namespace gui
         HCURSOR CursorOverride(Point pointInRoot) const override;
 
     protected:
-        void OnPrepareLayout() override;
         void OnLayoutApplied() override;
         void OnAttached() override;
         void OnDetached() override;
@@ -79,6 +78,7 @@ namespace gui
 
     private:
         bool IsHorizontal() const noexcept { return m_orientation == gui::Orientation::Horizontal; }
+        void SyncLayoutStyle();
 
         /// 内容区主方向长度（DIP）
         float ContentLength() const;
@@ -87,7 +87,7 @@ namespace gui
 
         float ClampOffset(float value) const;
 
-        /// 把主方向尺寸写回两个面板的依赖属性（Yoga 由面板自己的 OnPrepareLayout 落样式）
+        /// 把主方向尺寸写回两个面板的依赖属性。
         void ApplyPaneSizes();
 
         /// 按 pane1 → pane2 顺序重建 Yoga / 视觉子节点

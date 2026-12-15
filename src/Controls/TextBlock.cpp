@@ -99,13 +99,13 @@ namespace gui
 		}
 	}
 
-	Size TextBlock::MeasureOverride(Size availableSize)
+	Size TextBlock::MeasureOverride(const MeasureConstraints&)
 	{
 		if (!m_textLayout)
 		{
 			MakeTextLayout();
 		}
-		// 尺寸被父级完全约束（例如 Frame 叠加里的绝对定位子项）时 Yoga 可能不调用 measure，
+		// 尺寸被完全约束（例如四边偏移均为零的绝对定位子项）时 Yoga 可能不调用 measure，
 		// 这里仍要容忍 layout 尚未建立。
 		if (!m_textLayout)
 		{

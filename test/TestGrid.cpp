@@ -123,6 +123,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	wnd.SetCenter();
 
 	auto root = Flex_(gui::FlexDirection::Column, 16)
+		.Grow(1).Basis(0)
 		.Padding(20)
 		.Background("#FFF1F4FA")
 		.Children({

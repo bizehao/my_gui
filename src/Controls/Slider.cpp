@@ -110,13 +110,11 @@ namespace gui
 
     double Slider::ValueFromPosition(float localX) const
     {
-        const auto pad = m_padding;
-        const float contentWidth = std::max(0.0f,
-            static_cast<float>(ActualWidth()) - static_cast<float>(pad.Left + pad.Right));
+        const float contentWidth = ContentSize().Width;
         const float inset = fluent::SliderThumbRadiusActive + 1.0f;
         const float usable = std::max(1.0f, contentWidth - inset * 2.0f);
 
-        const float x = localX - static_cast<float>(pad.Left) - inset;
+        const float x = localX - m_contentBounds.X - inset;
         const double t = std::clamp(static_cast<double>(x) / static_cast<double>(usable), 0.0, 1.0);
         return m_minimum + t * (m_maximum - m_minimum);
     }
@@ -130,8 +128,9 @@ namespace gui
     // Measure
     //====================================================================
 
-    Size Slider::MeasureOverride(Size availableSize)
+    Size Slider::MeasureOverride(const MeasureConstraints& constraints)
     {
+        const Size availableSize = constraints.Available;
         float width = 200.0f;
         if (availableSize.Width > 0.0f && std::isfinite(availableSize.Width))
         {
@@ -153,11 +152,7 @@ namespace gui
 
     void Slider::RenderOverride()
     {
-        const auto pad = m_padding;
-        const float contentW = std::max(0.0f,
-            static_cast<float>(ActualWidth()) - static_cast<float>(pad.Left + pad.Right));
-        const float contentH = std::max(0.0f,
-            static_cast<float>(ActualHeight()) - static_cast<float>(pad.Top + pad.Bottom));
+        const auto [contentW, contentH] = ContentSize();
         if (contentW <= 0.f || contentH <= 0.f)
         {
             return;

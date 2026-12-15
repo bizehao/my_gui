@@ -74,6 +74,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	footer.self->Name(L"footer");
 
 	auto root = Flex_(gui::FlexDirection::Column, 12)
+		.Grow(1).Basis(0)
 		.Padding(20)
 		.Background("#FFF3F5F9")
 		.Children({

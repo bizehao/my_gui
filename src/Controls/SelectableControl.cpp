@@ -173,8 +173,9 @@ namespace gui
     // Measure
     //====================================================================
 
-    Size SelectableControl::MeasureOverride(Size availableSize)
+    Size SelectableControl::MeasureOverride(const MeasureConstraints& constraints)
     {
+        const Size availableSize = constraints.Available;
         float textW = 0.0f;
         float textH = 0.0f;
 
@@ -222,11 +223,7 @@ namespace gui
 
     void SelectableControl::RenderOverride()
     {
-        const auto pad = m_padding;
-        const float contentW = std::max(0.0f,
-            static_cast<float>(ActualWidth()) - static_cast<float>(pad.Left + pad.Right));
-        const float contentH = std::max(0.0f,
-            static_cast<float>(ActualHeight()) - static_cast<float>(pad.Top + pad.Bottom));
+        const auto [contentW, contentH] = ContentSize();
         if (contentW <= 0.0f || contentH <= 0.0f)
         {
             return;

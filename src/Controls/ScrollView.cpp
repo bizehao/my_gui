@@ -74,7 +74,7 @@ namespace gui
 
 	ScrollView::ScrollView()
 	{
-		
+		SyncLayoutStyle();
 	}
 
 	ScrollView::~ScrollView()
@@ -101,12 +101,15 @@ namespace gui
 		}
 
 		m_content = std::move(content);
-		AttachChild(*m_content);
+		if (m_content)
+		{
+			AttachChild(*m_content);
+		}
 
 		StopScrollAnimation();
 		m_scroll = Point{};
 		m_scrollTarget = Point{};
-		InvalidateMeasure();
+		InvalidateLayout();
 	}
 
 	std::shared_ptr<Control> ScrollView::Content() const noexcept
@@ -125,8 +128,8 @@ namespace gui
 			return;
 		}
 		m_hMode = value;
-		// 可滚动轴影响 overflow / 主轴方向，统一在 OnPrepareLayout（布局前）写回 Yoga
-		InvalidateMeasure();
+		SyncLayoutStyle();
+		InvalidateLayout();
 	}
 
 	void ScrollView::VerticalScrollMode(ScrollMode value)
@@ -136,7 +139,8 @@ namespace gui
 			return;
 		}
 		m_vMode = value;
-		InvalidateMeasure();
+		SyncLayoutStyle();
+		InvalidateLayout();
 	}
 
 	void ScrollView::HorizontalScrollBarVisibility(ScrollBarVisibility value)
@@ -146,8 +150,9 @@ namespace gui
 			return;
 		}
 		m_hBarVisibility = value;
+		SyncLayoutStyle();
 		// Disabled 会影响可滚动性 → 重新夹紧并刷新滚动条
-		InvalidateMeasure();
+		InvalidateLayout();
 		if (value == ScrollBarVisibility::Visible)
 		{
 			ShowBars();
@@ -165,7 +170,8 @@ namespace gui
 			return;
 		}
 		m_vBarVisibility = value;
-		InvalidateMeasure();
+		SyncLayoutStyle();
+		InvalidateLayout();
 		if (value == ScrollBarVisibility::Visible)
 		{
 			ShowBars();
@@ -361,52 +367,39 @@ namespace gui
 	// 布局
 	//====================================================================
 
-	void ScrollView::OnPrepareLayout()
+	void ScrollView::SyncLayoutStyle()
 	{
 		const YGNodeRef node = YogaNode();
-		const bool scrollable = CanScrollX() || CanScrollY();
+		const bool horizontal = CanScrollX();
+		const bool vertical = CanScrollY();
 
-		// 对齐 RN 的 FormsScrollContainer：滚动容器用 overflow:scroll，让 Yoga 放开主轴测量
-		YGNodeStyleSetOverflow(node, scrollable ? YGOverflowScroll : YGOverflowHidden);
-
-		if (scrollable)
-		{
-			// 滚动轴必须落在主轴上（RN 的 ScrollView 只在主轴滚动）：
-			// 纵向优先用 Column，仅横向滚动时用 Row
-			YGNodeStyleSetFlexDirection(node,
-				CanScrollY() ? YGFlexDirectionColumn : YGFlexDirectionRow);
-
-
-			if (CanScrollX() && CanScrollY() && m_content)
-			{
-				m_content->AlignSelf(gui::FlexAlign::Start);
-			}
-		}
-
-		YGNodeStyleSetAlignItems(node, YGAlignStretch);
+		YGNodeStyleSetOverflow(node, horizontal || vertical ? YGOverflowScroll : YGOverflowHidden);
+		YGNodeStyleSetFlexDirection(node, horizontal && !vertical ? YGFlexDirectionRow : YGFlexDirectionColumn);
+		YGNodeStyleSetAlignItems(node, horizontal && vertical ? YGAlignFlexStart : YGAlignStretch);
 	}
 
 	void ScrollView::OnLayoutApplied()
 	{
-		if (!m_content)
-		{
-			return;
-		}
-
 		m_viewport = ContentSize();
-
-		m_extent = m_content->DesiredSize();
+		m_extent = m_content ? m_content->LayoutSlotSize() : Size{};
 
 		ClampOffsets();
 
 		// 滚动偏移只做视觉平移，Yoga 布局结果保持不动（RN 的 getContentOriginOffset）
-		m_content->Scroll(Point{ -m_scroll.X, -m_scroll.Y });
+		if (m_content)
+		{
+			m_content->Scroll(Point{ -m_scroll.X, -m_scroll.Y });
+		}
 		UpdateBars();
 	}
 
 	Control* ScrollView::HitTest(Point pointInRoot)
 	{
-		if (Visibility() != gui::Visibility::Visible || !IsHitTestVisible())
+		if (EffectiveDisplay() == gui::DisplayMode::Contents)
+		{
+			return ContentControl::HitTest(pointInRoot);
+		}
+		if (EffectiveDisplay() == gui::DisplayMode::None || !IsHitTestVisible())
 		{
 			return nullptr;
 		}

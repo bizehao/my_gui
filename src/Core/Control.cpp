@@ -1,4 +1,5 @@
 #include "gui/Core/Control.h"
+#include "YogaFlex.h"
 
 // IVector<T>::Append 的定义在 Collections.h 里；Composition 头只带了声明，
 // 不显式包含会在调用处触发 C3779（auto 返回类型未定义）
@@ -33,23 +34,6 @@ namespace gui
 			const double lo = std::max(0.0, min);
 			const double hi = std::max(lo, max);
 			return static_cast<float>(std::clamp(static_cast<double>(value), lo, hi));
-		}
-
-		YGAlign ToYogaAlign(gui::FlexAlign value) noexcept
-		{
-			switch (value)
-			{
-			case gui::FlexAlign::Start:        return YGAlignFlexStart;
-			case gui::FlexAlign::End:          return YGAlignFlexEnd;
-			case gui::FlexAlign::Center:       return YGAlignCenter;
-			case gui::FlexAlign::Stretch:      return YGAlignStretch;
-			case gui::FlexAlign::Baseline:     return YGAlignBaseline;
-			case gui::FlexAlign::SpaceBetween: return YGAlignSpaceBetween;
-			case gui::FlexAlign::SpaceAround:  return YGAlignSpaceAround;
-			case gui::FlexAlign::SpaceEvenly:  return YGAlignSpaceEvenly;
-			case gui::FlexAlign::Auto:
-			default:                           return YGAlignAuto;
-			}
 		}
 
 		YGPositionType ToYogaPositionType(gui::PositionType value) noexcept
@@ -209,23 +193,17 @@ namespace gui
 
 		m_elementVisual.Children().InsertAtTop(m_contentVisual);
 
-		// 视觉 StrokeThickness 也随新值同步
-		const float scale = DpiScale();
-		float bt = BorderThickness() * scale;
-		m_chromeShape.StrokeThickness(bt);
-		if (bt >= 1)
-		{
-			m_chromeShape.StrokeMiterLimit(bt);
-		}
-
-		OnAttached();
-
-		//叶子控件绑定 measure 回调（容器不绑定）
+		// 先绑定测量回调，OnAttached 中的属性变化也可以安全地使测量失效。
 		if (!IsLayoutContainer())
 		{
 			YGNodeSetMeasureFunc(m_yogaNode, &Control::YogaMeasureCallback);
+			YGNodeMarkDirty(m_yogaNode);
 		}
 
+		m_hasAppliedLayout = false;
+		m_renderSubtreeDirty = false;
+		OnAttached();
+		SyncDisplay();
 		ApplyStyle();
 
 		// 新挂载 / 摘除后重挂：视觉与 surface 都是新建的，整棵树都必须重画。
@@ -268,6 +246,9 @@ namespace gui
 		m_backgroundBrush = nullptr;
 		m_borderBrush = nullptr;
 		m_parentVisual = nullptr;
+		m_parent = nullptr;
+		m_hasAppliedLayout = false;
+		m_renderSubtreeDirty = false;
 	}
 
 	//====================================================================
@@ -515,7 +496,7 @@ namespace gui
 		text += L"\n--- Layout ---\n";
 		text += L"ActualSize:   " + DbgFmt(ActualWidth()) + L" x " + DbgFmt(ActualHeight()) + L"\n";
 		text += L"ActualOffset: " + DbgFmt(ActualOffset().X) + L", " + DbgFmt(ActualOffset().Y) + L"\n";
-		text += L"DesiredSize:  " + DbgFmt(DesiredSize().Width) + L" x " + DbgFmt(DesiredSize().Height) + L"\n";
+		text += L"LayoutSlotSize:  " + DbgFmt(LayoutSlotSize().Width) + L" x " + DbgFmt(LayoutSlotSize().Height) + L"\n";
 		const Size cs = ContentSize();
 		text += L"ContentSize:  " + DbgFmt(cs.Width) + L" x " + DbgFmt(cs.Height) + L"\n";
 
@@ -551,7 +532,7 @@ namespace gui
 
 	void Control::SyncClip()
 	{
-		if (!ClipToBounds())
+		if (!m_hasLayoutBox || !ClipToBounds())
 		{
 			m_elementVisual.Clip(nullptr);
 			return;
@@ -586,7 +567,15 @@ namespace gui
 			return;
 		}
 		MarkMeasureDirty();
-		m_uiHost->RequestLayout();
+		InvalidateLayout();
+	}
+
+	void Control::InvalidateLayout()
+	{
+		if (IsAttached())
+		{
+			m_uiHost->RequestLayout();
+		}
 	}
 
 	void Control::InvalidateRender()
@@ -603,12 +592,6 @@ namespace gui
 	void Control::VisitTree(const VisitTreeFun& visitor)
 	{
 		visitor(*this);
-	}
-
-	void Control::OnPrepareLayout()
-	{
-		// 默认无派生样式；容器（Panel / ScrollView / Card）override 这里，
-		// 把 flex 方向、对齐、overflow 等状态同步到 Yoga 节点
 	}
 
 	float Control::DpiScale() const noexcept
@@ -636,13 +619,9 @@ namespace gui
 	void Control::MarkRenderDirty()
 	{
 		m_renderDirty = true;
-
-		auto p = m_parent;
-
-		while (p != nullptr)
+		for (auto* p = m_parent; p && !p->m_renderSubtreeDirty; p = p->m_parent)
 		{
 			p->m_renderSubtreeDirty = true;
-			p = p->m_parent;
 		}
 	}
 
@@ -658,10 +637,10 @@ namespace gui
 	// 原有 WinUI 风格的递归 Measure / Arrange 不再存在。
 	//====================================================================
 
-	Size Control::MeasureOverride(Size availableSize)
+	Size Control::MeasureOverride(const MeasureConstraints& constraints)
 	{
 		// 默认叶子没有内在尺寸，直接用约束（通常由 Width/Height 指定尺寸）
-		return availableSize;
+		return constraints.Available;
 	}
 
 	YGNodeRef Control::YogaNode() noexcept
@@ -684,7 +663,17 @@ namespace gui
 			widthMode == YGMeasureModeUndefined ? static_cast<float>(PositiveInfinity) : width,
 			heightMode == YGMeasureModeUndefined ? static_cast<float>(PositiveInfinity) : height };
 
-		const Size content = control->MeasureOverride(available);
+		const auto toMeasureMode = [](YGMeasureMode mode)
+		{
+			switch (mode)
+			{
+			case YGMeasureModeExactly: return MeasureMode::Exactly;
+			case YGMeasureModeAtMost: return MeasureMode::AtMost;
+			default: return MeasureMode::Undefined;
+			}
+		};
+		const Size content = control->MeasureOverride(MeasureConstraints{
+			available, toMeasureMode(widthMode), toMeasureMode(heightMode) });
 		const float w = (std::isfinite(content.Width) && content.Width > 0.0f) ? content.Width : 0.0f;
 		const float h = (std::isfinite(content.Height) && content.Height > 0.0f) ? content.Height : 0.0f;
 		return YGSize{ w, h };
@@ -694,108 +683,143 @@ namespace gui
 	{
 	}
 
-	void Control::ApplyLayout()
+	void Control::ApplyLayout(bool dpiChanged, bool parentContentOriginChanged)
 	{
-		if (!YGNodeGetHasNewLayout(m_yogaNode))
+		const bool hasNewLayout = YGNodeGetHasNewLayout(m_yogaNode);
+		const bool firstLayout = !m_hasAppliedLayout;
+		if (!hasNewLayout && !dpiChanged && !parentContentOriginChanged && !firstLayout)
 		{
 			return;
 		}
 		YGNodeSetHasNewLayout(m_yogaNode, false);
-
-		m_border = Thickness{
-				YGNodeLayoutGetBorder(m_yogaNode, YGEdge::YGEdgeLeft),
-				YGNodeLayoutGetBorder(m_yogaNode, YGEdge::YGEdgeTop),
-				YGNodeLayoutGetBorder(m_yogaNode, YGEdge::YGEdgeRight),
-				YGNodeLayoutGetBorder(m_yogaNode, YGEdge::YGEdgeBottom)
-		};
-		m_padding = Thickness{
-			YGNodeLayoutGetPadding(m_yogaNode, YGEdge::YGEdgeLeft),
-			YGNodeLayoutGetPadding(m_yogaNode, YGEdge::YGEdgeTop),
-			YGNodeLayoutGetPadding(m_yogaNode, YGEdge::YGEdgeRight),
-			YGNodeLayoutGetPadding(m_yogaNode, YGEdge::YGEdgeBottom)
-		};
-		m_margin = Thickness{
-			YGNodeLayoutGetMargin(m_yogaNode, YGEdge::YGEdgeLeft),
-			YGNodeLayoutGetMargin(m_yogaNode, YGEdge::YGEdgeTop),
-			YGNodeLayoutGetMargin(m_yogaNode, YGEdge::YGEdgeRight),
-			YGNodeLayoutGetMargin(m_yogaNode, YGEdge::YGEdgeBottom)
-		};
-
-
-		// Yoga 的 left/top 相对父节点边框盒，且已包含父节点的 border + padding；
-		// 本控件视觉挂在父内容视觉下，所以减掉这部分得到“相对父内容区”的坐标。
-		float parentInsetX = 0.0f;
-		float parentInsetY = 0.0f;
-
-		if (m_parent)
-		{
-			parentInsetX = m_parent->m_border.Left + m_parent->m_padding.Left;
-			parentInsetY = m_parent->m_border.Top + m_parent->m_padding.Top;
-		}
+		m_hasAppliedLayout = true;
 
 		const Rect oldBounds = m_bounds;
-		m_bounds = Rect{
-			YGNodeLayoutGetLeft(m_yogaNode) - parentInsetX,
-			YGNodeLayoutGetTop(m_yogaNode) - parentInsetY,
-			YGNodeLayoutGetWidth(m_yogaNode),
-			YGNodeLayoutGetHeight(m_yogaNode) };
+		const Rect oldContent = m_contentBounds;
+		const Thickness oldBorder = m_border;
+		const bool hadLayoutBox = m_hasLayoutBox;
+		m_hasLayoutBox = EffectiveDisplay() != gui::DisplayMode::Contents;
 
-		m_desiredSize = Size{
+		m_border = Thickness{
+			YGNodeLayoutGetBorder(m_yogaNode, YGEdgeLeft),
+			YGNodeLayoutGetBorder(m_yogaNode, YGEdgeTop),
+			YGNodeLayoutGetBorder(m_yogaNode, YGEdgeRight),
+			YGNodeLayoutGetBorder(m_yogaNode, YGEdgeBottom)
+		};
+		m_padding = Thickness{
+			YGNodeLayoutGetPadding(m_yogaNode, YGEdgeLeft),
+			YGNodeLayoutGetPadding(m_yogaNode, YGEdgeTop),
+			YGNodeLayoutGetPadding(m_yogaNode, YGEdgeRight),
+			YGNodeLayoutGetPadding(m_yogaNode, YGEdgeBottom)
+		};
+		m_margin = Thickness{
+			YGNodeLayoutGetMargin(m_yogaNode, YGEdgeLeft),
+			YGNodeLayoutGetMargin(m_yogaNode, YGEdgeTop),
+			YGNodeLayoutGetMargin(m_yogaNode, YGEdgeRight),
+			YGNodeLayoutGetMargin(m_yogaNode, YGEdgeBottom)
+		};
+
+		// Yoga 给 Contents 的子元素使用最近一个有盒子的祖先坐标。
+		// 空包装层放在该边框盒的原点，让子元素沿用 Yoga 的坐标。
+		const Point parentOrigin = m_parent
+			? Point{ m_parent->m_contentBounds.X, m_parent->m_contentBounds.Y }
+			: Point{};
+		if (m_hasLayoutBox)
+		{
+			m_bounds = Rect{
+				YGNodeLayoutGetLeft(m_yogaNode) - parentOrigin.X,
+				YGNodeLayoutGetTop(m_yogaNode) - parentOrigin.Y,
+				YGNodeLayoutGetWidth(m_yogaNode), YGNodeLayoutGetHeight(m_yogaNode) };
+			m_contentBounds = Rect{
+				m_border.Left + m_padding.Left,
+				m_border.Top + m_padding.Top,
+				std::max(0.0f, m_bounds.Width - m_border.Left - m_border.Right - m_padding.Left - m_padding.Right),
+				std::max(0.0f, m_bounds.Height - m_border.Top - m_border.Bottom - m_padding.Top - m_padding.Bottom) };
+		}
+		else
+		{
+			m_bounds = Rect{ -parentOrigin.X, -parentOrigin.Y, 0.0f, 0.0f };
+			m_contentBounds = {};
+		}
+
+		m_layoutSlotSize = Size{
 			m_bounds.Width + m_margin.Left + m_margin.Right,
 			m_bounds.Height + m_margin.Top + m_margin.Bottom };
 
-		//---------------- 同步视觉 ----------------
+		const bool updateAllVisuals = firstLayout || dpiChanged || hadLayoutBox != m_hasLayoutBox;
+		const bool sizeChanged = oldBounds.Width != m_bounds.Width || oldBounds.Height != m_bounds.Height;
+		const bool positionChanged = oldBounds.X != m_bounds.X || oldBounds.Y != m_bounds.Y;
+		const bool contentSizeChanged = oldContent.Width != m_contentBounds.Width ||
+			oldContent.Height != m_contentBounds.Height;
+		const bool contentOriginChanged = oldContent.X != m_contentBounds.X || oldContent.Y != m_contentBounds.Y;
+		const bool borderChanged = oldBorder.Left != m_border.Left || oldBorder.Top != m_border.Top ||
+			oldBorder.Right != m_border.Right || oldBorder.Bottom != m_border.Bottom;
 		const float scale = DpiScale();
 
-		m_elementVisual.Size({ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) });
-		m_elementVisual.Offset(float3{
-			DipToPx(m_bounds.X + m_scrollOffset.X, scale),
-			DipToPx(m_bounds.Y + m_scrollOffset.Y, scale),
-			0.0f });
-		m_elementVisual.CenterPoint(float3{ m_elementVisual.Size().x * 0.5f, m_elementVisual.Size().y * 0.5f, 0.0f });
+		if (updateAllVisuals || positionChanged)
+		{
+			m_elementVisual.Offset({
+				DipToPx(m_bounds.X + m_scrollOffset.X, scale),
+				DipToPx(m_bounds.Y + m_scrollOffset.Y, scale), 0.0f });
+		}
+		if (updateAllVisuals || sizeChanged)
+		{
+			const float2 size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
+			m_elementVisual.Size(size);
+			m_elementVisual.CenterPoint({ size.x * 0.5f, size.y * 0.5f, 0.0f });
+			SyncClip();
+			SyncCornerRadius();
+		}
+		if (updateAllVisuals || borderChanged)
+		{
+			const float stroke = m_hasLayoutBox ? m_border.Left * scale : 0.0f;
+			m_chromeShape.StrokeThickness(stroke);
+			m_chromeShape.StrokeMiterLimit(std::max(1.0f, stroke));
+			m_chromeGeometry.Offset({ DipToPx(m_border.Left * 0.5f, scale), DipToPx(m_border.Top * 0.5f, scale) });
+		}
+		if (updateAllVisuals || sizeChanged || borderChanged)
+		{
+			m_chromeGeometry.Size({
+				DipToPx(std::max(0.0f, m_bounds.Width - (m_border.Left + m_border.Right) * 0.5f), scale),
+				DipToPx(std::max(0.0f, m_bounds.Height - (m_border.Top + m_border.Bottom) * 0.5f), scale) });
+		}
+		if (updateAllVisuals || contentOriginChanged)
+		{
+			m_contentVisual.Offset({
+				DipToPx(m_contentBounds.X, scale), DipToPx(m_contentBounds.Y, scale), 0.0f });
+		}
+		if (updateAllVisuals || contentSizeChanged)
+		{
+			m_contentVisual.Size({
+				DipToPx(m_contentBounds.Width, scale), DipToPx(m_contentBounds.Height, scale) });
+		}
+		if (updateAllVisuals || sizeChanged || borderChanged || contentOriginChanged || contentSizeChanged)
+		{
+			SyncVisualEffectsOverride();
+		}
 
-		// 描边以几何路径为中心线：路径偏移半个线宽，长度也只收半个线宽，
-		// 这样描边外沿正好对齐控件边界（此前多减了一整个线宽，右边 / 下边会向内缩进一整条边框）
-		m_chromeGeometry.Offset({ DipToPx(m_border.Left * 0.5f, scale), DipToPx(m_border.Top * 0.5f, scale) });
-		m_chromeGeometry.Size({
-			DipToPx(m_bounds.Width - m_border.Left * 0.5f - m_border.Right * 0.5f, scale),
-			DipToPx(m_bounds.Height - m_border.Top * 0.5f - m_border.Bottom * 0.5f, scale) });
-
-		m_contentVisual.Offset({
-			DipToPx(m_padding.Left + m_border.Left, scale),
-			DipToPx(m_padding.Top + m_border.Top, scale),
-			0.0f });
-		const float contentWidth = m_bounds.Width - m_padding.Left - m_padding.Right - m_border.Left - m_border.Right;
-		const float contentHeight = m_bounds.Height - m_padding.Top - m_padding.Bottom - m_border.Top - m_border.Bottom;
-		m_contentVisual.Size({
-			DipToPx(contentWidth, scale),
-			DipToPx(contentHeight, scale) });
-
-		SyncClip();
-		SyncCornerRadius();
-		SyncVisualEffectsOverride();
-
-		// 只有尺寸变化才需要重建绘制位图：位置变化由视觉 Offset 覆盖即可，
-		// 否则任何一次布局都会让整棵树标脏重画（布局与渲染强耦合）
-		if (oldBounds.Width != m_bounds.Width || oldBounds.Height != m_bounds.Height)
+		if (firstLayout || dpiChanged || contentSizeChanged || hadLayoutBox != m_hasLayoutBox)
 		{
 			MarkRenderDirty();
 		}
-		OnContentSizeChanged(Size{ contentWidth, contentHeight });
-
-		//---------------- 递归子节点 ----------------
-		const size_t childCount = YGNodeGetChildCount(m_yogaNode);
-		for (size_t i = 0; i < childCount; ++i)
+		if (firstLayout || contentSizeChanged)
 		{
-			auto* child = static_cast<Control*>(YGNodeGetContext(YGNodeGetChild(m_yogaNode, i)));
-			if (child)
-			{
-				child->ApplyLayout();
-			}
+			OnContentSizeChanged(ContentSize());
 		}
 
-		// 子节点几何已就绪，容器可以据此更新自身派生状态
-		OnLayoutApplied();
+		if (hasNewLayout || dpiChanged || contentOriginChanged || firstLayout)
+		{
+			const size_t childCount = YGNodeGetChildCount(m_yogaNode);
+			for (size_t i = 0; i < childCount; ++i)
+			{
+				auto* child = static_cast<Control*>(YGNodeGetContext(YGNodeGetChild(m_yogaNode, i)));
+				if (child)
+				{
+					child->ApplyLayout(dpiChanged, contentOriginChanged);
+				}
+			}
+			OnLayoutApplied();
+		}
 	}
 
 	void Control::Scroll(Point offset)
@@ -824,7 +848,7 @@ namespace gui
 			L"FlexGrow", 0.0f, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetFlexGrow(control.m_yogaNode, control.FlexGrow());
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -835,7 +859,7 @@ namespace gui
 			L"FlexShrink", 0.0f, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetFlexShrink(control.m_yogaNode, control.FlexShrink());
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -861,7 +885,7 @@ namespace gui
 					YGNodeStyleSetFlexBasisAuto(control.m_yogaNode);
 					break;
 				}
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -871,8 +895,8 @@ namespace gui
 		static const DependencyProperty p = DependencyProperty::Register<gui::FlexAlign, Control>(
 			L"AlignSelf", gui::FlexAlign::Auto, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetAlignSelf(control.m_yogaNode, ToYogaAlign(control.AlignSelf()));
-				control.InvalidateMeasure();
+				YGNodeStyleSetAlignSelf(control.m_yogaNode, detail::ToYogaAlign(control.AlignSelf()));
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -911,7 +935,7 @@ namespace gui
 			L"Position", gui::PositionType::Relative, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetPositionType(control.m_yogaNode, ToYogaPositionType(control.Position()));
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -924,12 +948,12 @@ namespace gui
 				DimensionValue::Auto(), DimensionValue::Auto() },
 			[](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				const DimensionThickness inset = control.GetValue<DimensionThickness>(InsetProperty());
-				ApplyInsetEdge(control.m_yogaNode, gui::Edge::Left, inset[gui::Edge::Left]);
-				ApplyInsetEdge(control.m_yogaNode, gui::Edge::Top, inset[gui::Edge::Top]);
-				ApplyInsetEdge(control.m_yogaNode, gui::Edge::Right, inset[gui::Edge::Right]);
-				ApplyInsetEdge(control.m_yogaNode, gui::Edge::Bottom, inset[gui::Edge::Bottom]);
-				control.InvalidateMeasure();
+				const auto inset = control.GetValue<DimensionThickness>(InsetProperty());
+				for (const auto edge : { gui::Edge::Left, gui::Edge::Top, gui::Edge::Right, gui::Edge::Bottom })
+				{
+					ApplyInsetEdge(control.m_yogaNode, edge, inset[edge]);
+				}
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -940,11 +964,16 @@ namespace gui
 	}
 	gui::PositionType Control::Position() const { return GetValue<gui::PositionType>(PositionProperty()); }
 
+	void Control::Inset(DimensionThickness value)
+	{
+		SetValue(InsetProperty(), value);
+	}
+
 	void Control::Inset(gui::Edge edge, DimensionValue value)
 	{
 		DimensionThickness inset = GetValue<DimensionThickness>(InsetProperty());
 		inset[edge] = value;
-		SetValue(InsetProperty(), inset);
+		Inset(inset);
 	}
 
 	DimensionValue Control::Inset(gui::Edge edge) const
@@ -968,10 +997,8 @@ namespace gui
 			// 本控件挂在父控件的内容视觉下，该视觉自身偏移了父控件的 border + padding
 			if (c->m_parent)
 			{
-				const Thickness parentPadding = c->m_parent->m_padding;
-				const float parentBorder = c->m_parent->BorderThickness();
-				origin.X += parentBorder + static_cast<float>(parentPadding.Left);
-				origin.Y += parentBorder + static_cast<float>(parentPadding.Top);
+				origin.X += c->m_parent->m_contentBounds.X;
+				origin.Y += c->m_parent->m_contentBounds.Y;
 			}
 		}
 		return origin;
@@ -1002,7 +1029,7 @@ namespace gui
 	{
 		const bool drawSelf = m_renderDirty;
 		const bool renderChildren = m_renderSubtreeDirty;
-		if (!drawSelf && !renderChildren)
+		if ((!drawSelf && !renderChildren) || !m_hasAppliedLayout || EffectiveDisplay() == gui::DisplayMode::None)
 		{
 			return;
 		}
@@ -1010,7 +1037,7 @@ namespace gui
 		m_renderDirty = false;
 		m_renderSubtreeDirty = false;   // 先清：画过程中新标脏的留给下一帧
 
-		if (drawSelf)
+		if (drawSelf && m_hasLayoutBox)
 		{
 			RenderOverride();     // 只画自己
 		}
@@ -1027,13 +1054,14 @@ namespace gui
 
 	Control* Control::HitTest(Point pointInRoot)
 	{
-		if (Visibility() != gui::Visibility::Visible || !IsHitTestVisible())
+		if (EffectiveDisplay() != gui::DisplayMode::Flex || !IsHitTestVisible())
 		{
 			return nullptr;
 		}
 
 		const Point local = PointFromRoot(pointInRoot);
-		const bool inside = local.X >= 0.0f && local.Y >= 0.0f &&
+		const bool inside = m_bounds.Width > 0.0f && m_bounds.Height > 0.0f &&
+			local.X >= 0.0f && local.Y >= 0.0f &&
 			local.X <= m_bounds.Width && local.Y <= m_bounds.Height;
 		return inside ? this : nullptr;
 	}
@@ -1051,7 +1079,7 @@ namespace gui
 
 	void Control::RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&))
 	{
-		if (Visibility() != gui::Visibility::Visible || !IsEnabled())
+		if (EffectiveDisplay() == gui::DisplayMode::None || !IsEnabled())
 		{
 			return;
 		}
@@ -1079,7 +1107,7 @@ namespace gui
 
 	void Control::RaisePointerWheel(PointerWheelArgs& args)
 	{
-		if (Visibility() != gui::Visibility::Visible || !IsEnabled() || !IsHitTestVisible())
+		if (EffectiveDisplay() == gui::DisplayMode::None || !IsEnabled() || !IsHitTestVisible())
 		{
 			return;
 		}
@@ -1120,7 +1148,7 @@ namespace gui
 					YGNodeStyleSetWidthAuto(control.m_yogaNode);
 					break;
 				}
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1145,7 +1173,7 @@ namespace gui
 					YGNodeStyleSetHeightAuto(control.m_yogaNode);
 					break;
 				}
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1170,7 +1198,7 @@ namespace gui
 					YGNodeStyleSetMinWidth(control.m_yogaNode, YGUndefined);
 					break;
 				}
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1195,7 +1223,7 @@ namespace gui
 					YGNodeStyleSetMinHeight(control.m_yogaNode, YGUndefined);
 					break;
 				}
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1220,7 +1248,7 @@ namespace gui
 					YGNodeStyleSetMaxWidth(control.m_yogaNode, YGUndefined);
 					break;
 				}
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1245,7 +1273,7 @@ namespace gui
 					YGNodeStyleSetMaxHeight(control.m_yogaNode, YGUndefined);
 					break;
 				}
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1278,7 +1306,7 @@ namespace gui
 				const double ratio = control.AspectRatio();
 				YGNodeStyleSetAspectRatio(control.m_yogaNode,
 					std::isfinite(ratio) ? static_cast<float>(ratio) : YGUndefined);
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1307,7 +1335,7 @@ namespace gui
 				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Top, margin[gui::Edge::Top]);
 				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Right, margin[gui::Edge::Right]);
 				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Bottom, margin[gui::Edge::Bottom]);
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1339,13 +1367,7 @@ namespace gui
 			L"Visibility",
 			gui::Visibility::Visible, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				YGNodeStyleSetDisplay(control.m_yogaNode,
-					control.Visibility() == gui::Visibility::Visible ? YGDisplayFlex : YGDisplayNone);
-				control.InvalidateMeasure();
-				if (control.IsAttached())
-				{
-					control.m_elementVisual.IsVisible(control.Visibility() == gui::Visibility::Visible);
-				}
+				control.SyncDisplay();
 			});
 		return p;
 	}
@@ -1392,7 +1414,7 @@ namespace gui
 				auto& control = static_cast<Control&>(sender);
 				const gui::Overflow overflow = control.Overflow();
 				YGNodeStyleSetOverflow(control.m_yogaNode, ToYogaOverflow(overflow));
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 
 				// 视觉裁剪跟随 overflow：Hidden / Scroll 裁掉溢出的子元素，Visible 放开
 				control.ClipToBounds(overflow != gui::Overflow::Visible);
@@ -1428,7 +1450,7 @@ namespace gui
 			gui::BoxSizing::BorderBox, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetBoxSizing(control.m_yogaNode, ToYogaBoxSizing(control.BoxSizing()));
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1439,18 +1461,7 @@ namespace gui
 			L"Display",
 			gui::DisplayMode::Flex, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				const gui::DisplayMode display = control.Display();
-				YGNodeStyleSetDisplay(control.m_yogaNode, ToYogaDisplay(display));
-				control.InvalidateMeasure();
-				// None 时整体不可见；Contents 仍需保留自身视觉容器以承载子节点
-				if (display == gui::DisplayMode::None && control.m_elementVisual)
-				{
-					control.m_elementVisual.IsVisible(false);
-				}
-				else if (control.m_elementVisual)
-				{
-					control.m_elementVisual.IsVisible(control.Visibility() == gui::Visibility::Visible);
-				}
+				control.SyncDisplay();
 			});
 		return p;
 	}
@@ -1460,6 +1471,31 @@ namespace gui
 
 	void Control::Display(gui::DisplayMode value) { SetValue(DisplayProperty(), value); }
 	gui::DisplayMode Control::Display() const { return GetValue<gui::DisplayMode>(DisplayProperty()); }
+
+	gui::DisplayMode Control::EffectiveDisplay() const
+	{
+		return Visibility() == gui::Visibility::Collapsed ? gui::DisplayMode::None : Display();
+	}
+
+	void Control::SyncDisplay()
+	{
+		const auto display = ToYogaDisplay(EffectiveDisplay());
+		const bool changed = YGNodeStyleGetDisplay(m_yogaNode) != display;
+		if (changed)
+		{
+			YGNodeStyleSetDisplay(m_yogaNode, display);
+			InvalidateLayout();
+		}
+		if (IsAttached())
+		{
+			m_elementVisual.IsVisible(display != YGDisplayNone);
+			if (changed && display != YGDisplayNone)
+			{
+				// 隐藏时保留子树绘制标记，恢复时重新标记祖先。
+				InvalidateRender();
+			}
+		}
+	}
 
 	//==================== 标识与内边距 ====================
 
@@ -1484,7 +1520,7 @@ namespace gui
 				ApplyPaddingEdge(control.m_yogaNode, gui::Edge::Top, padding[gui::Edge::Top]);
 				ApplyPaddingEdge(control.m_yogaNode, gui::Edge::Right, padding[gui::Edge::Right]);
 				ApplyPaddingEdge(control.m_yogaNode, gui::Edge::Bottom, padding[gui::Edge::Bottom]);
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 			});
 		return p;
 	}
@@ -1500,21 +1536,8 @@ namespace gui
 				YGNodeStyleSetBorder(control.m_yogaNode, YGEdgeTop, border);
 				YGNodeStyleSetBorder(control.m_yogaNode, YGEdgeRight, border);
 				YGNodeStyleSetBorder(control.m_yogaNode, YGEdgeBottom, border);
-				control.InvalidateMeasure();
+				control.InvalidateLayout();
 
-				if (!control.IsAttached())
-				{
-					return;
-				}
-
-				// 视觉 StrokeThickness 跟随 border 厚度
-				const float scale = control.DpiScale();
-				const float bt = border * scale;
-				control.m_chromeShape.StrokeThickness(bt);
-				if (bt >= 1.0f)
-				{
-					control.m_chromeShape.StrokeMiterLimit(bt);
-				}
 			});
 		return p;
 	}

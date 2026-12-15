@@ -65,7 +65,7 @@ namespace gui
         /// 写入选中状态并按需触发事件
         void CommitChecked(bool value, bool notify);
 
-        Size MeasureOverride(Size availableSize) override;
+        Size MeasureOverride(const MeasureConstraints& constraints) override;
         void RenderOverride() override;
 
         void OnAttached() override;

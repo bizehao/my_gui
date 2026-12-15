@@ -177,7 +177,6 @@ namespace gui
         const UINT w = LOWORD(lParam);
         const UINT h = HIWORD(lParam);
 
-        // 更新客户区尺寸并请求重绘（根面板的 measure 脏标由 OnSize 钩子负责）
         m_host.HandleSize(static_cast<int>(w), static_cast<int>(h));
 
         OnSize(static_cast<int>(w), static_cast<int>(h));
@@ -191,13 +190,12 @@ namespace gui
         const UINT dpi = HIWORD(wParam);
         const auto *suggested = reinterpret_cast<const RECT *>(lParam);
 
+        m_host.HandleDpiChanged(dpi);
         // 按系统建议调整物理窗口矩形；WM_SIZE 会同步新的客户区尺寸
         SetWindowPos(nullptr, suggested->left, suggested->top,
                      suggested->right - suggested->left, suggested->bottom - suggested->top,
                      SWP_NOZORDER | SWP_NOACTIVATE);
 
-        // 更新根视觉缩放，并按新 DPI 重跑布局、以物理像素重画所有 surface
-        m_host.HandleDpiChanged(dpi);
         return 0;
     }
 
@@ -292,14 +290,7 @@ namespace gui
 
     BOOL Dialog::OnInitDialog() { return TRUE; }
 
-    void Dialog::OnSize(int, int)
-    {
-        // WM_SIZE → 根面板 MeasureDirty（客户区变了，所有子元素 finalRect 可能变）
-        if (auto *p = m_host.RootPanel())
-        {
-            p->InvalidateMeasure();
-        }
-    }
+    void Dialog::OnSize(int, int) {}
 
     void Dialog::OnDestroy() {}
 

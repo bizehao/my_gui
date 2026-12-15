@@ -320,6 +320,7 @@ namespace
 	void BuildUi(gui::Panel& host)
 	{
 		auto root = Panel_(Flex(FlexDirection::Column, 14))
+			.Grow(1).Basis(0)
 			.Padding(18)
 			.Background("#99EEF2F7");
 

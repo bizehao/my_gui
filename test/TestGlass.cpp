@@ -38,12 +38,11 @@ namespace
 	{
 		return Rect_()
 			.Size(size, size)
-			.AlignSelf(gui::FlexAlign::Start)
+			.Position(gui::PositionType::Absolute)
+			.Inset(gui::Edge::Left, gui::DimensionValue::Point(x))
+			.Inset(gui::Edge::Top, gui::DimensionValue::Point(y))
 			.Corner(size * 0.5f)
-			.Background(color)
-			.Margin(gui::DimensionThickness{
-				gui::DimensionValue::Point(x), gui::DimensionValue::Point(y),
-				gui::DimensionValue::Point(0.0f), gui::DimensionValue::Point(0.0f) });
+			.Background(color);
 	}
 
 	/// 次要的玻璃按钮（半透明底 + 白描边）
@@ -73,9 +72,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	wnd.Show(nCmdShow);
 
 	//==================== 背景光斑 ====================
-	// 先加背景层，后加内容层：FrameLayout 按添加顺序叠放
+	// 背景独立铺满窗口，内容层参与正常的 Flex 布局。
 	wnd.RootPanel()->AddChild(
-		Panel_(Frame_())
+		Panel_()
+			.Position(gui::PositionType::Absolute)
+			.Inset(gui::DimensionThickness::All(gui::DimensionValue::Point(0)))
+			.HitTestVisible(false)
 			.Children({
 				Blob(520.0f, "#552563EB", -150.0f, -170.0f),   // 蓝
 				Blob(460.0f, "#4D7C3AED", 430.0f, -120.0f),    // 紫
@@ -178,7 +180,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 							.FontWeight(gui::FontWeight::SemiBold)
 							.Foreground("#E4000000"),
 						Flex_(FlexDirection::Row, 0, 12).Children({
-							FlexItem(Panel_(Frame_())
+							FlexItem(Panel_()
+								.JustifyContent(FlexJustify::Center)
 								.Height(64)
 								.Background("#26FFFFFF")
 								.Border(1, "#4DFFFFFF")
@@ -186,7 +189,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 								.Children({
 									Text_(L"Frost").Center().FontSize(13).Foreground("#CC000000"),
 								})).Grow(1),
-							FlexItem(Panel_(Frame_())
+							FlexItem(Panel_()
+								.JustifyContent(FlexJustify::Center)
 								.Height(64)
 								.Background("#33FFFFFF")
 								.Border(1, "#66FFFFFF")
@@ -194,7 +198,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 								.Children({
 									Text_(L"Acrylic").Center().FontSize(13).Foreground("#CC000000"),
 								})).Grow(1),
-							FlexItem(Panel_(Frame_())
+							FlexItem(Panel_()
+								.JustifyContent(FlexJustify::Center)
 								.Height(64)
 								.Background("#40FFFFFF")
 								.Border(1, "#80FFFFFF")

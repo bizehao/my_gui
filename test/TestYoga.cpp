@@ -234,6 +234,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 		.Foreground("#FF475569");
 
 	auto root = Panel_()
+		.Grow(1).Basis(0)
 		.FlexDirection(gui::FlexDirection::Column)
 		.Padding(24)
 		.RowGap(12)

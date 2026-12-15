@@ -381,14 +381,7 @@ namespace gui
 		const UINT w = LOWORD(lParam);
 		const UINT h = HIWORD(lParam);
 
-		// 更新客户区尺寸并请求重绘（根面板的 measure 脏标由 OnSize 钩子负责）
 		m_host.HandleSize(static_cast<int>(w), static_cast<int>(h));
-
-		// WM_SIZE → 根面板 MeasureDirty（客户区变了，所有子元素 finalRect 可能变）
-		if (auto* p = m_host.RootPanel())
-		{
-			p->InvalidateMeasure();
-		}
 
 		OnSize(w, h);
 		onSizeChanged(w, h);
@@ -648,6 +641,7 @@ namespace gui
 		bHandled = TRUE;
 
 		m_dpi = HIWORD(wParam);
+		m_host.HandleDpiChanged(m_dpi);
 		// Resize the window
 		auto lprcNewScale = reinterpret_cast<RECT*>(lParam);
 
@@ -657,7 +651,6 @@ namespace gui
 			lprcNewScale->right - lprcNewScale->left, lprcNewScale->bottom - lprcNewScale->top,
 			SWP_NOZORDER | SWP_NOACTIVATE);
 
-		m_host.HandleDpiChanged(m_dpi);
 		onDpiChanged();
 		return 0;
 	}

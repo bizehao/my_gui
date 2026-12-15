@@ -156,6 +156,7 @@ namespace gui
 		/// 显示方式，默认 Flex。None 不参与布局；Contents 自身不生成盒子。
 		void Display(gui::DisplayMode value);
 		gui::DisplayMode Display() const;
+		gui::DisplayMode EffectiveDisplay() const;
 
 		//==================== 标识与内边距 ====================
 
@@ -205,17 +206,16 @@ namespace gui
 		void Position(gui::PositionType value);
 		gui::PositionType Position() const;
 
-		/// 相对父内容区的内偏移：Auto（默认，不参与定位）/ 像素 / 百分比，按边设置。
+		/// 定位偏移可按四边或单边设置，支持 Auto（默认）、像素和百分比。
 		/// 在 Absolute 下配合 right / bottom 可实现右 / 下对齐。
+		void Inset(DimensionThickness value);
 		void Inset(gui::Edge edge, DimensionValue value);
 		DimensionValue Inset(gui::Edge edge) const;
 
 		//==================== 测量与排列 ====================
 
-		/// 最近一次布局的结果（Yoga 计算出的控件尺寸 + 外边距）。
-		/// 语义沿用 WinUI：**包含 Margin**，可当作该控件在父容器中占用的槽位尺寸。
-		/// 只在布局完成后有效。
-		Size DesiredSize() const noexcept { return m_desiredSize; }
+		/// 最近一次布局中占用的尺寸，包含 Margin。
+		Size LayoutSlotSize() const noexcept { return m_layoutSlotSize; }
 
 		/// 父控件；未挂载到父容器时为 nullptr
 		Control* Parent() const noexcept { return m_parent; }
@@ -307,14 +307,7 @@ namespace gui
 
 		/// 内容区尺寸（DIP）：控件尺寸扣除 border 与 padding，与 contentVisual 一致。
 		/// 自绘控件画到 contentVisual 时，坐标原点 (0,0) 即内容区左上角，直接用它做尺寸。
-		Size ContentSize() const noexcept
-		{
-			const Thickness padding = m_padding;
-			const float border2 = BorderThickness() * 2.0f;
-			return Size{
-				std::max(0.0f, m_bounds.Width - border2 - padding.Left - padding.Right),
-				std::max(0.0f, m_bounds.Height - border2 - padding.Top - padding.Bottom) };
-		}
+		Size ContentSize() const noexcept { return { m_contentBounds.Width, m_contentBounds.Height }; }
 
 		protected:
 
@@ -332,6 +325,8 @@ namespace gui
 
 		/// 期望尺寸或布局相关属性变化，请求重新布局
 		void InvalidateMeasure();
+		/// 布局属性或树结构变化，请求宿主布局，无需手动标记叶子测量失效。
+		void InvalidateLayout();
 		/// 仅请求重绘
 		void InvalidateRender();
 
@@ -354,13 +349,20 @@ namespace gui
 
 		//---------------- 子类实现 ----------------
 
-		/// 内在尺寸：Yoga measure 回调调用，availableSize 是**内容区**约束（已扣除
-		/// border + padding），返回**内容区**尺寸。border / padding / min / max /
-		/// Width / Height 及百分比均由 Yoga 统一处理，这里不要重复扣加。
-		/// 只有叶子控件需要 override；容器由 Yoga 从子节点推导尺寸。
-		virtual Size MeasureOverride(Size availableSize);
+		enum class MeasureMode { Undefined, Exactly, AtMost };
+		struct MeasureConstraints
+		{
+			Size Available;
+			MeasureMode WidthMode;
+			MeasureMode HeightMode;
+		};
+		/// 内在尺寸：Yoga measure 回调调用，Available 是**内容区**约束（已扣除
+		/// border + padding），返回**内容区**尺寸。WidthMode / HeightMode 描述约束
+		/// 强度。border / padding / min / max / Width / Height 及百分比均由 Yoga
+		/// 统一处理，这里不要重复扣加。只有叶子控件需要 override。
+		virtual Size MeasureOverride(const MeasureConstraints& constraints);
 
-		/// 布局结果落地：本控件实际尺寸变化时调用（Yoga 求解后）。
+		/// 布局结果落地：内容区尺寸变化时调用（Yoga 求解后）。
 		/// 用于需要按最终尺寸重建内部状态的控件（如 TextBox 的文本折行）。
 		virtual void OnContentSizeChanged(Size contentSize) { (void)contentSize; }
 
@@ -375,7 +377,7 @@ namespace gui
 		virtual bool IsLayoutContainer() const noexcept { return false; }
 
 		/// 把 Yoga 计算结果写回 m_bounds / 视觉，并递归子节点
-		void ApplyLayout();
+		void ApplyLayout(bool dpiChanged = false, bool parentContentOriginChanged = false);
 
 		/// Yoga measure 回调入口
 		static YGSize YogaMeasureCallback(YGNodeConstRef node,
@@ -395,13 +397,8 @@ namespace gui
 		virtual void DispatchRender() {}
 
 
-		/// 递归操作整棵子树（Measure/Arrange/Render/InvalidateRenderSubtree），供宿主在 DPI 变化时调用。
+		/// 按父 → 子的先序访问逻辑子树。
 		virtual void VisitTree(const VisitTreeFun& visitor);
-
-		/// 布局前把控件状态同步为派生 Yoga 样式，由宿主在 YGNodeCalculateLayout 之前统一驱动。
-		/// 实现必须幂等：Yoga 的样式 setter 在值未变时不会置脏；也不要在里面请求重新布局。
-		virtual void OnPrepareLayout();
-
 
 		/// 合成特效扩展点：SyncVisual 末尾调用，供子类同步额外的合成视觉（如 Card 的投影 / 毛玻璃）。
 		virtual void SyncVisualEffectsOverride() {}
@@ -454,6 +451,8 @@ namespace gui
 		/// 标记本控件自身需要重新 Render（D2D 自绘内容）；同时让祖先知道有后代脏
 		void MarkRenderDirty();
 
+		void SyncDisplay();
+
 		/// 按 ClipToBounds 与当前视觉尺寸设置 / 清除 elementVisual 的裁剪
 		void SyncClip();
 		/// 按 CornerRadius 与当前视觉尺寸设置圆角（超过短边一半时钳制）
@@ -469,6 +468,7 @@ namespace gui
 	protected:
 
 		friend class ContentControl; // 内容容器基类：挂接子元素时需设置子控件的父指针并挂载其视觉
+		friend class Panel; // AddChild 需要检查子控件是否已经挂载
 		friend class Window;
 		friend class Dialog; // Dialog 与 Window 对齐，需要 Attach / MarkMeasureDirty 等受保护成员
 		friend class CompositionHost; // Window / Dialog 共享的渲染宿主，需要 Attach / Layout
@@ -496,8 +496,11 @@ namespace gui
 		Thickness m_padding{};
 		Thickness m_margin{};
 
-		Size m_desiredSize{};
+		Rect m_contentBounds{}; // 相对自身边框盒的内容区
+		Size m_layoutSlotSize{};
 		Control* m_parent = nullptr;
+		bool m_hasAppliedLayout = false;
+		bool m_hasLayoutBox = true;
 
 		// Yoga 布局
 		YGNodeRef m_yogaNode = nullptr;
@@ -514,6 +517,6 @@ namespace gui
 
 		// Render 脏标记
 		bool m_renderDirty = true;    // 自身 surface 需要重画
-		bool m_renderSubtreeDirty = true; // 后代有脏；向祖先冒泡，决定容器是否遍历
+		bool m_renderSubtreeDirty = false; // 后代有脏；向祖先冒泡，决定容器是否遍历
 	};
 } // namespace gui

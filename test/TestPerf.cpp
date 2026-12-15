@@ -254,6 +254,7 @@ namespace
 				});
 
 			auto root = Flex_(gui::FlexDirection::Column, 12)
+				.Grow(1).Basis(0)
 				.Padding(16)
 				.Background("#FFF3F5F9")
 				.Children({

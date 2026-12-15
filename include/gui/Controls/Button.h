@@ -71,7 +71,7 @@ namespace gui
 
     protected:
         void MakeTextLayout();
-        Size MeasureOverride(Size availableSize) override;
+        Size MeasureOverride(const MeasureConstraints& constraints) override;
         void RenderOverride() override;
 
         void OnPseudoClassChanged(PseudoClass value, bool on) override;

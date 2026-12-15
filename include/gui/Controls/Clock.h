@@ -49,7 +49,7 @@ namespace gui
     protected:
         void OnAttached() override;
         void OnDetached() override;
-        Size MeasureOverride(Size availableSize) override;
+        Size MeasureOverride(const MeasureConstraints& constraints) override;
         void RenderOverride() override;
 
     private:

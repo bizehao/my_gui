@@ -190,8 +190,9 @@ namespace gui
     // 保证按钮在任何阶段都有合理的期望尺寸。
     //====================================================================
 
-    Size Button::MeasureOverride(Size availableSize)
+    Size Button::MeasureOverride(const MeasureConstraints& constraints)
     {
+        const Size availableSize = constraints.Available;
         float w = 0.0f;
         float h = 0.0f;
 

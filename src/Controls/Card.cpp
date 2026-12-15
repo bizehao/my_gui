@@ -15,7 +15,11 @@ using winrt::Windows::UI::Composition::Visual;
 
 namespace gui
 {
-    Card::Card() = default;
+    Card::Card()
+    {
+        YGNodeStyleSetFlexDirection(YogaNode(), YGFlexDirectionRow);
+        YGNodeStyleSetAlignItems(YogaNode(), YGAlignStretch);
+    }
 
     Card::~Card()
     {
@@ -38,7 +42,7 @@ namespace gui
         m_content = std::move(content);
         AttachContentVisual();
 
-        InvalidateMeasure();
+        InvalidateLayout();
     }
 
     void Card::AttachContentVisual()
@@ -66,17 +70,13 @@ namespace gui
     // 布局 / 命中 / 渲染（单内容子元素）
     //====================================================================
 
-    void Card::OnPrepareLayout()
-    {
-        const YGNodeRef node = YogaNode();
-        // 单内容容器：Row + flexGrow(1) 让内容同时铺满宽高
-        YGNodeStyleSetFlexDirection(node, YGFlexDirectionRow);
-        YGNodeStyleSetAlignItems(node, YGAlignStretch);
-    }
-
     Control *Card::HitTest(Point pointInRoot)
     {
-        if (Visibility() != gui::Visibility::Visible || !IsHitTestVisible())
+        if (EffectiveDisplay() == gui::DisplayMode::Contents)
+        {
+            return ContentControl::HitTest(pointInRoot);
+        }
+        if (EffectiveDisplay() == gui::DisplayMode::None || !IsHitTestVisible())
         {
             return nullptr;
         }

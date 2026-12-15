@@ -191,6 +191,7 @@ namespace gui
             float width = 0.0f;
         };
         ScrollBar Bar();
+        void UpdateScrollBarVisual();
         /// 把内容坐标 y 映射成滚动偏移（拖动滚动条用）
         float ScrollFromThumbY(float contentY, const ScrollBar &bar) const;
 
@@ -216,6 +217,9 @@ namespace gui
         bool m_syncing = false;
 
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
+        winrt::Windows::UI::Composition::ShapeVisual m_scrollBarVisual{ nullptr };
+        winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry m_scrollTrack{ nullptr };
+        winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry m_scrollThumb{ nullptr };
         winrt::event<winrt::delegate<int>> m_selectionChanged;
     };
 } // namespace gui

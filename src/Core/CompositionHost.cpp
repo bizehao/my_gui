@@ -7,6 +7,7 @@
 #include "gui/Rendering/D2D.h"
 #include "gui/Util/Util.h"
 #include <cmath>
+#include <utility>
 
 namespace gui
 {
@@ -79,8 +80,6 @@ namespace gui
 
 		m_panel = std::make_shared<Panel>();
 		m_panel->Name(L"RootPanel");
-		// 根面板等价于旧 FrameLayout：子元素共享整块客户区并叠加
-		m_panel->Overlay(true);
 		m_panel->Attach(this, m_rootVisual); // 把本 host（UiHost）传给 Panel，子元素沿 Panel 拿到同一 host
 
 		RequestLayout();
@@ -257,8 +256,8 @@ namespace gui
 
 	void CompositionHost::ScheduleFrame()
 	{
-		// 本帧已排队就直接返回，天然合并重复请求
-		if (m_frameScheduled)
+		// 帧内的请求留到当前帧结束后统一排队。
+		if (!m_hwnd || m_inFrame || m_frameScheduled)
 		{
 			return;
 		}
@@ -281,48 +280,33 @@ namespace gui
 		}
 		m_inFrame = true;
 
-		const bool needLayout = m_layoutDirty;
-
-
-		if (needLayout)
+		const bool layoutRequested = std::exchange(m_layoutDirty, false);
+		const bool dpiChanged = std::exchange(m_dpiChanged, false);
+		if (layoutRequested)
 		{
 			// Win32 客户区尺寸是物理像素，进入布局前统一转换为 DIP
 			const auto clientSizeDip = PhysicalToLogicalMap(m_clientSize);
 
-			// 全局 Yoga：一次求解整棵树，再把结果写回每个控件的 m_bounds
 			// 根节点锁定为窗口客户区，Yoga 一次求解整棵树
 			YGNodeStyleSetWidth(m_panel->m_yogaNode, clientSizeDip.Width);
 			YGNodeStyleSetHeight(m_panel->m_yogaNode, clientSizeDip.Height);
 
-			// 布局前先序（父 → 子）把每个控件的状态落成派生 Yoga 样式，
-			// 让容器的 flex 方向 / 滚动容器的 overflow 等在求解前就位
-			m_panel->VisitTree([](Control& control) { control.OnPrepareLayout(); });
-
 			YGNodeCalculateLayout(m_panel->m_yogaNode, clientSizeDip.Width, clientSizeDip.Height, YGDirectionLTR);
-
-			// 先清脏标再落盘：ApplyLayout 里控件可能再次 RequestLayout（例如按新尺寸夹紧后
-			// 改写子项尺寸），这次请求要保留下来排到下一帧，而不是被本帧末尾覆盖掉
-			m_layoutDirty = false;
-
-			m_panel->ApplyLayout();
-
-			// 布局落盘后几何已变（含本帧新挂载的子控件），本帧必须重画：
-			// 只请求了布局、没请求渲染的那一帧（例如控件在 OnLayoutApplied 里挂载新子元素）
-			// 否则会漏掉这些子控件的首次绘制
-			m_renderDirty = true;
-
-			//test
-			//Util::PrintYogaTree(m_panel->m_yogaNode, L"布局结果");
+			m_panel->ApplyLayout(dpiChanged);
 		}
 
 		// Render pass：每个控件自己的 IsRenderDirty 决定是否重画 D2D surface
-		if (m_renderDirty)
+		const bool renderRequested = std::exchange(m_renderDirty, false);
+		if (renderRequested || m_panel->IsRenderDirty() || m_panel->IsRenderSubtreeDirty())
 		{
 			m_panel->Render();
-			m_renderDirty = false;
 		}
 
 		m_inFrame = false;
+		if (m_layoutDirty || m_renderDirty)
+		{
+			ScheduleFrame();
+		}
 	}
 
 	int CompositionHost::PhysicalToLogicalMap(int value) const noexcept
@@ -352,11 +336,12 @@ namespace gui
 
 	void CompositionHost::HandleSize(int w, int h)
 	{
-		// 记下新客户区大小：下一帧的 Measure/Arrange 会用这个尺寸
-		m_clientSize = Size{ static_cast<float>(w), static_cast<float>(h) };
-		// 客户区尺寸变了：布局要重跑，D2D 自绘内容也要按新尺寸重画
-		m_layoutDirty = true;
-		RequestRender();
+		const Size size{ static_cast<float>(w), static_cast<float>(h) };
+		if (m_clientSize.Width != size.Width || m_clientSize.Height != size.Height)
+		{
+			m_clientSize = size;
+			RequestLayout();
+		}
 	}
 
 	LRESULT CompositionHost::HandleEraseBkgnd()
@@ -652,14 +637,11 @@ namespace gui
 
 	void CompositionHost::HandleDpiChanged(UINT dpi)
 	{
-		m_dpi = dpi;
-
-		// 刷新整个控件树的渲染：DPI 变了，所有 D2D surface 都要按新 DPI 重画
-		if (m_panel)
+		if (m_dpi != dpi)
 		{
-			m_panel->VisitTree([](Control& control) {
-				control.InvalidateRender();
-				});
+			m_dpi = dpi;
+			m_dpiChanged = true;
+			RequestLayout();
 		}
 	}
 
