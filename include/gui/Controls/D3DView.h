@@ -4,7 +4,9 @@
 
 #include <array>
 #include <memory>
+#include <span>
 #include <string_view>
+#include <vector>
 
 namespace gui
 {
@@ -31,6 +33,10 @@ namespace gui
         void Parameters(std::array<float, 4> value);
         const std::array<float, 4>& Parameters() const noexcept { return m_parameters; }
 
+        /// 可选的像素着色器常量缓冲区 b1。复制数据，字节数须为 16 的倍数且不超过 64 KiB。
+        /// HLSL 中自行声明 cbuffer，传空 span 解除绑定。
+        void PixelConstants(std::span<const std::byte> data);
+
     protected:
         Size MeasureOverride(const MeasureConstraints& constraints) override;
         void RenderOverride() override;
@@ -48,5 +54,6 @@ namespace gui
         float m_time = 0;
         Point m_mouse{ .5f, .5f };
         std::array<float, 4> m_parameters{};
+        std::vector<std::byte> m_pixelConstants;
     };
 }

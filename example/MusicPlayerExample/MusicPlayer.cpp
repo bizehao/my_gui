@@ -1,6 +1,9 @@
 #include "MusicSpectrum.h"
+#include "Spectrum3D.h"
 
 #include <gui/Controls/Button.h>
+#include <gui/Controls/D3DView.h>
+#include <gui/Controls/Popup.h>
 #include <gui/Controls/Slider.h>
 #include <gui/Controls/SplitContainer.h>
 #include <gui/Controls/TextBlock.h>
@@ -95,6 +98,27 @@ namespace music
     constexpr auto Clear = Ink(0, 0);
     constexpr auto Icons = L"Segoe MDL2 Assets";
     constexpr UINT_PTR TickTimer = 73;
+    struct SpectrumStyle
+    {
+        const wchar_t* name;
+        bool depth;
+        int effect;
+        wchar_t key;
+        bool shift = false;
+    };
+
+    // Keep the original shortcuts. The last four digit keys pair each 2D and 3D effect.
+    constexpr SpectrumStyle Styles[]{
+        { L"流光", false, 0, '1' }, { L"音柱", false, 1, '2' }, { L"星环", false, 2, '3' },
+        { L"晶柱矩阵", true, 0, '4' }, { L"环形音场", true, 1, '5' }, { L"频谱山脊", true, 2, '6' },
+        { L"镜像点阵", false, 3, '1', true }, { L"花瓣回声", false, 4, '2', true }, { L"熔金瀑布", false, 5, '3', true },
+        { L"霓虹隧道", true, 3, '4', true }, { L"星轨球体", true, 4, '5', true }, { L"双螺旋", true, 5, '6', true },
+        { L"低音震环", false, 6, '7' }, { L"电弧脉冲", false, 7, '8' },
+        { L"节拍打击垫", false, 8, '9' }, { L"彗星喷泉", false, 9, '0' },
+        { L"极速音轨", true, 6, '7', true }, { L"重低音箱", true, 7, '8', true },
+        { L"波动鼓面", true, 8, '9', true }, { L"棱镜爆发", true, 9, '0', true },
+    };
+    constexpr int StyleCount = std::size(Styles);
 
     gui::LengthThickness Padding(float x, float y)
     {
@@ -218,6 +242,10 @@ namespace music
             Grow(*m_spectrum);
             m_spectrum->IsHitTestVisible(false);
             stage->AddChild(m_spectrum);
+            Grow(*m_depth);
+            m_depth->IsHitTestVisible(false);
+            m_depth->Visibility(gui::Visibility::Collapsed);
+            stage->AddChild(m_depth);
             stage->AddChild(EqualizerPanel());
             auto caption = Column(6);
             caption->AlignItems(gui::FlexAlign::Center);
@@ -266,7 +294,11 @@ namespace music
                 case 'O': Choose(); break;
                 case 'E': ToggleEqualizer(); break;
                 case 'L': Favorite(); break;
-                case '1': case '2': case '3': Style(key - '1'); break;
+                default:
+                    const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
+                    for (int i = 0; i < StyleCount; ++i)
+                        if (Styles[i].key == key && Styles[i].shift == shift) return Style(i);
+                    break;
                 }
             });
             window.Timer([this](UINT id) { if (id == TickTimer) Tick(); });
@@ -298,28 +330,81 @@ namespace music
             m_eqButton->Click([this] { ToggleEqualizer(); });
             header->AddChild(m_eqButton);
             header->AddChild(Label(L"频谱", 13, Muted));
-            auto tabs = Row(2);
-            tabs->Padding(Padding(4, 4));
-            Fill(*tabs, Ink(0x222130), 20);
-            constexpr const wchar_t* names[]{ L"流光", L"音柱", L"星环" };
-            for (int i = 0; i < 3; ++i)
+            m_styleButton = Action(L"", 162, 34, 13);
+            PaintButton(*m_styleButton, Ink(0x39314F), Lilac, Ink(0x51436F));
+            m_styleButton->Click([this] { m_styleMenu->Toggle(*m_styleButton); });
+            header->AddChild(m_styleButton);
+
+            auto menu = Row(10);
+            menu->Padding(Padding(10, 10));
+            Fill(*menu, Ink(0x272437), 13);
+            for (bool depth : { false, true })
             {
-                m_tabs[i] = Action(names[i], 55, 31, 13);
-                m_tabs[i]->Click([this, i] { Style(i); });
-                tabs->AddChild(m_tabs[i]);
+                auto group = Column(3);
+                group->Width(Dim::Point(178));
+                auto title = Row();
+                title->Padding(Padding(10, 5));
+                title->AddChild(Label(depth ? L"3D  频谱" : L"2D  频谱", 12, Lilac, FontWeight::SemiBold));
+                group->AddChild(title);
+                for (int i = 0; i < StyleCount; ++i)
+                {
+                    if (Styles[i].depth != depth) continue;
+                    auto item = m_styles[i] = Action(L"", 0, 32, 13);
+                    item->CornerRadius(7);
+                    item->Click([this, i] { Style(i); });
+                    group->AddChild(item);
+                }
+                menu->AddChild(group);
             }
-            header->AddChild(tabs);
+            m_styleMenu->Content(menu);
+            m_styleMenu->Offset(0, 8);
             return header;
         }
 
         void Style(int selected)
         {
-            for (int i = 0; i < 3; ++i)
+            m_styleMenu->Close();
+            const auto& style = Styles[selected];
+            const bool depth = style.depth;
+            if (depth && !m_depthReady)
             {
-                if (i == selected) PaintButton(*m_tabs[i], Ink(0x51436F), White, Ink(0x635384));
-                else PaintButton(*m_tabs[i], Clear, Muted);
+                m_depthReady = m_depth->Compile(SpectrumShader);
+                if (!m_depthReady)
+                {
+                    m_detail->Text(L"3D 频谱编译失败，已保留原样式");
+                    ToolTip::Set(*m_styleButton, winrt::to_hstring(m_depth->Diagnostics()).c_str());
+                    return;
+                }
             }
-            m_spectrum->StyleIndex(selected);
+            m_style = selected;
+            m_styleButton->Text(std::format(L"{}D   ·   {}    ▾", depth ? 3 : 2, style.name));
+            ToolTip::Set(*m_styleButton, L"数字键切换频谱，按住 Shift 选择另一组");
+            for (int i = 0; i < StyleCount; ++i)
+            {
+                m_styles[i]->Text(std::format(L"{}   {}{}   {}", Styles[i].name, Styles[i].shift ? L"Shift+" : L"",
+                    Styles[i].key, i == selected ? L"✓" : L"　"));
+                PaintButton(*m_styles[i], i == selected ? Ink(0x51436F) : Clear, White, Ink(0x473F61));
+            }
+            m_spectrum->Visibility(depth ? gui::Visibility::Collapsed : gui::Visibility::Visible);
+            m_depth->Visibility(depth ? gui::Visibility::Visible : gui::Visibility::Collapsed);
+            if (depth) SyncDepth();
+            else m_spectrum->StyleIndex(style.effect);
+        }
+
+        void SyncDepth()
+        {
+            if (!Styles[m_style].depth) return;
+            const auto pulse = m_spectrum->Pulse();
+            m_depth->Parameters({ float(Styles[m_style].effect), pulse.bass, pulse.mid, pulse.high });
+            m_depth->Time(m_spectrumTime);
+            m_depth->PixelConstants(m_spectrum->History());
+        }
+
+        void UpdateSpectrum(const Bands& bands, double seconds)
+        {
+            m_spectrum->Update(bands, seconds);
+            m_spectrumTime = static_cast<float>(seconds);
+            SyncDepth();
         }
 
         void ToggleEqualizer()
@@ -691,6 +776,8 @@ namespace music
             m_progress->IsEnabled(false);
             m_seekPending = false;
             m_spectrum->Preview();
+            m_spectrumTime = 0;
+            SyncDepth();
         }
 
         void PlayRow(int row)
@@ -768,6 +855,11 @@ namespace music
 
         void Tick()
         {
+            if (Styles[m_style].depth && FAILED(m_depth->RenderResult()))
+            {
+                Style(0);
+                m_detail->Text(L"3D 渲染失败，已切回 2D 频谱");
+            }
             if (m_scanning && m_scanning.Status() != AsyncStatus::Started)
             {
                 auto scan = std::exchange(m_scanning, nullptr);
@@ -816,6 +908,9 @@ namespace music
                 {
                     m_seekPending = false;
                     m_audio->Seek(std::min(m_progress->Value(), std::max(0., m_progress->Maximum() - .01)));
+                    m_spectrum->ClearHistory();
+                    m_spectrumTime = static_cast<float>(m_audio->Position());
+                    SyncDepth();
                 }
                 if (!m_playing) return;
                 if (!dragging && m_audio->Finished())
@@ -824,9 +919,9 @@ namespace music
                     return;
                 }
                 if (::IsIconic(m_window.Handle())) return;
-                m_spectrum->Update(m_audio->Spectrum());
-                if (dragging) return;
                 const double position = m_audio->Position();
+                UpdateSpectrum(m_audio->Spectrum(), position);
+                if (dragging) return;
                 m_syncing = true;
                 m_progress->Value(position);
                 m_syncing = false;
@@ -860,7 +955,13 @@ namespace music
         bool m_seekPending = false, m_volumeChanged = false;
         double m_previousVolume = 70;
         std::shared_ptr<Spectrum> m_spectrum = std::make_shared<Spectrum>();
-        std::array<std::shared_ptr<Button>, 3> m_tabs;
+        std::shared_ptr<gui::D3DView> m_depth = std::make_shared<gui::D3DView>();
+        std::shared_ptr<gui::Popup> m_styleMenu = std::make_shared<gui::Popup>();
+        std::shared_ptr<Button> m_styleButton;
+        std::array<std::shared_ptr<Button>, StyleCount> m_styles;
+        int m_style = 0;
+        float m_spectrumTime = 0;
+        bool m_depthReady = false;
         std::shared_ptr<Button> m_play, m_mute;
         std::shared_ptr<TrackBar> m_progress = std::make_shared<TrackBar>();
         std::shared_ptr<TrackBar> m_volume = std::make_shared<TrackBar>();
@@ -904,8 +1005,41 @@ namespace music
         const auto bands = Analyze(samples, 48000);
         const auto peak = std::ranges::max_element(bands);
         if (*peak < .9f || peak - bands.begin() != 35 || bands.front() > .1f) return 3;
-        m_spectrum->Update(bands);
-        for (int i = 0; i < 3; ++i) { Style(i); paint(); }
+        // A sustained note must decay, a second attack must fire, and seeking clears the response.
+        Bands kick{};
+        kick[7] = .8f;
+        UpdateSpectrum(kick, .033);
+        if (m_spectrum->Pulse().bass < .9f || m_spectrum->Pulse().high != 0) return 26;
+        for (int i = 2; i < 20; ++i) UpdateSpectrum(kick, .033*i);
+        if (m_spectrum->Pulse().bass > .03f) return 27;
+        UpdateSpectrum({}, .66);
+        UpdateSpectrum(kick, .693);
+        if (m_spectrum->Pulse().bass < .9f) return 28;
+        m_spectrum->ClearHistory();
+        Bands cymbal{};
+        cymbal[55] = .75f;
+        UpdateSpectrum(cymbal, .72);
+        if (m_spectrum->Pulse().bass != 0 || m_spectrum->Pulse().high < .9f) return 29;
+        for (int i = 0; i < StyleCount; ++i)
+        {
+            click(*m_styleButton);
+            if (!m_styleMenu->IsOpen() || m_styles[i]->ActualHeight() < 30) return 18;
+            click(*m_styles[i]);
+            if (m_styleMenu->IsOpen() || m_style != i)
+            {
+                std::fprintf(stderr, "Style %d: %s\n", i, m_depth->Diagnostics().c_str());
+                return 19;
+            }
+            auto frames = m_depth->FrameCount();
+            UpdateSpectrum(bands, 1. + .033*i);
+            paint();
+            if (Styles[i].depth && (m_depth->RenderResult() != S_OK || m_depth->FrameCount() <= frames ||
+                m_depth->ActualHeight() < 150 || m_spectrum->Visibility() != gui::Visibility::Collapsed)) return 20;
+            if (!Styles[i].depth && m_depth->FrameCount() != frames) return 21;
+        }
+        ::SendMessageW(m_window.Handle(), WM_KEYDOWN, '1', 0);
+        paint();
+        if (m_style != 0 || m_spectrum->ActualWidth() < 450) return 22;
 
         m_folder = L"Music";
         Library tracks;
@@ -926,6 +1060,14 @@ namespace music
         click(*m_eqButton);
         if (m_eqPanel->ActualHeight() < 80 || m_spectrum->ActualHeight() >= height ||
             m_spectrum->ActualHeight() < 75) return 8;
+        click(*m_styleButton);
+        ::SendMessageW(m_window.Handle(), WM_KEYDOWN, VK_ESCAPE, 0);
+        if (m_styleMenu->IsOpen() || m_style != 0) return 23;
+        click(*m_styleButton);
+        click(*m_styles.back());
+        if (m_style != StyleCount - 1 || m_depth->ActualHeight() < 75 || m_depth->RenderResult() != S_OK) return 24;
+        Style(0);
+        paint();
         Preset({ 5, 2, -2, 0 });
         if (m_gains != Equalizer{ 5, 2, -2, 0 }) return 9;
         click(*m_eqSliders[0]);
@@ -949,6 +1091,8 @@ namespace music
         click(*m_filters[0]);
         click(*m_search);
         ::SendMessageW(m_window.Handle(), WM_KEYDOWN, VK_SPACE, 0);
+        ::SendMessageW(m_window.Handle(), WM_KEYDOWN, '5', 0);
+        if (m_style != 0) return 25;
         for (wchar_t ch : std::wstring_view(L"歌曲 0120"))
             ::SendMessageW(m_window.Handle(), WM_CHAR, ch, 0);
         paint();

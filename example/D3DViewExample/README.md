@@ -57,6 +57,8 @@ view->Time(1.0f);
 | surfaceOffset | float2 | 本帧绘制矩形在合成图集中的像素偏移，使用 SV_Position 时需减去它 |
 | parameters | float4 | 应用通过 Parameters 设置的四个值 |
 
+需要传入更多数据时，可在 HLSL 中声明 `cbuffer Data : register(b1) { float4 levels[16]; };`，在 C++ 中调用 `view->PixelConstants(std::as_bytes(std::span(levels)))`，其中 `levels` 为 `std::array<float, 64>`。HLSL 常量缓冲区的数组元素按 16 字节对齐，使用 `float4` 打包后可用 `levels[i / 4][i % 4]` 读取第 i 个值。该接口复制输入数据，长度须为 16 字节的整数倍，最大 64 KiB。`view->PixelConstants({})` 解除绑定。可参考 [音乐播放器的 3D 频谱](../MusicPlayerExample/Spectrum3D.h)。
+
 输出为预乘 alpha，半透明颜色请返回 `float4(rgb * alpha, alpha)`。每次绘制都应写满内容区。需要透明像素时返回零，避免使用 `discard` 保留不确定的纹理内容。
 
 ## 合成与测试
@@ -67,4 +69,4 @@ D3DView 复用库的 D3D11 设备，通过 `ICompositorInterop::CreateGraphicsDe
 ctest --test-dir out/build/x64-release -R D3DViewExampleSmoke --output-on-failure
 ```
 
-测试通过 `ICompositionDrawingSurfaceInterop2::CopySurface` 回读实际合成表面，验证颜色、UV、参数、鼠标、缩放、重新挂载、状态恢复、编译失败后保留旧程序和三份示例源码。需要支持 D3D11 和 Windows Composition 的桌面环境。
+测试通过 `ICompositionDrawingSurfaceInterop2::CopySurface` 回读实际合成表面，验证颜色、UV、参数、b1 常量更新与解绑、鼠标、缩放、重新挂载、状态恢复、编译失败后保留旧程序和三份示例源码。需要支持 D3D11 和 Windows Composition 的桌面环境。

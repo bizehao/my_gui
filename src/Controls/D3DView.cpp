@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <format>
+#include <stdexcept>
 
 namespace gui
 {
@@ -75,6 +76,8 @@ namespace gui
         ComPtr<ID3D11VertexShader> vertex;
         ComPtr<ID3D11PixelShader> pixel;
         ComPtr<ID3D11Buffer> constants;
+        ComPtr<ID3D11Buffer> extra;
+        UINT extraSize = 0;
 
         explicit Pipeline(ID3D11Device* device)
         {
@@ -100,8 +103,22 @@ namespace gui
             pixel = std::move(next);
         }
 
-        void Draw(const D2D::DeviceResources& resources, IDXGISurface* surface, const Constants& data)
+        void Draw(const D2D::DeviceResources& resources, IDXGISurface* surface, const Constants& data,
+            std::span<const std::byte> payload)
         {
+            if (extraSize != payload.size())
+            {
+                ComPtr<ID3D11Buffer> next;
+                if (!payload.empty())
+                {
+                    D3D11_BUFFER_DESC desc{};
+                    desc.ByteWidth = static_cast<UINT>(payload.size());
+                    desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+                    winrt::check_hresult(resources.d3dDevice->CreateBuffer(&desc, nullptr, &next));
+                }
+                extra = std::move(next);
+                extraSize = static_cast<UINT>(payload.size());
+            }
             ComPtr<ID3D11Texture2D> texture;
             winrt::check_hresult(surface->QueryInterface(IID_PPV_ARGS(&texture)));
             ComPtr<ID3D11RenderTargetView> target;
@@ -117,6 +134,11 @@ namespace gui
             deferred->PSSetShader(pixel.Get(), nullptr, 0);
             deferred->UpdateSubresource(constants.Get(), 0, nullptr, &data, 0, 0);
             deferred->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
+            if (extra)
+            {
+                deferred->UpdateSubresource(extra.Get(), 0, nullptr, payload.data(), 0, 0);
+                deferred->PSSetConstantBuffers(1, 1, extra.GetAddressOf());
+            }
             deferred->Draw(3, 0);
 
             // 录制时使用独立上下文，执行后恢复共享 immediate context 原来的管线状态。
@@ -162,6 +184,15 @@ namespace gui
     {
         if (m_parameters == value) return;
         m_parameters = value;
+        InvalidateRender();
+    }
+
+    void D3DView::PixelConstants(std::span<const std::byte> data)
+    {
+        if (data.size() % 16 || data.size() > D3D11_REQ_CONSTANT_BUFFER_ELEMENT_COUNT * 16)
+            throw std::invalid_argument("D3DView b1 requires a multiple of 16 bytes, up to 64 KiB");
+        if (data.empty()) m_pixelConstants.clear();
+        else m_pixelConstants.assign(data.begin(), data.end());
         InvalidateRender();
     }
 
@@ -229,7 +260,7 @@ namespace gui
             winrt::check_hresult(interop->BeginDraw(nullptr, IID_PPV_ARGS(&surface), &offset));
             DrawScope draw{ interop.get() };
             m_pipeline->Draw(resources, surface.Get(), { float(w), float(h), m_time, DpiScale(),
-                m_mouse.X, m_mouse.Y, float(offset.x), float(offset.y), m_parameters });
+                m_mouse.X, m_mouse.Y, float(offset.x), float(offset.y), m_parameters }, m_pixelConstants);
             surface.Reset();
             winrt::check_hresult(draw.Finish());
             m_renderResult = S_OK;

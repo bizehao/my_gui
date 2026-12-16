@@ -5,6 +5,7 @@
 
 #include <windows.ui.composition.interop.h>
 #include <cstdio>
+#include <stdexcept>
 
 namespace
 {
@@ -122,6 +123,25 @@ int Verify(gui::Window& window)
             if (view->RenderResult() != S_OK || ReadPixel(*view, 100, 100) == ReadPixel(*view, 310, 260))
                 return 12;
         }
+        if (!view->Compile(R"(
+            cbuffer Data : register(b1) { float4 colors[2]; };
+            float4 main(float2 uv : TEXCOORD0) : SV_Target { return colors[1]; }
+        )")) return 15;
+        std::array<float, 8> colors{ 0,0,0,0, 1,0,0,1 };
+        auto bytes = std::as_bytes(std::span(colors));
+        view->PixelConstants(bytes);
+        colors[4] = 0;
+        colors[6] = 1;
+        paint();
+        if (ReadPixel(*view, 0, 0) != 0xFFFF0000) return 16;
+        view->PixelConstants(bytes);
+        paint();
+        if (ReadPixel(*view, 0, 0) != 0xFF0000FF) return 17;
+        try { view->PixelConstants(bytes.first(15)); return 18; }
+        catch (const std::invalid_argument&) {}
+        view->PixelConstants({});
+        paint();
+        if (ReadPixel(*view, 0, 0) != 0) return 19;
     }
     catch (const winrt::hresult_error& e)
     {
