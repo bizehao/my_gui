@@ -3,6 +3,7 @@
 
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Media.h>
+#include <winrt/Windows.Media.Effects.h>
 #include <winrt/Windows.Media.MediaProperties.h>
 #include <winrt/Windows.Media.Render.h>
 #include <winrt/Windows.Storage.h>
@@ -35,6 +36,15 @@ namespace music
         if (input.Status() != AudioFileNodeCreationStatus::Success)
             throw winrt::hresult_error(E_FAIL, L"无法解码，请检查文件或选择其他歌曲");
         auto file = session->m_file = input.FileInputNode();
+        auto eq = session->m_equalizer = EqualizerEffectDefinition(graph);
+        for (unsigned i = 0; i < Frequencies.size(); ++i)
+        {
+            auto band = eq.Bands().GetAt(i);
+            band.FrequencyCenter(Frequencies[i]);
+            band.Bandwidth(1.0);
+            band.Gain(1.0);
+        }
+        file.EffectDefinitions().Append(eq.as<Media::Effects::IAudioEffectDefinition>());
         auto tap = graph.CreateFrameOutputNode();
         auto format = tap.EncodingProperties();
         session->m_rate = format.SampleRate();
@@ -71,6 +81,13 @@ namespace music
     void Audio::Volume(double gain)
     {
         m_speaker.Gain(gain);
+    }
+
+    void Audio::SetEqualizer(const Equalizer& gains)
+    {
+        auto bands = m_equalizer.Bands();
+        for (unsigned i = 0; i < gains.size(); ++i)
+            bands.GetAt(i).Gain(std::pow(10., gains[i] / 20.));
     }
 
     void Audio::Seek(double seconds)

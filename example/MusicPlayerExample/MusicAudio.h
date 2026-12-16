@@ -13,6 +13,8 @@ namespace music
 {
     using Samples = std::array<float, 4096>;
     using Bands = std::array<float, 64>;
+    using Equalizer = std::array<int, 4>; // Gain in dB
+    inline constexpr Equalizer Frequencies{ 100, 500, 2000, 8000 };
     Bands Analyze(const Samples& samples, unsigned sampleRate);
 
     // One session per song. Only the UI starts a successfully opened, still-current session.
@@ -25,6 +27,7 @@ namespace music
 
         void Play(bool playing);
         void Volume(double gain);
+        void SetEqualizer(const Equalizer& gains);
         void Seek(double seconds);
         double Position() const;
         double Duration() const;
@@ -47,6 +50,7 @@ namespace music
         winrt::Windows::Media::Audio::AudioDeviceOutputNode m_device{ nullptr };
         winrt::Windows::Media::Audio::AudioGraphConnection m_speaker{ nullptr };
         winrt::Windows::Media::Audio::AudioFileInputNode m_file{ nullptr };
+        winrt::Windows::Media::Audio::EqualizerEffectDefinition m_equalizer{ nullptr };
         unsigned m_rate = 0;
     };
 }

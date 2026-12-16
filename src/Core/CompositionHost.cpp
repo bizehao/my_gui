@@ -561,6 +561,11 @@ namespace gui
 
 	void CompositionHost::DispatchPointerDown(Control *target, PointerArgs &args)
 	{
+		// 只有实际派发的按下才转移焦点，弹窗关闭时吞掉的点击不影响编辑。
+		if (m_keyboardTarget && !IsInSubtree(target, m_keyboardTarget))
+		{
+			SetKeyboardTarget(nullptr);
+		}
 		m_pointerTarget = target;
 		if (!target)
 		{
@@ -964,6 +969,7 @@ namespace gui
 
 		// 捕获被系统收回：用界外坐标补一次抬起，取消子控件的按下 / 拖动状态
 		PointerArgs args{};
+		args.IsCanceled = true;
 		args.PositionInRoot = Point{ -1.0e6f, -1.0e6f };
 		m_pointerTarget->RaisePointerReleased(args);
 		m_pointerTarget = nullptr;

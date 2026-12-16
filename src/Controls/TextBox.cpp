@@ -33,9 +33,20 @@ namespace gui
         SetScrollY(m_scrollY);
         InvalidateMeasure();
         InvalidateRender();
+        m_textChanged();
     }
 
     const std::wstring& TextBox::Text() const noexcept { return m_text; }
+
+    winrt::event_token TextBox::TextChanged(winrt::delegate<> handler)
+    {
+        return m_textChanged.add(std::move(handler));
+    }
+
+    void TextBox::TextChanged(winrt::event_token token)
+    {
+        m_textChanged.remove(token);
+    }
 
     void TextBox::FontSize(float val)
     {
@@ -120,44 +131,40 @@ namespace gui
         Blur();
     }
 
+    void TextBox::OnPseudoClassChanged(PseudoClass value, bool on)
+    {
+        if (value == PseudoClass::Disabled && on) Blur();
+    }
+
     //====================================================================
     // 焦点
     //====================================================================
 
     void TextBox::Focus()
     {
-        if (!IsAttached()) return;
+        if (!IsAttached() || !IsEnabled()) return;
 
-        // 即使 m_focused 已经是 true 也要确保本控件是宿主的键盘目标：
-        // 点击别的输入控件或 CheckBox 会把键盘目标抢走，此时本控件的 m_focused 可能仍是 true。
-        // 若只按 m_focused 早退，点回来后就再也不会被登记，表现为“无法继续输入”。
-        if (m_uiHost)
+        // SetFocus 可能同步触发窗口失焦消息。待它返回后再登记键盘目标和光标定时器。
+        const auto hwnd = m_uiHost->HostHandle();
+        if (hwnd && ::IsWindowVisible(hwnd) && ::GetFocus() != hwnd)
         {
-            m_uiHost->SetKeyboardTarget(this);
+            ::SetFocus(hwnd);
+            if (!IsAttached() || ::GetFocus() != hwnd) return;
         }
+        m_uiHost->SetKeyboardTarget(this);
         if (m_focused) return;
 
         m_focused = true;
         m_caretVisible = true;
 
-        // 窗口有焦点；让宿主把键盘输入派发给本控件
-        if (m_uiHost)
+        if (m_caretTimer == 0)
         {
-            if (m_uiHost->HostHandle())
+            m_caretTimer = m_uiHost->RegisterTimer(CaretBlinkMs, [this]()
             {
-                ::SetFocus(m_uiHost->HostHandle());
-            }
-            // 光标闪烁：用宿主的注册定时器，同窗口多个 TextBox 各开各的
-            if (m_caretTimer == 0)
-            {
-                m_caretTimer = m_uiHost->RegisterTimer(CaretBlinkMs, [this]()
-                {
-                    // 拖选过程中让光标保持常亮，闪烁会干扰视觉
-                    if (m_dragging) return;
-                    m_caretVisible = !m_caretVisible;
-                    InvalidateRender();
-                });
-            }
+                if (m_dragging) return;
+                m_caretVisible = !m_caretVisible;
+                InvalidateRender();
+            });
         }
 
         InvalidateRender();
@@ -165,6 +172,8 @@ namespace gui
 
     void TextBox::Blur()
     {
+        m_dragging = false;
+        m_scrollBarDragging = false;
         if (!m_focused) return;
         m_focused = false;
         m_caretVisible = false;
@@ -338,20 +347,24 @@ namespace gui
         ResetCaretPos(m_caretIndex);
         ScrollCaretIntoView();
         InvalidateRender();
+        m_textChanged();
         return true;
     }
 
     void TextBox::InsertText(const std::wstring& val)
     {
         if (val.empty()) return;
-        DelSelection();
-        m_text.insert(m_caretIndex, val);
-        m_caretIndex += static_cast<int>(val.length());
+        const int start = SelStart();
+        const int count = SelEnd() - start;
+        const bool changed = m_text.compare(start, count, val) != 0;
+        m_text.replace(start, count, val);
+        m_caretIndex = start + static_cast<int>(val.length());
         m_selAnchor = m_caretIndex;
         BuildLayout();
         ResetCaretPos(m_caretIndex);
         ScrollCaretIntoView();
         InvalidateRender();
+        if (changed) m_textChanged();
     }
 
     void TextBox::SelectAll()
@@ -631,6 +644,7 @@ namespace gui
             ResetCaretPos(m_caretIndex);
             ScrollCaretIntoView();
             InvalidateRender();
+            m_textChanged();
             return;
         }
 
@@ -643,7 +657,9 @@ namespace gui
             m_text.erase(m_caretIndex, step);
             BuildLayout();
             ResetCaretPos(m_caretIndex);
+            ScrollCaretIntoView();
             InvalidateRender();
+            m_textChanged();
             return;
         }
 

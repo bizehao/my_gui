@@ -236,6 +236,8 @@ namespace gui
 
 		m_uiHost = nullptr;
 		m_elementVisual = nullptr;
+		// 复用行会重新挂载同一对象，旧视觉的指针状态不能带到下一行。
+		m_pseudoClasses &= ~(PseudoClass::PointerOver | PseudoClass::Pressed);
 
 		// 清空所有与宿主相关的引用，避免脱离后仍持有悬空指针
 		m_contentVisual = nullptr;
@@ -284,7 +286,8 @@ namespace gui
 			m_pseudoClasses &= ~value;
 		}
 
-		// 合成层外观在这里同步完成；自绘内容是否要重画由子类钩子决定。
+		// 尚未挂载时只保存状态，Attach 创建视觉后会应用样式。
+		if (!IsAttached()) return;
 		ApplyStyle();
 
 		// 通知附加行为（如悬停动画）；Control 不关心谁在监听
@@ -1378,14 +1381,13 @@ namespace gui
 			L"IsEnabled",
 			true, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& control = static_cast<Control&>(sender);
-				if (!control.IsAttached())
-				{
-					return;
-				}
 				const bool enabled = control.IsEnabled();
 				control.SetPseudoClass(PseudoClass::Disabled, !enabled);
-				control.SetPseudoClass(PseudoClass::PointerOver, enabled);
-				control.SetPseudoClass(PseudoClass::Pressed, enabled);
+				if (!enabled)
+				{
+					control.SetPseudoClass(PseudoClass::PointerOver, false);
+					control.SetPseudoClass(PseudoClass::Pressed, false);
+				}
 			});
 		return p;
 	}

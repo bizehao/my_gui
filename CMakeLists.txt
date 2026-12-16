@@ -76,6 +76,7 @@ add_library(gui STATIC
     src/Controls/CheckBox.cpp
     src/Controls/RadioButton.cpp
     src/Controls/Clock.cpp
+    src/Controls/D3DView.cpp
     # Shell：应用、窗口、对话框
     "src/Core/App.cpp"
     "src/Core/DebugWindow.cpp"
@@ -104,7 +105,8 @@ target_compile_definitions(gui PUBLIC
     _UNICODE)
 
 target_link_libraries(gui PUBLIC
-    windowsapp user32 version dwmapi yoga::yogacore Imm32)
+    windowsapp user32 version dwmapi yoga::yogacore Imm32
+    PRIVATE d3dcompiler)
 
 #================================ 测试程序
 

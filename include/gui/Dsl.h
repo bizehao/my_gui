@@ -42,6 +42,7 @@
 #include "gui/Controls/Button.h"
 #include "gui/Controls/Card.h"
 #include "gui/Controls/Clock.h"
+#include "gui/Controls/D3DView.h"
 #include "gui/Controls/ScrollView.h"
 #include "gui/Controls/SplitContainer.h"
 #include "gui/Controls/Slider.h"
@@ -561,6 +562,7 @@ namespace gui::ui
 		std::shared_ptr<gui::TextBox> self = std::make_shared<gui::TextBox>();
 
 		TextBoxNode& Text(const std::wstring& s) { self->Text(s); return *this; }
+		TextBoxNode& OnTextChanged(winrt::delegate<> cb) { self->TextChanged(std::move(cb)); return *this; }
 		TextBoxNode& Placeholder(const std::wstring& s) { self->Placeholder(s); return *this; }
 
 		// 字体 / 文案颜色：仅 TextBox
@@ -588,6 +590,14 @@ namespace gui::ui
 		TextBoxNode& SelectAll() { self->SelectAll(); return *this; }
 		TextBoxNode& Focus() { self->Focus(); return *this; }
 		TextBoxNode& Blur() { self->Blur(); return *this; }
+	};
+
+	struct D3DViewNode : public Node<D3DViewNode>
+	{
+		std::shared_ptr<gui::D3DView> self = std::make_shared<gui::D3DView>();
+		D3DViewNode& Shader(std::string_view hlsl) { self->Compile(hlsl); return *this; }
+		D3DViewNode& Time(float t) { self->Time(t); return *this; }
+		D3DViewNode& Parameters(std::array<float, 4> p) { self->Parameters(p); return *this; }
 	};
 
 	struct ClockNode : public Node<ClockNode>
@@ -874,6 +884,7 @@ namespace gui::ui
 
 	/// 模拟指针时钟（挂到窗口后自走时）
 	inline ClockNode Clock_() { return {}; }
+	inline D3DViewNode D3DView_() { return {}; }
 
 	//==================== 布局工厂 ====================
 

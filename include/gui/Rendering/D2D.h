@@ -101,9 +101,11 @@ namespace gui {
 		/// DWrite 工厂 —— 直接调 CreateTextLayout 等高级 API 时用它。
 		Microsoft::WRL::ComPtr<IDWriteFactory5> DWriteFactory() const noexcept { return dwriteFactory; }
 
-		/// 创建绘制表面；同一 Compositor 复用缓存的 CompositionGraphicsDevice。
+		/// D2D 和 D3D11 分别缓存合成设备，BeginDraw 返回的接口类型由设备决定。
+		enum class SurfaceBackend { Direct2D, Direct3D11 };
 		winrt::Windows::UI::Composition::CompositionDrawingSurface CreateDrawingSurface(
-			const winrt::Windows::UI::Composition::Compositor &comp, int w, int h);
+			const winrt::Windows::UI::Composition::Compositor &comp, int w, int h,
+			SurfaceBackend backend = SurfaceBackend::Direct2D);
 
 		/// 创建一条用于合成的 swap chain（双缓冲 + FLIP_DISCARD）。
 		/// CompositionDrawingSurface 是单缓冲的：BeginDraw 拿到的就是合成器正在读的那张纹理，
@@ -138,14 +140,14 @@ namespace gui {
 		void MakeCustomFormats();
 		/// 取（必要时创建）某个 Compositor 的合成图形设备；按 ICompositor* 缓存。
 		winrt::Windows::UI::Composition::CompositionGraphicsDevice GetGraphicsDevice(
-			const winrt::Windows::UI::Composition::Compositor &comp);
+			const winrt::Windows::UI::Composition::Compositor &comp, SurfaceBackend backend);
 
 		/// AddFonts 登记的字体资源名。存成静态的，这样设备销毁重建之后自定义字体不会丢。
 		static std::vector<std::wstring> fontNames;
 
 		DeviceResources m_devices;
-		/// 每个 Compositor 共享一个合成图形设备：key 是 ICompositor*。
-		std::unordered_map<void *, winrt::Windows::UI::Composition::CompositionGraphicsDevice> m_graphicsDevices;
+		using GraphicsDevices = std::unordered_map<void *, winrt::Windows::UI::Composition::CompositionGraphicsDevice>;
+		GraphicsDevices m_graphicsDevices, m_d3dGraphicsDevices;
 
 		// 自定义字体的族名（小写）-> 绑了 customFontCollection 的 TextFormat。
 		// 族名不是猜的，是从字体文件里枚举出来的，各本地化名字都登记了一份。

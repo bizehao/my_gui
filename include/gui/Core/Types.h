@@ -184,6 +184,8 @@ namespace gui
         bool IsRightButtonPressed = false;
         /// 置为 true 表示事件已被处理
         bool Handled = false;
+        /// 宿主丢失捕获时补发的释放事件，位置不代表用户松开的位置。
+        bool IsCanceled = false;
     };
 
     struct LengthValue

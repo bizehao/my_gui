@@ -35,6 +35,10 @@ namespace gui
         void Text(const std::wstring& value);
         const std::wstring& Text() const noexcept;
 
+        /// 文本改变后触发，替换选区只触发一次。回调中可通过 Text() 读取新值。
+        winrt::event_token TextChanged(winrt::delegate<> handler);
+        void TextChanged(winrt::event_token token);
+
         void FontSize(float val);
         float FontSize() const noexcept;
 
@@ -73,6 +77,7 @@ namespace gui
 
         void OnAttached() override;
         void OnDetached() override;
+        void OnPseudoClassChanged(PseudoClass value, bool on) override;
 
         // 鼠标驱动的焦点与拖选
         void OnPointerPressed(PointerArgs &args) override;
@@ -136,6 +141,7 @@ namespace gui
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_placeholderLayout;
         std::wstring m_text;
+        winrt::event<winrt::delegate<>> m_textChanged;
         std::wstring m_placeholder;
         std::wstring m_fontFamily;
         float m_fontSize{ 13.0f * 1.25 };

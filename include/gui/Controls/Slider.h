@@ -72,7 +72,6 @@ namespace gui
         double m_maximum = 100.0;
         double m_value = 0.0;
         double m_stepFrequency = 0.0;
-        bool m_dragging = false;
 
         winrt::event<winrt::delegate<double>> m_valueChanged;
     };

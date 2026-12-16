@@ -2,7 +2,9 @@
 
 #include <gui/Controls/Button.h>
 #include <gui/Controls/Slider.h>
+#include <gui/Controls/SplitContainer.h>
 #include <gui/Controls/TextBlock.h>
+#include <gui/Controls/TextBox.h>
 #include <gui/Controls/ToolTip.h>
 #include <gui/Controls/VirtualListView.h>
 #include <gui/Core/App.h>
@@ -16,9 +18,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <numbers>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -208,13 +212,13 @@ namespace music
             root.FlexDirection(gui::FlexDirection::Row);
             Fill(root, Ink(0x11101C));
 
-            auto stage = Column(12);
-            Grow(*stage);
-            stage->Padding(Padding(30, 26));
+            auto stage = Column(10);
+            stage->Padding(Padding(26, 22));
             stage->AddChild(Header());
             Grow(*m_spectrum);
             m_spectrum->IsHitTestVisible(false);
             stage->AddChild(m_spectrum);
+            stage->AddChild(EqualizerPanel());
             auto caption = Column(6);
             caption->AlignItems(gui::FlexAlign::Center);
             m_title->MaxWidth(Dim::Percent(100));
@@ -224,20 +228,44 @@ namespace music
             stage->AddChild(caption);
             stage->AddChild(Timeline());
             stage->AddChild(Transport());
-            root.AddChild(stage);
-            root.AddChild(Queue());
+            Grow(*m_split);
+            m_split->MinPane1Length(520);
+            m_split->MinPane2Length(300);
+            RECT client{};
+            ::GetClientRect(window.Handle(), &client);
+            m_split->SplitOffset(static_cast<float>(client.right / window.GetScale()) - 344);
+            m_split->Pane1(stage);
+            m_split->Pane2(Queue());
+            root.AddChild(m_split);
             Style(0);
             m_spectrum->Preview();
-            m_progress->IsHitTestVisible(false);
+            m_progress->IsEnabled(false);
 
             window.KeyDown([this](UINT key)
             {
+                if (key == 'F' && (::GetKeyState(VK_CONTROL) & 0x8000))
+                {
+                    m_search->Focus();
+                    m_search->SelectAll();
+                    return;
+                }
+                if (m_search->IsFocused())
+                {
+                    if (key == VK_RETURN)
+                    {
+                        m_search->Blur();
+                        if (!m_visible.empty()) PlayRow(0);
+                    }
+                    return;
+                }
                 switch (key)
                 {
                 case VK_SPACE: Toggle(); break;
                 case VK_LEFT: Step(-1); break;
                 case VK_RIGHT: Step(1); break;
                 case 'O': Choose(); break;
+                case 'E': ToggleEqualizer(); break;
+                case 'L': Favorite(); break;
                 case '1': case '2': case '3': Style(key - '1'); break;
                 }
             });
@@ -264,6 +292,11 @@ namespace music
             auto brand = Label(L"Echo", 26, White, FontWeight::Bold, L"Segoe UI");
             Grow(*brand);
             header->AddChild(brand);
+            m_eqButton = Action(L"均衡器", 72, 32, 13);
+            PaintButton(*m_eqButton, Ink(0x252333), Lilac);
+            ToolTip::Set(*m_eqButton, L"展开或收起均衡器  E");
+            m_eqButton->Click([this] { ToggleEqualizer(); });
+            header->AddChild(m_eqButton);
             header->AddChild(Label(L"频谱", 13, Muted));
             auto tabs = Row(2);
             tabs->Padding(Padding(4, 4));
@@ -271,7 +304,7 @@ namespace music
             constexpr const wchar_t* names[]{ L"流光", L"音柱", L"星环" };
             for (int i = 0; i < 3; ++i)
             {
-                m_tabs[i] = Action(names[i], 63, 31, 13);
+                m_tabs[i] = Action(names[i], 55, 31, 13);
                 m_tabs[i]->Click([this, i] { Style(i); });
                 tabs->AddChild(m_tabs[i]);
             }
@@ -287,6 +320,70 @@ namespace music
                 else PaintButton(*m_tabs[i], Clear, Muted);
             }
             m_spectrum->StyleIndex(selected);
+        }
+
+        void ToggleEqualizer()
+        {
+            const bool show = m_eqPanel->Visibility() == gui::Visibility::Collapsed;
+            m_eqPanel->Visibility(show ? gui::Visibility::Visible : gui::Visibility::Collapsed);
+            PaintButton(*m_eqButton, Ink(show ? 0x51436F : 0x252333), show ? White : Lilac);
+        }
+
+        void Preset(Equalizer gains)
+        {
+            for (size_t i = 0; i < gains.size(); ++i) m_eqSliders[i]->Value(gains[i]);
+        }
+
+        std::shared_ptr<Panel> EqualizerPanel()
+        {
+            m_eqPanel = Column(6);
+            Fill(*m_eqPanel, Ink(0x211F31), 14);
+            m_eqPanel->Padding(Padding(14, 9));
+            auto presets = Row(5);
+            auto heading = Label(L"均衡器", 14, White, FontWeight::SemiBold);
+            Grow(*heading);
+            presets->AddChild(heading);
+            auto add = [&](const wchar_t* name, Equalizer gains)
+            {
+                auto button = Action(name, 62, 26, 12);
+                PaintButton(*button, Ink(0x353149), Lilac, Ink(0x51436F));
+                button->Click([this, gains] { Preset(gains); });
+                presets->AddChild(button);
+            };
+            add(L"低音", { 5, 2, -2, 0 });
+            add(L"人声", { -3, 1, 4, 1 });
+            add(L"明亮", { -2, 0, 2, 5 });
+            add(L"重置", {});
+            m_eqPanel->AddChild(presets);
+            auto bands = Row(8);
+            for (size_t i = 0; i < m_eqSliders.size(); ++i)
+            {
+                auto band = Column();
+                Grow(*band);
+                auto labels = Row(2);
+                auto hz = Label(std::format(L"{} Hz", Frequencies[i]), 11, Muted);
+                Grow(*hz);
+                auto gain = Label(L"0 dB", 11, Lilac);
+                labels->AddChild(hz);
+                labels->AddChild(gain);
+                band->AddChild(labels);
+                auto slider = m_eqSliders[i] = std::make_shared<TrackBar>();
+                slider->MinWidth(Dim::Point(60));
+                slider->Minimum(-8);
+                slider->Maximum(8);
+                slider->StepFrequency(1);
+                slider->ValueChanged([this, i, gain](double value)
+                {
+                    m_gains[i] = static_cast<int>(value);
+                    gain->Text(std::format(L"{} dB", m_gains[i]));
+                    m_eqChanged = true;
+                });
+                band->AddChild(slider);
+                bands->AddChild(band);
+            }
+            m_eqPanel->AddChild(bands);
+            m_eqPanel->Visibility(gui::Visibility::Collapsed);
+            return m_eqPanel;
         }
 
         std::shared_ptr<Panel> Timeline()
@@ -318,6 +415,10 @@ namespace music
                 button->Text(m_repeatOne ? L"单曲循环" : L"列表循环");
             });
             left->AddChild(repeat);
+            m_heart = Action(L"\uEB51", 36, 36, 18, L"收藏或取消收藏当前歌曲  L");
+            m_heart->Click([this] { Favorite(); });
+            left->AddChild(m_heart);
+            UpdateHeart();
             row->AddChild(left);
 
             auto back = Action(L"\uE892", 42, 42, 20, L"上一首  ←");
@@ -361,14 +462,13 @@ namespace music
 
         std::shared_ptr<Panel> Queue()
         {
-            auto queue = Column(16);
+            auto queue = Column(12);
             Fill(*queue, Ink(0x1B1A28));
-            queue->Width(Dim::Point(298));
-            queue->Padding(Padding(18, 26));
+            queue->Padding(Padding(16, 22));
             auto heading = Row(9);
             heading->Height(Dim::Point(39));
             heading->AddChild(Label(L"\uE90B", 19, Lilac, FontWeight::Normal, Icons));
-            auto title = Label(L"播放列表", 19, White, FontWeight::SemiBold);
+            auto title = Label(L"音乐库", 19, White, FontWeight::SemiBold);
             Grow(*title);
             heading->AddChild(title);
             heading->AddChild(m_count);
@@ -380,6 +480,54 @@ namespace music
             ToolTip::Set(*folder, L"选择音乐文件夹（含子文件夹）  O");
             queue->AddChild(folder);
 
+            auto search = Row(6);
+            Fill(*search, Ink(0x12111F), 10);
+            search->Padding(Padding(10, 0));
+            search->AddChild(Label(L"\uE721", 15, Muted, FontWeight::Normal, Icons));
+            Grow(*m_search);
+            m_search->Height(Dim::Point(38));
+            m_search->FontSize(13);
+            m_search->Padding(Padding(2, 6));
+            m_search->Foreground(White);
+            m_search->CaretColor(Lilac);
+            m_search->PlaceholderColor(Muted);
+            m_search->SelectionBgColor(Ink(0x624C94));
+            m_search->Placeholder(L"搜索歌曲或文件夹  Ctrl+F");
+            m_search->TextChanged([this] { Filter(); });
+            search->AddChild(m_search);
+            auto clear = Action(L"\uE711", 24, 24, 12, L"清空搜索");
+            clear->Click([this] { m_search->Text(L""); });
+            search->AddChild(clear);
+            queue->AddChild(search);
+
+            auto tools = Row(5);
+            constexpr const wchar_t* names[]{ L"全部", L"收藏", L"最近" };
+            for (int i = 0; i < 3; ++i)
+            {
+                auto tab = m_filters[i] = Action(names[i], 52, 30, 13);
+                tab->Click([this, i] { SetFilter(i); });
+                tools->AddChild(tab);
+            }
+            auto spacer = Column();
+            Grow(*spacer);
+            tools->AddChild(spacer);
+            auto locate = Action(L"\uE81D", 32, 30, 15, L"定位当前歌曲");
+            locate->Click([this]
+            {
+                m_search->Text(L"");
+                SetFilter(0);
+                if (m_list->SelectedIndex() >= 0) m_list->ScrollToIndex(m_list->SelectedIndex());
+            });
+            tools->AddChild(locate);
+            auto reverse = Action(L"\uE8CB", 32, 30, 16, L"反转列表顺序");
+            reverse->Click([this]
+            {
+                m_reverse = !m_reverse;
+                Filter();
+            });
+            tools->AddChild(reverse);
+            queue->AddChild(tools);
+
             Grow(*m_empty);
             m_empty->JustifyContent(gui::FlexJustify::Center);
             m_empty->AlignItems(gui::FlexAlign::Center);
@@ -389,34 +537,116 @@ namespace music
 
             Grow(*m_list);
             m_list->Visibility(gui::Visibility::Collapsed);
-            m_list->RowHeight(52);
-            m_list->ItemCount([this] { return Count(); });
-            m_list->RenderItem([this](int index, bool)
+            m_list->RowHeight(58);
+            m_list->ItemCount([this] { return static_cast<int>(m_visible.size()); });
+            auto bind = [this](gui::Control& control, int index, bool)
             {
-                const auto& file = m_tracks[index];
+                auto& row = static_cast<Panel&>(control);
+                const auto& file = m_tracks[m_visible[index]];
+                auto& info = static_cast<Panel&>(*row.GetChild(1));
+                static_cast<TextBlock&>(*row.GetChild(0)).Text(std::format(L"{:02}", index + 1));
+                static_cast<TextBlock&>(*info.GetChild(0)).Text(file.stem().wstring());
+                auto ext = file.extension().wstring().substr(1);
+                ::CharUpperBuffW(ext.data(), static_cast<DWORD>(ext.size()));
+                static_cast<TextBlock&>(*info.GetChild(1)).Text(ext + L"   ·   " + file.parent_path().filename().wstring());
+                static_cast<TextBlock&>(*row.GetChild(2)).Text(m_favorites.contains(file) ? L"\uEB52" : L"");
+                ToolTip::Set(row, file.wstring());
+            };
+            m_list->RenderItem([](int, bool)
+            {
                 auto row = Row(9);
-                row->Padding(Padding(9, 0));
+                row->Padding(Padding(12, 0));
                 gui::ControlStyle style;
                 style.normal.Background(Clear);
                 style.pointerOver.Background(Ink(0x302D42));
                 row->Style(std::move(style));
                 row->CornerRadius(8);
-                row->AddChild(Label(std::format(L"{:02}", index + 1), 12, Muted));
-                auto name = Label(file.stem().wstring(), 14);
-                Grow(*name);
-                row->AddChild(name);
-                auto ext = file.extension().wstring().substr(1);
-                ::CharUpperBuffW(ext.data(), static_cast<DWORD>(ext.size()));
-                row->AddChild(Label(ext, 11, Muted));
-                ToolTip::Set(*row, file.wstring());
+                row->AddChild(Label(L"", 12, Muted));
+                auto info = Column(3);
+                Grow(*info);
+                info->IsHitTestVisible(false);
+                info->AddChild(Label(L"", 14));
+                info->AddChild(Label(L"", 11, Muted));
+                row->AddChild(info);
+                row->AddChild(Label(L"", 14, Ink(0xFF91B2), FontWeight::Normal, Icons));
                 return row;
+            }, bind);
+            m_list->SelectionChanged([this](int row)
+            {
+                if (!m_rebinding && row >= 0) PlayRow(row);
             });
-            m_list->SelectionChanged([this](int index) { if (index >= 0) Open(index); });
             queue->AddChild(m_list);
+            SetFilter(0);
             return queue;
         }
 
         int Count() const { return static_cast<int>(m_tracks.size()); }
+
+        void SetFilter(int filter)
+        {
+            m_filter = filter;
+            for (int i = 0; i < 3; ++i)
+                PaintButton(*m_filters[i], i == filter ? Ink(0x51436F) : Clear, i == filter ? White : Muted);
+            Filter();
+        }
+
+        // List rows are transient. Playback and history always refer to the unfiltered library.
+        void Filter(bool resetScroll = true)
+        {
+            m_visible.clear();
+            const auto& query = m_search->Text();
+            auto append = [&](int id)
+            {
+                const auto& file = m_tracks[id];
+                if (m_filter == 1 && !m_favorites.contains(file)) return;
+                if (query.empty() || ::StrStrIW(file.c_str(), query.c_str())) m_visible.push_back(id);
+            };
+            if (m_filter == 2)
+            {
+                for (int id : m_history) append(id);
+            }
+            else
+            {
+                for (int i = 0; i < Count(); ++i) append(i);
+            }
+            if (m_reverse) std::ranges::reverse(m_visible);
+            m_rebinding = true;
+            m_list->SelectedIndex(-1);
+            m_list->Refresh();
+            if (resetScroll) m_list->ScrollOffset(0);
+            Highlight();
+            m_rebinding = false;
+            const bool empty = m_visible.empty();
+            m_list->Visibility(empty ? gui::Visibility::Collapsed : gui::Visibility::Visible);
+            m_empty->Visibility(empty ? gui::Visibility::Visible : gui::Visibility::Collapsed);
+            m_hint->Text(m_folder.empty() ? L"选择文件夹后，歌曲会显示在这里" :
+                !Count() ? L"没有找到支持的歌曲" : !query.empty() ? L"没有匹配的歌曲" :
+                m_filter == 1 ? L"点击播放区的爱心收藏歌曲" : L"还没有播放记录");
+            if (!m_scanning) m_count->Text(std::format(L"{} / {} 首", m_visible.size(), Count()));
+        }
+
+        void Highlight()
+        {
+            auto it = std::ranges::find(m_visible, m_current);
+            m_list->SelectedIndex(it == m_visible.end() ? -1 : static_cast<int>(it - m_visible.begin()));
+        }
+
+        void UpdateHeart()
+        {
+            const bool liked = m_current >= 0 && m_favorites.contains(m_tracks[m_current]);
+            m_heart->Text(liked ? L"\uEB52" : L"\uEB51");
+            PaintButton(*m_heart, Clear, liked ? Ink(0xFF91B2) : Muted);
+            m_heart->IsHitTestVisible(m_current >= 0);
+        }
+
+        void Favorite()
+        {
+            if (m_current < 0) return;
+            const auto& file = m_tracks[m_current];
+            if (!m_favorites.erase(file)) m_favorites.insert(file);
+            UpdateHeart();
+            Filter(false);
+        }
 
         void Choose()
         {
@@ -436,14 +666,14 @@ namespace music
         void SetLibrary(Library tracks)
         {
             Reset();
-            m_list->SelectedIndex(-1);
+            m_current = -1;
+            m_order.clear();
+            m_history.clear();
             m_tracks = std::move(tracks);
-            m_list->ScrollOffset(0);
-            m_list->Refresh();
-            m_list->Visibility(Count() ? gui::Visibility::Visible : gui::Visibility::Collapsed);
-            m_empty->Visibility(Count() ? gui::Visibility::Collapsed : gui::Visibility::Visible);
-            m_hint->Text(L"没有找到支持的歌曲");
-            m_count->Text(std::format(L"{} 首", Count()));
+            m_reverse = false;
+            m_search->Text(L"");
+            SetFilter(0);
+            UpdateHeart();
             m_title->Text(m_folder.has_filename() ? m_folder.filename().wstring() : m_folder.wstring());
             m_detail->Text(Count() ? L"点击列表中的歌曲，或按空格开始播放" : L"请选择其他音乐文件夹");
         }
@@ -458,14 +688,27 @@ namespace music
             m_elapsed->Text(L"00:00");
             m_total->Text(L"00:00");
             m_progress->Value(0);
-            m_progress->IsHitTestVisible(false);
+            m_progress->IsEnabled(false);
             m_seekPending = false;
             m_spectrum->Preview();
+        }
+
+        void PlayRow(int row)
+        {
+            // Freeze the queue so edits to search/history cannot interrupt or reorder playback.
+            m_order = m_visible;
+            m_orderIndex = row;
+            Open(m_order[row]);
         }
 
         void Open(int index)
         {
             Reset();
+            m_current = index;
+            UpdateHeart();
+            m_rebinding = true;
+            Highlight();
+            m_rebinding = false;
             const auto& file = m_tracks[index];
             m_title->Text(file.stem().wstring());
             m_detail->Text(L"正在打开歌曲…");
@@ -475,12 +718,18 @@ namespace music
 
         void Step(int delta)
         {
-            if (!Count()) return;
-            const int current = m_list->SelectedIndex();
-            const int index = current < 0 ? (delta > 0 ? 0 : Count() - 1) : (current + delta + Count()) % Count();
-            if (current == index) Open(index);
-            else m_list->SelectedIndex(index);
-            m_list->ScrollToIndex(index);
+            if (m_order.empty())
+            {
+                if (m_visible.empty()) return;
+                PlayRow(delta < 0 ? static_cast<int>(m_visible.size()) - 1 : 0);
+            }
+            else
+            {
+                const int size = static_cast<int>(m_order.size());
+                m_orderIndex = (m_orderIndex + delta + size) % size;
+                Open(m_order[m_orderIndex]);
+            }
+            if (m_list->SelectedIndex() >= 0) m_list->ScrollToIndex(m_list->SelectedIndex());
         }
 
         void SetPlaying(bool playing)
@@ -488,7 +737,7 @@ namespace music
             m_audio->Play(playing);
             m_playing = playing;
             m_play->Text(playing ? L"\uE769" : L"\uE768");
-            auto& file = m_tracks[m_list->SelectedIndex()];
+            auto& file = m_tracks[m_current];
             m_detail->Text(std::format(L"{}   ·   {}   ·   {}", playing ? L"正在播放" : L"已暂停",
                 file.extension().wstring().substr(1), file.parent_path().filename().wstring()));
         }
@@ -503,8 +752,8 @@ namespace music
             }
             if (!m_audio)
             {
-                if (m_list->SelectedIndex() < 0) Step(1);
-                else Open(m_list->SelectedIndex());
+                if (m_current < 0) Step(1);
+                else Open(m_current);
                 return;
             }
             try { SetPlaying(!m_playing); }
@@ -540,11 +789,22 @@ namespace music
                     load.GetResults();
                     m_progress->Maximum(m_audio->Duration());
                     m_total->Text(Time(m_progress->Maximum()));
-                    m_progress->IsHitTestVisible(true);
+                    m_progress->IsEnabled(true);
                     m_audio->Volume(m_volume->NormalizedValue());
+                    m_audio->SetEqualizer(m_gains);
+                    m_eqChanged = false;
                     SetPlaying(true);
+                    std::erase(m_history, m_current);
+                    m_history.insert(m_history.begin(), m_current);
+                    if (m_history.size() > 100) m_history.pop_back();
+                    if (m_filter == 2) Filter(false);
                 }
                 if (m_audio->Failed()) return Fail(L"音频设备异常，请检查后重新播放");
+                if (m_eqChanged)
+                {
+                    m_audio->SetEqualizer(m_gains);
+                    m_eqChanged = false;
+                }
                 if (m_volumeChanged)
                 {
                     m_audio->Volume(m_volume->NormalizedValue());
@@ -581,6 +841,18 @@ namespace music
         gui::Window& m_window;
         fs::path m_folder;
         Library m_tracks;
+        std::vector<int> m_visible, m_order, m_history;
+        std::set<fs::path> m_favorites;
+        int m_current = -1, m_orderIndex = 0, m_filter = 0;
+        bool m_reverse = false, m_rebinding = false;
+        std::shared_ptr<gui::SplitContainer> m_split = std::make_shared<gui::SplitContainer>();
+        std::shared_ptr<gui::TextBox> m_search = std::make_shared<gui::TextBox>();
+        std::array<std::shared_ptr<Button>, 3> m_filters;
+        std::shared_ptr<Button> m_heart, m_eqButton;
+        std::shared_ptr<Panel> m_eqPanel;
+        std::array<std::shared_ptr<TrackBar>, 4> m_eqSliders;
+        Equalizer m_gains{};
+        bool m_eqChanged = false;
         std::shared_ptr<Library> m_pending;
         IAsyncAction m_scanning{ nullptr }, m_loading{ nullptr };
         std::shared_ptr<Audio> m_audio;
@@ -608,6 +880,19 @@ namespace music
         {
             for (int i = 0; i < 2; ++i) ::SendMessageW(m_window.Handle(), WM_PAINT, 0, 0);
         };
+        auto pointer = [&](gui::Control& control, UINT message, float x, float y)
+        {
+            const auto pt = control.PointToRoot({ x, y });
+            const auto scale = m_window.GetScale();
+            ::SendMessageW(m_window.Handle(), message, message == WM_LBUTTONUP ? 0 : MK_LBUTTON,
+                MAKELPARAM(std::lround(pt.X * scale), std::lround(pt.Y * scale)));
+        };
+        auto click = [&](gui::Control& control)
+        {
+            for (UINT message : { WM_LBUTTONDOWN, WM_LBUTTONUP })
+                pointer(control, message, float(control.ActualWidth() / 2), float(control.ActualHeight() / 2));
+            paint();
+        };
         paint();
         if (m_spectrum->ActualWidth() < 450 || m_spectrum->ActualHeight() < 150 ||
             m_progress->ActualWidth() < 250 || m_play->ActualWidth() < 58) return 1;
@@ -624,17 +909,73 @@ namespace music
 
         m_folder = L"Music";
         Library tracks;
-        for (int i = 0; i < 100; ++i) tracks.emplace_back(std::format(L"测试歌曲 {}.mp3", i));
+        for (int i = 0; i < 2000; ++i) tracks.emplace_back(std::format(L"音乐库/测试歌曲 {:04}.mp3", i));
         SetLibrary(std::move(tracks));
+        paint();
+        const auto initialWidth = m_spectrum->ActualWidth();
+        const float divider = m_split->SplitOffset();
+        pointer(*m_split, WM_LBUTTONDOWN, divider, 122);
+        pointer(*m_split, WM_MOUSEMOVE, divider - 85, 122);
+        pointer(*m_split, WM_LBUTTONUP, divider - 85, 122);
+        paint();
+        if (m_spectrum->ActualWidth() > initialWidth - 80) return 6;
         m_window.SetSize(850, 540);
         paint();
+        if (m_split->Pane2()->ActualWidth() < 299 || m_search->ActualWidth() < 150) return 7;
+        const auto height = m_spectrum->ActualHeight();
+        click(*m_eqButton);
+        if (m_eqPanel->ActualHeight() < 80 || m_spectrum->ActualHeight() >= height ||
+            m_spectrum->ActualHeight() < 75) return 8;
+        Preset({ 5, 2, -2, 0 });
+        if (m_gains != Equalizer{ 5, 2, -2, 0 }) return 9;
+        click(*m_eqSliders[0]);
+        if (m_gains[0] != 0) return 10;
+        click(*m_eqButton);
+        if (std::abs(m_spectrum->ActualHeight() - height) > 1) return 11;
         m_list->ScrollToIndex(80);
         paint();
         if (m_list->Children().empty() || m_list->Children().size() > 20 || m_list->ScrollOffset() < 1 ||
             m_spectrum->ActualHeight() < 130 || m_volume->ActualWidth() < 66) return 4;
+
+        // Model a playing song without needing a sound card or real files.
+        m_current = 80;
+        m_history = { 80, 120 };
+        UpdateHeart();
+        click(*m_heart);
+        click(*m_filters[1]);
+        if (m_visible != std::vector<int>{ 80 } || m_list->SelectedIndex() != 0 || m_loading) return 12;
+        click(*m_filters[2]);
+        if (m_visible != m_history) return 13;
+        click(*m_filters[0]);
+        click(*m_search);
+        ::SendMessageW(m_window.Handle(), WM_KEYDOWN, VK_SPACE, 0);
+        for (wchar_t ch : std::wstring_view(L"歌曲 0120"))
+            ::SendMessageW(m_window.Handle(), WM_CHAR, ch, 0);
+        paint();
+        if (m_visible != std::vector<int>{ 120 } || m_list->SelectedIndex() != -1 || m_loading)
+        {
+            std::fprintf(stderr, "search '%s', focused %d, rows %zu, selected %d, loading %d\n",
+                winrt::to_string(m_search->Text()).c_str(), m_search->IsFocused(), m_visible.size(),
+                m_list->SelectedIndex(), bool(m_loading));
+            return 14;
+        }
+        click(*m_filters[1]);
+        if (m_search->IsFocused() || !m_visible.empty() || !m_list->Children().empty()) return 15;
+        m_search->Text(L"");
+        click(*m_heart);
+        if (!m_visible.empty() || m_current != 80 || m_loading) return 16;
+        SetFilter(0);
+        for (int i = 0; i < 10; ++i)
+        {
+            m_search->Text(i % 2 == 0 ? L"不存在" : L"MP3");
+            paint();
+            m_list->ScrollToIndex(1999);
+            paint();
+            if (m_list->Children().size() > 20 || (i % 2 == 0) != m_visible.empty()) return 17;
+        }
         SetLibrary({});
         paint();
-        return m_list->Children().empty() && !m_progress->IsHitTestVisible() ? 0 : 5;
+        return m_list->Children().empty() && !m_progress->IsEnabled() ? 0 : 5;
     }
 }
 
@@ -662,6 +1003,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int show)
     if (verify)
     {
         int result = player.Verify();
+        if (result) std::fprintf(stderr, "Music player verification failed at check %d\n", result);
         window.Destroy();
         return result;
     }

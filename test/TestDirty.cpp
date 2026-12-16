@@ -18,6 +18,7 @@
 #include <gui/Core/Panel.h>
 #include <gui/Core/Window.h>
 #include <gui/Controls/ScrollView.h>
+#include <gui/Controls/Slider.h>
 #include <gui/Controls/VirtualListView.h>
 #include <gui/Controls/SplitContainer.h>
 #include <gui/Dsl.h>
@@ -372,6 +373,74 @@ namespace
 			check(!list->Children().empty() && list->Children().front()->ActualHeight() > 0.0f &&
 				!listVisual.Brush(), "newly mounted rows get layout without a list surface");
 		}
+
+		root.ClearChildren();
+		auto slider = std::make_shared<gui::Slider>();
+		slider->IsEnabled(false);
+		root.AddChild(slider);
+		host.HandlePaint();
+		check(slider->PseudoClasses() == gui::PseudoClass::Disabled,
+			"disabling before attachment sets the disabled style");
+		slider->IsEnabled(true);
+		check(slider->PseudoClasses() == gui::PseudoClass::None,
+			"enabling does not simulate a hover or press");
+		auto trackPoint = [&](float x) {
+			auto pt = slider->PointToRoot({ x, 12 });
+			return MAKELPARAM(int(pt.X), int(pt.Y));
+		};
+		host.HandleMouseDown(WM_LBUTTONDOWN, trackPoint(15));
+		check(slider->HasPseudoClass(gui::PseudoClass::Pressed), "the slider starts a drag");
+		const double before = slider->Value();
+		slider->IsEnabled(false);
+		slider->IsEnabled(true);
+		host.HandleMouseMove(0, trackPoint(90));
+		check(slider->Value() == before && !slider->HasPseudoClass(gui::PseudoClass::Pressed),
+			"disabling a slider cancels the drag even if the release is missed");
+		host.HandleMouseUp(WM_LBUTTONUP, trackPoint(90));
+		host.HandleMouseDown(WM_LBUTTONDOWN, trackPoint(70));
+		const double dragged = slider->Value();
+		host.HandleCaptureChanged();
+		check(dragged > 0 && slider->Value() == dragged && !slider->HasPseudoClass(gui::PseudoClass::Pressed),
+			"losing mouse capture ends the drag without jumping to zero");
+		host.HandleMouseUp(WM_LBUTTONUP, trackPoint(70));
+		host.HandleMouseMove(0, trackPoint(60));
+		host.HandleMouseDown(WM_LBUTTONDOWN, trackPoint(60));
+		const double recycled = slider->Value();
+		root.ClearChildren();
+		root.AddChild(slider);
+		host.HandlePaint();
+		check(slider->PseudoClasses() == gui::PseudoClass::None, "recycled controls drop hover and press");
+		host.HandleMouseMove(0, trackPoint(100));
+		check(slider->Value() == recycled, "a recycled slider does not resume a stale drag");
+		root.ClearChildren();
+		auto editor = std::make_shared<gui::TextBox>();
+		editor->Width(gui::DimensionValue::Point(160));
+		editor->Height(gui::DimensionValue::Point(32));
+		root.AddChild(editor);
+		host.HandlePaint();
+		int edits = 0;
+		const auto token = editor->TextChanged([&] { ++edits; });
+		editor->Text(L"abc");
+		editor->Text(L"abc");
+		editor->Focus();
+		editor->SelectAll();
+		host.HandleCharInput(L'歌');
+		check(edits == 2 && editor->Text() == L"歌", "replacing a selection publishes only the final text");
+		host.HandleKeyDown(VK_BACK);
+		check(edits == 3 && editor->Text().empty(), "backspace publishes the updated text");
+		editor->TextChanged(token);
+		editor->Text(L"xyz");
+		check(edits == 3, "text change subscriptions can be removed");
+		host.HandleMouseDown(WM_LBUTTONDOWN, MAKELPARAM(280, 100));
+		host.HandleMouseUp(WM_LBUTTONUP, MAKELPARAM(280, 100));
+		host.HandleCharInput(L'!');
+		check(!editor->IsFocused() && editor->Text() == L"xyz",
+			"clicking outside the editor returns keyboard input to the window");
+		editor->Focus();
+		editor->IsEnabled(false);
+		host.HandleCharInput(L'!');
+		check(!editor->IsFocused() && editor->Text() == L"xyz",
+			"disabling a focused editor stops keyboard input");
 
 		host.HandleDestroy();
 		::DestroyWindow(hwnd);

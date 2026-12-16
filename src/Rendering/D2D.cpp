@@ -201,30 +201,36 @@ namespace gui {
     // 合成表面
     //====================================================================
 
-    CompositionGraphicsDevice D2D::GetGraphicsDevice(const Composition::Compositor& comp)
+    CompositionGraphicsDevice D2D::GetGraphicsDevice(const Composition::Compositor& comp, SurfaceBackend backend)
     {
-        if (!comp || !m_devices.d2dDevice) return nullptr;
+        const bool direct3D = backend == SurfaceBackend::Direct3D11;
+        IUnknown* device = direct3D ? static_cast<IUnknown*>(m_devices.d3dDevice.Get())
+                                    : static_cast<IUnknown*>(m_devices.d2dDevice.Get());
+        if (!comp || !device) return nullptr;
 
+        auto& cache = direct3D ? m_d3dGraphicsDevices : m_graphicsDevices;
         void* key = static_cast<void*>(winrt::get_abi(comp));
-        auto it = m_graphicsDevices.find(key);
-        if (it != m_graphicsDevices.end()) return it->second;
+        auto it = cache.find(key);
+        if (it != cache.end()) return it->second;
 
         CompositionGraphicsDevice graphicsDevice{ nullptr };
         auto interop = comp.as<ABI::Windows::UI::Composition::ICompositorInterop>();
         auto hr = interop->CreateGraphicsDevice(
-            m_devices.d2dDevice.Get(),
+            device,
             reinterpret_cast<ABI::Windows::UI::Composition::ICompositionGraphicsDevice**>(winrt::put_abi(graphicsDevice)));
         if (FAILED(hr)) {
+            if (direct3D) winrt::throw_hresult(hr);
             _ASSERT_EXPR(FALSE, L"CreateGraphicsDevice，error");
             return nullptr;
         }
-        m_graphicsDevices.emplace(key, graphicsDevice);
+        cache.emplace(key, graphicsDevice);
         return graphicsDevice;
     }
 
-    Composition::CompositionDrawingSurface D2D::CreateDrawingSurface(const Composition::Compositor& comp, int w, int h)
+    Composition::CompositionDrawingSurface D2D::CreateDrawingSurface(
+        const Composition::Compositor& comp, int w, int h, SurfaceBackend backend)
     {
-        auto graphicsDevice = GetGraphicsDevice(comp);
+        auto graphicsDevice = GetGraphicsDevice(comp, backend);
         if (!graphicsDevice) return nullptr;
         return graphicsDevice.CreateDrawingSurface2(
             winrt::Windows::Graphics::SizeInt32{ w, h },
