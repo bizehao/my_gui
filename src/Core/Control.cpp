@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <iomanip>
 #include <sstream>
 #include <typeinfo>
@@ -482,12 +483,62 @@ namespace gui
 			}
 			return s;
 		}
+
+		std::wstring DbgColor(Color c)
+		{
+			wchar_t buf[16]{};
+			swprintf_s(buf, L"#%02X%02X%02X%02X", c.A, c.R, c.G, c.B);
+			return buf;
+		}
+
+		/// 当前实际生效的样式状态（按 Disabled > Pressed > PointerOver 优先级）
+		std::wstring DbgActiveState(PseudoClass pc)
+		{
+			if (PseudoClassContains(pc, PseudoClass::Disabled)) return L"Disabled";
+			if (PseudoClassContains(pc, PseudoClass::Pressed)) return L"Pressed";
+			if (PseudoClassContains(pc, PseudoClass::PointerOver)) return L"PointerOver";
+			return L"Normal";
+		}
+
+		std::wstring DbgOverflow(Overflow v)
+		{
+			switch (v)
+			{
+			case Overflow::Hidden: return L"Hidden";
+			case Overflow::Scroll: return L"Scroll";
+			case Overflow::Visible:
+			default: return L"Visible";
+			}
+		}
+
+		std::wstring DbgBoxSizing(BoxSizing v)
+		{
+			return v == BoxSizing::ContentBox ? L"ContentBox" : L"BorderBox";
+		}
+
+		std::wstring DbgDisplay(DisplayMode v)
+		{
+			switch (v)
+			{
+			case DisplayMode::None: return L"None";
+			case DisplayMode::Contents: return L"Contents";
+			case DisplayMode::Flex:
+			default: return L"Flex";
+			}
+		}
+
+		/// Yoga 计算值：未计算时返回 NaN，格式化后原样显示，便于识别未布局的节点
+		std::wstring DbgYogaEdge(YGNodeRef node, YGEdge edge, bool border)
+		{
+			return DbgFmt(border ? YGNodeLayoutGetBorder(node, edge)
+				: YGNodeLayoutGetPadding(node, edge));
+		}
 	} // namespace
 
 	std::wstring Control::DebugInfo() const
 	{
 		std::wstring text;
-		text.reserve(1024);
+		text.reserve(2048);
 
 		text += L"Type: " + DbgTypeName(*this) + L"\n";
 		const std::wstring name = Name();
@@ -495,19 +546,47 @@ namespace gui
 		{
 			text += L"Name: " + name + L"\n";
 		}
+		if (Control* parent = Parent())
+		{
+			std::wstring parentLabel = DbgTypeName(*parent);
+			if (!parent->Name().empty())
+			{
+				parentLabel += L" 「" + parent->Name() + L"」";
+			}
+			text += L"Parent: " + parentLabel + L"\n";
+		}
 
 		text += L"\n--- Layout ---\n";
 		text += L"ActualSize:   " + DbgFmt(ActualWidth()) + L" x " + DbgFmt(ActualHeight()) + L"\n";
 		text += L"ActualOffset: " + DbgFmt(ActualOffset().X) + L", " + DbgFmt(ActualOffset().Y) + L"\n";
+		const Point rootOrigin = PointToRoot(Point{ 0.0f, 0.0f });
+		text += L"RootOffset:   " + DbgFmt(rootOrigin.X) + L", " + DbgFmt(rootOrigin.Y) + L"\n";
+		if (IsAttached())
+		{
+			const Rect screen = Bound();
+			text += L"ScreenRect:   " + DbgFmt(screen.X) + L", " + DbgFmt(screen.Y) + L"  "
+				+ DbgFmt(screen.Width) + L" x " + DbgFmt(screen.Height) + L" (px)\n";
+		}
 		text += L"LayoutSlotSize:  " + DbgFmt(LayoutSlotSize().Width) + L" x " + DbgFmt(LayoutSlotSize().Height) + L"\n";
 		const Size cs = ContentSize();
 		text += L"ContentSize:  " + DbgFmt(cs.Width) + L" x " + DbgFmt(cs.Height) + L"\n";
+		text += L"DpiScale:     " + DbgFmt(DpiScale()) + L"\n";
+		text += L"ScrollOffset: " + DbgFmt(m_scrollOffset.X) + L", " + DbgFmt(m_scrollOffset.Y) + L"\n";
+
+		text += L"\n--- Constraints ---\n";
+		text += L"Width/Height:    " + DbgDim(Width()) + L" / " + DbgDim(Height()) + L"\n";
+		text += L"MinWidth/Height: " + DbgDim(MinWidth()) + L" / " + DbgDim(MinHeight()) + L"\n";
+		text += L"MaxWidth/Height: " + DbgDim(MaxWidth()) + L" / " + DbgDim(MaxHeight()) + L"\n";
+		const double ratio = AspectRatio();
+		text += L"AspectRatio:     " + (std::isnan(ratio) ? std::wstring(L"None") : DbgFmt(ratio)) + L"\n";
 
 		text += L"\n--- State ---\n";
 		text += L"PseudoClasses:    " + DbgPseudo(PseudoClasses()) + L"\n";
 		text += L"Visibility:       " + DbgVisibility(Visibility()) + L"\n";
 		text += L"IsEnabled:        " + DbgBool(IsEnabled()) + L"\n";
 		text += L"IsHitTestVisible: " + DbgBool(IsHitTestVisible()) + L"\n";
+		text += L"RenderDirty:      " + DbgBool(IsRenderDirty()) + L"\n";
+		text += L"SubtreeDirty:     " + DbgBool(IsRenderSubtreeDirty()) + L"\n";
 
 		text += L"\n--- Box ---\n";
 		text += L"Margin:          " + DbgDimThk(Margin()) + L"\n";
@@ -522,6 +601,33 @@ namespace gui
 		text += L"FlexShrink: " + DbgFmt(FlexShrink()) + L"\n";
 		text += L"FlexBasis:  " + DbgDim(FlexBasis()) + L"\n";
 		text += L"AlignSelf:  " + DbgAlign(AlignSelf()) + L"\n";
+
+		text += L"\n--- Visual ---\n";
+		text += L"ZIndex:    " + std::to_wstring(ZIndex()) + L"\n";
+		std::wstring display = DbgDisplay(Display());
+		if (EffectiveDisplay() != Display())
+		{
+			display += L" → " + DbgDisplay(EffectiveDisplay());
+		}
+		text += L"Display:   " + display + L"\n";
+		text += L"Overflow:  " + DbgOverflow(Overflow()) + L"\n";
+		text += L"BoxSizing: " + DbgBoxSizing(BoxSizing()) + L"\n";
+		text += L"HasStyle:  " + DbgBool(HasStyle()) + L"\n";
+
+		text += L"\n--- Resolved Style ---\n";
+		text += L"ActiveState: " + DbgActiveState(PseudoClasses()) + L"\n";
+		text += L"Background:  " + DbgColor(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor)) + L"\n";
+		text += L"BorderColor: " + DbgColor(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor)) + L"\n";
+		text += L"Opacity:     " + DbgFmt(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity)) + L"\n";
+
+		text += L"\n--- Yoga ---\n";
+		YGNodeRef yoga = const_cast<Control*>(this)->YogaNode();
+		text += L"Computed: " + DbgFmt(YGNodeLayoutGetWidth(yoga)) + L" x " + DbgFmt(YGNodeLayoutGetHeight(yoga)) + L"\n";
+		text += L"Position: " + DbgFmt(YGNodeLayoutGetLeft(yoga)) + L", " + DbgFmt(YGNodeLayoutGetTop(yoga)) + L"\n";
+		text += L"Padding:  [" + DbgYogaEdge(yoga, YGEdgeLeft, false) + L", " + DbgYogaEdge(yoga, YGEdgeTop, false)
+			+ L", " + DbgYogaEdge(yoga, YGEdgeRight, false) + L", " + DbgYogaEdge(yoga, YGEdgeBottom, false) + L"]\n";
+		text += L"Border:   [" + DbgYogaEdge(yoga, YGEdgeLeft, true) + L", " + DbgYogaEdge(yoga, YGEdgeTop, true)
+			+ L", " + DbgYogaEdge(yoga, YGEdgeRight, true) + L", " + DbgYogaEdge(yoga, YGEdgeBottom, true) + L"]\n";
 
 		text += L"\n--- Local Properties ---\n";
 		text += DebugProperties();

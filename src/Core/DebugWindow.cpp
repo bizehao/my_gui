@@ -4,6 +4,7 @@
 #include "gui/Core/ContentControl.h"
 #include "gui/Core/Control.h"
 #include "gui/Core/Window.h"
+#include "gui/Controls/Button.h"
 #include "gui/Controls/ScrollView.h"
 #include "gui/Controls/TextBlock.h"
 #include "gui/Controls/TreeView.h"
@@ -13,6 +14,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <typeinfo>
 #include <unordered_set>
@@ -25,11 +27,41 @@ namespace gui
 	{
 		constexpr float kWindowWidth = 460.f;
 		constexpr float kWindowHeight = 720.f;
+		constexpr float kToolbarHeight = 44.f;
 		constexpr UINT_PTR kRefreshTimerId = 4001;
 		constexpr const wchar_t* kHintText =
 			L"左侧为当前窗口的控件树；点击节点或按住 Alt 悬浮控件，即可在此查看属性。";
 
-		/// 把 typeid 名（MSVC: "class gui::Button"）整理成 "Button"，并附上 Name（若有）和子节点数
+		/// 把文本放进剪贴板（CF_UNICODETEXT）；失败时静默忽略
+		void CopyText(const std::wstring& text)
+		{
+			if (!::OpenClipboard(nullptr))
+			{
+				return;
+			}
+			::EmptyClipboard();
+			const std::size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+			if (HGLOBAL handle = ::GlobalAlloc(GMEM_MOVEABLE, bytes))
+			{
+				if (void* dst = ::GlobalLock(handle))
+				{
+					std::memcpy(dst, text.c_str(), bytes);
+					::GlobalUnlock(handle);
+					if (::SetClipboardData(CF_UNICODETEXT, handle) != nullptr)
+					{
+						handle = nullptr; // 所有权已交给系统
+					}
+				}
+				if (handle != nullptr)
+				{
+					::GlobalFree(handle);
+				}
+			}
+			::CloseClipboard();
+		}
+
+		/// 把 typeid 名（MSVC: "class gui::Button"）整理成 "Button"，并附上 Name、
+		/// 子节点数与状态标记
 		std::wstring ControlLabel(Control* ctl)
 		{
 			std::string raw = typeid(*ctl).name();
@@ -62,6 +94,14 @@ namespace gui
 			{
 				label += L" (" + std::to_wstring(childCount) + L")";
 			}
+			if (ctl->Visibility() == Visibility::Collapsed)
+			{
+				label += L" [Collapsed]";
+			}
+			if (!ctl->IsEnabled())
+			{
+				label += L" [Disabled]";
+			}
 			return label;
 		}
 
@@ -87,8 +127,10 @@ namespace gui
 			return node;
 		}
 
-		/// 比较「当前树节点」与「实时控件子树」是否结构一致（按 Control* 身份 + 子节点数）
-		bool SameSubtree(Control* ctl, gui::TreeViewNode* node, const NodeMap& byNode)
+		/// 比较「当前树节点」与「实时控件子树」（按 Control* 身份 + 子节点数）。
+		/// 结构一致时顺带刷新节点标签——文本内容、实际尺寸、可见性会随交互变化而
+		/// 结构不变；标签变化只会重绑可见行，不会重置树的滚动位置。
+		bool SyncSubtree(Control* ctl, gui::TreeViewNode* node, const NodeMap& byNode)
 		{
 			if (!node)
 			{
@@ -105,7 +147,8 @@ namespace gui
 				return false;
 			}
 			int liveCount = 0;
-			if (auto* cc = dynamic_cast<ContentControl*>(ctl))
+			auto* cc = dynamic_cast<ContentControl*>(ctl);
+			if (cc)
 			{
 				liveCount = static_cast<int>(cc->Children().size());
 			}
@@ -113,12 +156,19 @@ namespace gui
 			{
 				return false;
 			}
-			if (auto* cc = dynamic_cast<ContentControl*>(ctl))
+
+			const std::wstring label = ControlLabel(ctl);
+			if (node->Text() != label)
+			{
+				node->Text(label);
+			}
+
+			if (cc)
 			{
 				int i = 0;
 				for (const auto& child : cc->Children())
 				{
-					if (!SameSubtree(child.get(), node->Children()[i].get(), byNode))
+					if (!SyncSubtree(child.get(), node->Children()[i].get(), byNode))
 					{
 						return false;
 					}
@@ -214,13 +264,14 @@ namespace gui
 		::SetWindowPos(m_window->Handle(), HWND_TOPMOST, 0, 0, 0, 0,
 			SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
-		// 内容：根面板 → 白底容器 → SplitContainer（上：控件树；下：详情，中间分隔条可拖动调整高度）
+		// 内容：根面板 → 白底容器 → 工具条 + SplitContainer（上：控件树；下：详情，中间分隔条可拖动调整高度）
 		auto tree = TreeView_().RowHeight(28).Indent(20);
 		m_tree = tree.self;
 		m_tree->SelectionChanged([this](gui::TreeViewNode* node) { OnNodeSelected(node); });
 
 		auto details = Text_(kHintText).FontSize(12).Foreground("#FF111827");
 		m_text = details.self;
+		m_contentText = kHintText;
 
 		auto detailsScroll = ScrollView_()
 			.Width(DimensionValue::Percent(100))
@@ -230,11 +281,36 @@ namespace gui
 			.Content(details);
 		m_scroll = detailsScroll.self;
 
+		// 工具条：立即刷新 / 批量展开折叠 / 复制当前属性文本（便于贴给他人排查）
+		auto toolbar = Flex_(gui::FlexDirection::Row, 8)
+			.Height(kToolbarHeight)
+			.Padding(6)
+			.AlignItems(gui::FlexAlign::Center)
+			.Background("#FFF3F4F6")
+			.Children({
+				Button_(L"刷新").FontSize(12).OnClick([this]() {
+					RebuildTree();
+					RefreshDetails();
+					}),
+				Button_(L"展开").FontSize(12).OnClick([this]() {
+					if (m_tree) m_tree->ExpandAll();
+					}),
+				Button_(L"折叠").FontSize(12).OnClick([this]() {
+					if (m_tree) m_tree->CollapseAll();
+					}),
+				Button_(L"复制").FontSize(12).OnClick([this]() {
+					CopyText(m_contentText);
+					}),
+				Button_(L"取消选中").FontSize(12).OnClick([this]() {
+					if (m_tree) m_tree->SelectedNode(nullptr);
+					}),
+			});
+
 		// 主方向尺寸由 SplitContainer 接管，不再给 tree / detailsScroll 设固定高度。
 		// 初始给详情区留 240（与改造前一致），两栏各保留 120 的最小高度。
 		auto split = SplitContainer_()
 			.Direction(gui::Orientation::Vertical)
-			.SplitOffset(kWindowHeight - 240.0f)
+			.SplitOffset(kWindowHeight - kToolbarHeight - 240.0f)
 			.MinPane1Length(120.0f)
 			.MinPane2Length(120.0f)
 			.Pane1(tree.self)
@@ -244,7 +320,7 @@ namespace gui
 			.Background("#FFFFFFFF")
 			.Width(DimensionValue::Percent(100))
 			.Height(DimensionValue::Percent(100))
-			.Children({ FlexItem(split).Grow(1) });
+			.Children({ FlexItem(toolbar), FlexItem(split).Grow(1) });
 
 		m_window->RootPanel()->AddChild(bg);
 
@@ -360,6 +436,7 @@ namespace gui
 			}
 		}
 		RebuildTree();
+		RefreshDetails();
 	}
 
 	void DebugWindow::SetInspectedRoot(Control* root)
@@ -415,11 +492,33 @@ namespace gui
 		{
 			return;
 		}
+		m_contentText = text;
 		m_text->Text(text);
 		if (m_scroll)
 		{
 			m_scroll->ScrollTo(0.0f, 0.0f);
 		}
+	}
+
+	void DebugWindow::RefreshDetails()
+	{
+		if (!m_text)
+		{
+			return;
+		}
+		auto ctl = m_selectedControl.lock();
+		if (!ctl)
+		{
+			return; // 没有选中控件（或已被释放）：保留当前显示内容
+		}
+		std::wstring text = ctl->DebugInfo();
+		if (text == m_contentText)
+		{
+			return; // 内容未变：不重设，避免无谓重排版
+		}
+		// 实时刷新保留滚动位置，方便观察布局 / 状态变化
+		m_contentText = std::move(text);
+		m_text->Text(m_contentText);
 	}
 
 	void DebugWindow::OnNodeSelected(gui::TreeViewNode* node)
@@ -470,7 +569,7 @@ namespace gui
 
 		// 结构未变则跳过，保留展开 / 选择 / 滚动状态
 		const auto& curRoots = m_tree->Roots();
-		if (!curRoots.empty() && SameSubtree(root.get(), curRoots[0].get(), m_controlByNode))
+		if (!curRoots.empty() && SyncSubtree(root.get(), curRoots[0].get(), m_controlByNode))
 		{
 			return;
 		}

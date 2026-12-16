@@ -86,34 +86,78 @@ namespace gui
     {
         if (m_hWnd != nullptr) return -1;
 
-        // thunk 初始化（CDialogImpl::DoModal 里会做，这里自己调）
-        BOOL ok = this->m_thunk.Init(nullptr, nullptr);
-        if (!ok)
+        // 不用 DialogBoxIndirectParam：它的内部消息循环会把发给对话框自身的
+        // WM_CHAR 交给 IsDialogMessage 处理，后者会直接吞掉字符消息，
+        // 导致自绘输入控件（TextBox）在对话框里永远收不到字符。
+        // 这里非模态创建后自己跑模态循环，只把非字符消息交给对话框管理器。
+        m_modal = true;
+        m_modalResult = 0;
+        if (!Create(parent, initParam))
         {
-            ::SetLastError(ERROR_OUTOFMEMORY);
+            m_modal = false;
             return -1;
         }
-        _AtlWinModule.AddCreateWndData(&this->m_thunk.cd, this);
 
-        m_modal = true;
-        m_destroyed = false;
-        auto tmpl = BuildDialogTemplate();
+        ::ShowWindow(m_hWnd, SW_SHOW);
+        ::UpdateWindow(m_hWnd);
 
-        INT_PTR ret = ::DialogBoxIndirectParamW(
-            _AtlBaseModule.GetResourceInstance(),
-            reinterpret_cast<LPCDLGTEMPLATEW>(tmpl.data()),
-            parent,
-            (DLGPROC)&Dialog::StartDialogProc,
-            initParam);
+        // 模态语义：禁用所有者窗口
+        HWND owner = parent ? parent : ::GetWindow(m_hWnd, GW_OWNER);
+        if (owner)
+        {
+            ::EnableWindow(owner, FALSE);
+        }
 
+        bool quitReceived = false;
+        MSG msg{};
+        while (!m_destroyed && ::IsWindow(m_hWnd))
+        {
+            const BOOL got = ::GetMessageW(&msg, nullptr, 0, 0);
+            if (got == 0)
+            {
+                // 模态期间收到 WM_QUIT：关掉对话框，循环结束后再把退出消息投回去
+                quitReceived = true;
+                ::DestroyWindow(m_hWnd);
+                break;
+            }
+            if (got == -1) break;
+
+            // 字符消息绕开对话框管理器，直接分发到焦点窗口（即对话框自身）；
+            // 其余消息仍交给 IsDialogMessage 处理 Tab / Enter / ESC 等默认行为。
+            const bool charMsg = msg.message == WM_CHAR || msg.message == WM_IME_CHAR;
+            if (!charMsg && ::IsDialogMessageW(m_hWnd, &msg))
+            {
+                continue;
+            }
+
+            ::TranslateMessage(&msg);
+            ::DispatchMessageW(&msg);
+        }
+
+        if (owner)
+        {
+            ::EnableWindow(owner, TRUE);
+            if (::IsWindow(owner))
+            {
+                ::SetActiveWindow(owner);
+            }
+        }
+
+        const INT_PTR result = m_modalResult;
         m_modal = false;
-        return ret;
+        if (quitReceived)
+        {
+            ::PostQuitMessage(static_cast<int>(msg.wParam));
+        }
+        return result;
     }
 
     BOOL Dialog::EndDialog(int nRetCode)
     {
-        if (!m_hWnd || !m_modal) return FALSE;
-        return ::EndDialog(m_hWnd, nRetCode);
+        if (!m_hWnd) return FALSE;
+        if (!m_modal) return FALSE;
+        m_modalResult = nRetCode;
+        return ::DestroyWindow(m_hWnd);
     }
 
     HWND Dialog::Create(HWND parent, LPARAM initParam)
@@ -420,10 +464,29 @@ namespace gui
         return 0;
     }
 
+    LRESULT Dialog::OnActivateMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled)
+    {
+        bHandled = FALSE;
+        // 对话框没有原生子控件，DefDlgProc 不会把键盘焦点设到任何窗口上，
+        // 结果为焦点为 NULL：WM_KEYDOWN 还能收到，但 TranslateMessage 生成的
+        // WM_CHAR 没有焦点窗口投递，字符会被丢掉。激活时补上焦点。
+        if (LOWORD(wParam) != WA_INACTIVE && ::GetFocus() == nullptr)
+        {
+            ::SetFocus(m_hWnd);
+        }
+        return 0;
+    }
+
     LRESULT Dialog::OnKillFocusMsg(UINT, WPARAM, LPARAM, BOOL &bHandled)
     {
         // 宿主失焦：键盘目标一并失焦，清光标 / 关闪烁；默认焦点处理照常进行
         bHandled = FALSE;
+        // 激活过程中焦点可能被对话框管理器重置一次又回到本窗口（GetFocus 仍是自己），
+        // 这种抖动不该让正在编辑的控件失焦，否则对话框一打开输入框就“假聚焦”。
+        if (::GetFocus() == m_hWnd)
+        {
+            return 0;
+        }
         m_host.HandleHostBlur();
         return 0;
     }
@@ -441,7 +504,7 @@ namespace gui
             if (id == IDOK)
             {
                 if (m_modal)
-                    ::EndDialog(m_hWnd, IDOK);
+                    EndDialog(IDOK);
                 else
                     ::DestroyWindow(m_hWnd);
             }
@@ -489,7 +552,7 @@ namespace gui
     {
         // 默认：模态 EndDialog(IDCANCEL)，非模态 DestroyWindow
         if (m_modal)
-            ::EndDialog(m_hWnd, IDCANCEL);
+            EndDialog(IDCANCEL);
         else
             ::DestroyWindow(m_hWnd);
         return TRUE;

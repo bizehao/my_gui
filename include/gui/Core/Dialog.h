@@ -139,6 +139,7 @@ namespace gui
             MESSAGE_HANDLER(WM_SYSKEYUP,    OnSysKeyUpMsg)
             MESSAGE_HANDLER(WM_CHAR,        OnCharMsg)
             MESSAGE_HANDLER(WM_IME_STARTCOMPOSITION, OnImeStartMsg)
+            MESSAGE_HANDLER(WM_ACTIVATE,    OnActivateMsg)
             MESSAGE_HANDLER(WM_KILLFOCUS,   OnKillFocusMsg)
             MESSAGE_HANDLER(WM_COMMAND,     OnCommandMsg)
             MESSAGE_HANDLER(WM_CLOSE,       OnCloseMsg)
@@ -164,6 +165,7 @@ namespace gui
         LRESULT OnSysKeyUpMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
         LRESULT OnCharMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
         LRESULT OnImeStartMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
+        LRESULT OnActivateMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnKillFocusMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnCommandMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
         LRESULT OnCloseMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
@@ -177,6 +179,8 @@ namespace gui
         int m_width;
         int m_height;
         bool m_modal = false;    // 当前是否处于模态
+        /// 模态循环的返回值（EndDialog 写入，DoModal 返回）
+        INT_PTR m_modalResult = 0;
         bool m_destroyed = false;
         /// 已向系统注册 WM_MOUSELEAVE 跟踪（每次离开后需要重新注册）
         bool m_trackingMouseLeave = false;

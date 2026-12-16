@@ -54,6 +54,8 @@ namespace gui
 		void RebuildTree();
 		void OnNodeSelected(TreeViewNode* node);
 		void OnRefreshTick();
+		/// 按当前选中控件重算属性文本；内容未变化时不重设，避免无谓重排版
+		void RefreshDetails();
 		void StartRefreshTimer();
 		void StopRefreshTimer();
 
@@ -61,6 +63,8 @@ namespace gui
 		std::shared_ptr<TreeView> m_tree;
 		std::shared_ptr<ScrollView> m_scroll;
 		std::shared_ptr<TextBlock> m_text;
+		/// 详情面板当前显示的文本（用于判断实时刷新是否需要更新）
+		std::wstring m_contentText;
 		std::function<void()> m_onClose;
 		winrt::event_token m_destroyToken{};
 		winrt::event_token m_timerToken{};
