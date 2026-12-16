@@ -475,6 +475,7 @@ namespace gui
 		friend class Popup; // 弹窗需要取锚点所在宿主（m_uiHost）后转交给 CompositionHost
 		friend class ScrollView; // 滚动容器直接给内容子元素施加视觉平移
 		friend class VirtualListView; // 虚拟列表按滚动偏移平移已挂载的项（只动视觉，不重排）
+		friend class TreeView; // 虚拟化树按滚动偏移平移已挂载的行（只动视觉，不重排）
 
 		UiHost* m_uiHost = nullptr;
 		// 控件视觉。用 ShapeVisual 而不是 SpriteVisual：底色和边框是合成层图元，

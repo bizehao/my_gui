@@ -419,6 +419,23 @@ namespace gui::ui
 		TreeViewNode& RowHeight(float v) { self->RowHeight(v); return *this; }
 		TreeViewNode& Indent(float v) { self->Indent(v); return *this; }
 
+		/// renderNode：节点 → 该行的视觉对象（可用 DSL 构建）
+		TreeViewNode& RenderNode(
+			std::function<std::shared_ptr<gui::Control>(gui::TreeViewNode&, int, bool)> renderer)
+		{
+			self->RenderNode(std::move(renderer));
+			return *this;
+		}
+
+		/// renderNode + bindNode：启用行复用
+		TreeViewNode& RenderNode(
+			std::function<std::shared_ptr<gui::Control>(gui::TreeViewNode&, int, bool)> create,
+			std::function<void(gui::Control&, gui::TreeViewNode&, int, bool)> bind)
+		{
+			self->RenderNode(std::move(create), std::move(bind));
+			return *this;
+		}
+
 		TreeViewNode& Roots(std::initializer_list<std::shared_ptr<gui::TreeViewNode>> roots)
 		{
 			self->SetRoots(std::vector<std::shared_ptr<gui::TreeViewNode>>(roots));
