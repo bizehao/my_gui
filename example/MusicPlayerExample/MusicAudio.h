@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 
 namespace music
 {
@@ -16,6 +17,30 @@ namespace music
     using Equalizer = std::array<int, 4>; // Gain in dB
     inline constexpr Equalizer Frequencies{ 100, 500, 2000, 8000 };
     Bands Analyze(const Samples& samples, unsigned sampleRate);
+
+    // A lifetime-scoped monitor of the Windows default playback endpoint.
+    class SystemAudio
+    {
+    public:
+        struct Frame
+        {
+            Bands bands{};
+            std::wstring device;
+            HRESULT status = S_FALSE;
+        };
+        // Called from the UI timer. The first read starts the worker.
+        Frame Read();
+
+    private:
+        void Run(std::stop_token stop);
+        void Capture(std::stop_token stop);
+        std::mutex m_mutex;
+        Samples m_samples{};
+        std::wstring m_device;
+        HRESULT m_status = S_FALSE;
+        uint64_t m_lastPacket = 0;
+        std::jthread m_worker; // Stop and join before destroying the shared data.
+    };
 
     // One session per song. Only the UI starts a successfully opened, still-current session.
     class Audio

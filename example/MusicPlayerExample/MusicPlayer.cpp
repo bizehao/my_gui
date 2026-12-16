@@ -246,16 +246,18 @@ namespace music
             m_depth->IsHitTestVisible(false);
             m_depth->Visibility(gui::Visibility::Collapsed);
             stage->AddChild(m_depth);
-            stage->AddChild(EqualizerPanel());
+            m_localControls->AddChild(EqualizerPanel());
             auto caption = Column(6);
             caption->AlignItems(gui::FlexAlign::Center);
             m_title->MaxWidth(Dim::Percent(100));
             m_detail->MaxWidth(Dim::Percent(100));
             caption->AddChild(m_title);
             caption->AddChild(m_detail);
-            stage->AddChild(caption);
-            stage->AddChild(Timeline());
-            stage->AddChild(Transport());
+            m_localControls->AddChild(caption);
+            m_localControls->AddChild(Timeline());
+            m_localControls->AddChild(Transport());
+            stage->AddChild(m_localControls);
+            stage->AddChild(MonitorPanel());
             Grow(*m_split);
             m_split->MinPane1Length(520);
             m_split->MinPane2Length(300);
@@ -266,7 +268,7 @@ namespace music
             m_split->Pane2(Queue());
             root.AddChild(m_split);
             Style(0);
-            m_spectrum->Preview();
+            Preview();
             m_progress->IsEnabled(false);
 
             window.KeyDown([this](UINT key)
@@ -289,11 +291,12 @@ namespace music
                 switch (key)
                 {
                 case VK_SPACE: Toggle(); break;
-                case VK_LEFT: Step(-1); break;
-                case VK_RIGHT: Step(1); break;
+                case VK_LEFT: if (!m_systemMode) Step(-1); break;
+                case VK_RIGHT: if (!m_systemMode) Step(1); break;
+                case 'S': SystemMode(!m_systemMode); break;
                 case 'O': Choose(); break;
-                case 'E': ToggleEqualizer(); break;
-                case 'L': Favorite(); break;
+                case 'E': if (!m_systemMode) ToggleEqualizer(); break;
+                case 'L': if (!m_systemMode) Favorite(); break;
                 default:
                     const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
                     for (int i = 0; i < StyleCount; ++i)
@@ -310,7 +313,7 @@ namespace music
     private:
         std::shared_ptr<Panel> Header()
         {
-            auto header = Row(10);
+            auto header = Row(6);
             auto logo = Row(3);
             for (float height : { 11.f, 23.f, 32.f, 18.f, 10.f })
             {
@@ -324,13 +327,26 @@ namespace music
             auto brand = Label(L"Echo", 26, White, FontWeight::Bold, L"Segoe UI");
             Grow(*brand);
             header->AddChild(brand);
-            m_eqButton = Action(L"均衡器", 72, 32, 13);
+            auto sources = Row(2);
+            Fill(*sources, Ink(0x252333), 18);
+            sources->Padding(Padding(3, 3));
+            m_localButton = Action(L"本地播放", 68, 28, 12);
+            m_systemButton = Action(L"系统声音", 68, 28, 12);
+            PaintButton(*m_localButton, Ink(0x51436F), White, Ink(0x635384));
+            PaintButton(*m_systemButton, Clear, Muted);
+            m_localButton->Click([this] { SystemMode(false); });
+            m_systemButton->Click([this] { SystemMode(true); });
+            ToolTip::Set(*m_localButton, L"使用本地歌曲的频谱  S");
+            ToolTip::Set(*m_systemButton, L"暂停本地歌曲，监听默认输出设备上的所有声音  S");
+            sources->AddChild(m_localButton);
+            sources->AddChild(m_systemButton);
+            header->AddChild(sources);
+            m_eqButton = Action(L"均衡器", 62, 32, 13);
             PaintButton(*m_eqButton, Ink(0x252333), Lilac);
             ToolTip::Set(*m_eqButton, L"展开或收起均衡器  E");
             m_eqButton->Click([this] { ToggleEqualizer(); });
             header->AddChild(m_eqButton);
-            header->AddChild(Label(L"频谱", 13, Muted));
-            m_styleButton = Action(L"", 162, 34, 13);
+            m_styleButton = Action(L"", 144, 34, 13);
             PaintButton(*m_styleButton, Ink(0x39314F), Lilac, Ink(0x51436F));
             m_styleButton->Click([this] { m_styleMenu->Toggle(*m_styleButton); });
             header->AddChild(m_styleButton);
@@ -359,6 +375,108 @@ namespace music
             m_styleMenu->Content(menu);
             m_styleMenu->Offset(0, 8);
             return header;
+        }
+
+        std::shared_ptr<Panel> MonitorPanel()
+        {
+            Fill(*m_monitorPanel, Ink(0x211F31), 14);
+            m_monitorPanel->Padding(Padding(16, 14));
+            auto info = Column(5);
+            Grow(*info);
+            m_device->MaxWidth(Dim::Percent(100));
+            info->AddChild(m_signal);
+            info->AddChild(m_device);
+            m_monitorPanel->AddChild(info);
+            m_listen = Action(L"暂停监听", 98, 36, 13);
+            PaintButton(*m_listen, Ink(0x51436F), White, Ink(0x635384));
+            ToolTip::Set(*m_listen, L"暂停或继续频谱监听，不控制其他应用的播放  空格");
+            m_listen->Click([this] { Toggle(); });
+            m_monitorPanel->AddChild(m_listen);
+            m_monitorPanel->Visibility(gui::Visibility::Collapsed);
+            return m_monitorPanel;
+        }
+
+        void Listen(bool enable)
+        {
+            if (enable)
+            {
+                m_monitor = std::make_unique<SystemAudio>();
+                m_started = GetTickCount64();
+                m_lastSound = 0;
+                m_signal->Text(L"正在连接系统声音…");
+                m_device->Text(L"默认输出设备");
+                m_spectrum->ClearHistory();
+                m_spectrumTime = 0;
+                SyncDepth();
+            }
+            else
+            {
+                m_monitor.reset();
+                m_signal->Text(L"已暂停监听");
+            }
+            m_listen->Text(enable ? L"暂停监听" : L"继续监听");
+        }
+
+        void SystemMode(bool system)
+        {
+            if (m_systemMode == system) return;
+            m_styleMenu->Close();
+            if (system)
+            {
+                if (m_loading)
+                {
+                    Reset();
+                    m_detail->Text(L"按空格播放所选歌曲");
+                }
+                else if (m_playing)
+                {
+                    try { SetPlaying(false); }
+                    catch (const winrt::hresult_error&) { Fail(L"请检查音频输出设备"); }
+                }
+            }
+            m_systemMode = system;
+            Listen(system);
+            const auto localVisibility = system ? gui::Visibility::Collapsed : gui::Visibility::Visible;
+            m_eqButton->Visibility(localVisibility);
+            m_localControls->Visibility(localVisibility);
+            m_monitorPanel->Visibility(system ? gui::Visibility::Visible : gui::Visibility::Collapsed);
+            PaintButton(*m_localButton, system ? Clear : Ink(0x51436F), system ? Muted : White);
+            PaintButton(*m_systemButton, system ? Ink(0x51436F) : Clear, system ? White : Muted);
+            if (!system)
+            {
+                m_spectrum->ClearHistory();
+                if (m_audio)
+                    UpdateSpectrum(m_audio->Spectrum(), m_progress->Value());
+                else Preview();
+            }
+        }
+
+        void MonitorTick()
+        {
+            if (!m_monitor || ::IsIconic(m_window.Handle())) return;
+            const auto frame = m_monitor->Read();
+            const auto now = GetTickCount64();
+            if (std::ranges::max(frame.bands) > .01f) m_lastSound = now;
+            const auto silent = now - m_lastSound;
+            if (FAILED(frame.status))
+            {
+                m_signal->Text(L"输出设备不可用，正在重试…");
+                m_device->Text(std::format(L"请检查 Windows 声音设置  ·  0x{:08X}", unsigned(frame.status)));
+            }
+            else if (frame.status == S_OK)
+            {
+                m_signal->Text(m_lastSound && silent < 350 ? L"正在监听系统声音" : L"等待声音，请在其他应用播放音乐");
+                m_device->Text(frame.device);
+            }
+            if (!m_lastSound) return;
+            if (silent < 1200)
+                UpdateSpectrum(frame.bands, (now - m_started) / 1000.);
+            else
+            {
+                m_lastSound = 0;
+                m_spectrum->ClearHistory();
+                SyncDepth();
+            }
         }
 
         void Style(int selected)
@@ -775,6 +893,11 @@ namespace music
             m_progress->Value(0);
             m_progress->IsEnabled(false);
             m_seekPending = false;
+            if (!m_systemMode) Preview();
+        }
+
+        void Preview()
+        {
             m_spectrum->Preview();
             m_spectrumTime = 0;
             SyncDepth();
@@ -790,6 +913,7 @@ namespace music
 
         void Open(int index)
         {
+            SystemMode(false);
             Reset();
             m_current = index;
             UpdateHeart();
@@ -831,6 +955,7 @@ namespace music
 
         void Toggle()
         {
+            if (m_systemMode) return Listen(!m_monitor);
             if (m_loading) return;
             if (!Count())
             {
@@ -871,6 +996,7 @@ namespace music
                 }
                 m_pending.reset();
             }
+            if (m_systemMode) return MonitorTick();
             if (!m_audio) return;
             try
             {
@@ -944,6 +1070,14 @@ namespace music
         std::shared_ptr<gui::TextBox> m_search = std::make_shared<gui::TextBox>();
         std::array<std::shared_ptr<Button>, 3> m_filters;
         std::shared_ptr<Button> m_heart, m_eqButton;
+        std::shared_ptr<Button> m_localButton, m_systemButton, m_listen;
+        std::shared_ptr<Panel> m_localControls = Column(10);
+        std::shared_ptr<Panel> m_monitorPanel = Row(12);
+        std::shared_ptr<TextBlock> m_signal = Label(L"", 15, Lilac, FontWeight::SemiBold);
+        std::shared_ptr<TextBlock> m_device = Label(L"", 12, Muted);
+        std::unique_ptr<SystemAudio> m_monitor;
+        bool m_systemMode = false;
+        ULONGLONG m_started = 0, m_lastSound = 0;
         std::shared_ptr<Panel> m_eqPanel;
         std::array<std::shared_ptr<TrackBar>, 4> m_eqSliders;
         Equalizer m_gains{};
@@ -1066,6 +1200,18 @@ namespace music
         click(*m_styleButton);
         click(*m_styles.back());
         if (m_style != StyleCount - 1 || m_depth->ActualHeight() < 75 || m_depth->RenderResult() != S_OK) return 24;
+        // Exercise both source buttons without starting the system capture timer.
+        const auto localHeight = m_depth->ActualHeight();
+        click(*m_systemButton);
+        if (!m_systemMode || !m_monitor || m_depth->ActualHeight() <= localHeight ||
+            m_localControls->Visibility() != gui::Visibility::Collapsed || m_listen->ActualWidth() < 90) return 30;
+        click(*m_listen);
+        if (m_monitor || !m_systemMode) return 31;
+        ::SendMessageW(m_window.Handle(), WM_KEYDOWN, VK_SPACE, 0);
+        if (!m_monitor || m_loading) return 32;
+        click(*m_localButton);
+        if (m_monitor || m_systemMode || m_style != StyleCount - 1 ||
+            std::abs(m_depth->ActualHeight() - localHeight) > 1) return 33;
         Style(0);
         paint();
         Preset({ 5, 2, -2, 0 });
@@ -1091,6 +1237,8 @@ namespace music
         click(*m_filters[0]);
         click(*m_search);
         ::SendMessageW(m_window.Handle(), WM_KEYDOWN, VK_SPACE, 0);
+        ::SendMessageW(m_window.Handle(), WM_KEYDOWN, 'S', 0);
+        if (m_systemMode) return 34;
         ::SendMessageW(m_window.Handle(), WM_KEYDOWN, '5', 0);
         if (m_style != 0) return 25;
         for (wchar_t ch : std::wstring_view(L"歌曲 0120"))
@@ -1127,7 +1275,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int show)
 {
     const bool verify = std::wstring_view(commandLine) == L"--verify";
     gui::App::Init();
-    gui::Window window(L"Echo  ·  本地音乐");
+    gui::Window window(L"Echo  ·  音乐与频谱");
     if (!window.IsValid()) return 1;
     const BOOL dark = TRUE;
     const COLORREF caption = RGB(17, 16, 28);
