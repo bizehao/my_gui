@@ -8,6 +8,42 @@
 
 namespace gui
 {
+    const DependencyProperty& ContentControl::ClipToBoundsProperty()
+    {
+        static const DependencyProperty p = DependencyProperty::Register<bool, ContentControl>(
+            L"ClipToBounds", true, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&)
+            {
+                auto& control = static_cast<ContentControl&>(sender);
+                if (control.IsAttached())
+                {
+                    control.SyncClip();
+                }
+            });
+        return p;
+    }
+
+    void ContentControl::ClipToBounds(bool value) { SetValue(ClipToBoundsProperty(), value); }
+    bool ContentControl::ClipToBounds() const { return GetValue<bool>(ClipToBoundsProperty()); }
+
+    void ContentControl::SyncClip()
+    {
+        if (!m_hasLayoutBox || !ClipToBounds())
+        {
+            m_elementVisual.Clip(nullptr);
+            return;
+        }
+
+        const float scale = DpiScale();
+        const Size size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
+        m_elementVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(
+            0.0f, 0.0f, size.Width, size.Height));
+    }
+
+    void ContentControl::OnVisualSizeChanged()
+    {
+        SyncClip();
+    }
+
     void ContentControl::AttachChild(Control& child)
     {
         // 未挂载时由容器在 OnAttached 里统一补挂；只有自身已挂载才真正建立视觉

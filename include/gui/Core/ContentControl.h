@@ -18,6 +18,12 @@ namespace gui
     {
     public:
         ~ContentControl() override;
+
+        /// 是否裁剪超出容器边界的子元素，默认 true；纯视觉属性，不影响布局。
+        static const DependencyProperty& ClipToBoundsProperty();
+        void ClipToBounds(bool value);
+        bool ClipToBounds() const;
+
         /// 枚举参与渲染的逻辑子控件，供递归失效等基类行为遍历。
         void VisitTree(const VisitTreeFun& visitor) override;
 
@@ -37,6 +43,7 @@ namespace gui
 
         /// 子控件 ZIndex 变化：重排视觉叠放
         void OnChildZIndexChanged(Control& child) override;
+        void OnVisualSizeChanged() override;
 
         /// 按 ZIndex 重排子元素视觉叠放（稳定排序，不改变 Yoga / 添加顺序）
         void SyncVisualOrder();
@@ -47,6 +54,11 @@ namespace gui
         /// 从本控件摘下 child：断开父指针并释放其视觉。
         void DetachChild(Control& child);
 
+    private:
+        /// 按 ClipToBounds 与当前视觉尺寸设置 / 清除 elementVisual 的裁剪。
+        void SyncClip();
+
+    protected:
         /// 内容容器可以承载 Yoga 子节点（不注册 measure 回调）
         bool IsLayoutContainer() const noexcept override { return true; }
     };

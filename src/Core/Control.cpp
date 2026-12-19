@@ -1,4 +1,5 @@
 #include "gui/Core/Control.h"
+#include "gui/Core/Panel.h"
 #include "YogaFlex.h"
 
 // IVector<T>::Append 的定义在 Collections.h 里；Composition 头只带了声明，
@@ -45,17 +46,6 @@ namespace gui
 			case gui::PositionType::Static:   return YGPositionTypeStatic;
 			case gui::PositionType::Relative:
 			default:                          return YGPositionTypeRelative;
-			}
-		}
-
-		YGOverflow ToYogaOverflow(gui::Overflow value) noexcept
-		{
-			switch (value)
-			{
-			case gui::Overflow::Hidden: return YGOverflowHidden;
-			case gui::Overflow::Scroll: return YGOverflowScroll;
-			case gui::Overflow::Visible:
-			default:                    return YGOverflowVisible;
 			}
 		}
 
@@ -593,7 +583,10 @@ namespace gui
 		text += L"Padding:         " + DbgLenThk(Padding()) + L"\n";
 		text += L"BorderThickness: " + DbgFmt(BorderThickness()) + L"\n";
 		text += L"CornerRadius:    " + DbgFmt(CornerRadius()) + L"\n";
-		text += L"ClipToBounds:    " + DbgBool(ClipToBounds()) + L"\n";
+		if (const auto* content = dynamic_cast<const ContentControl*>(this))
+		{
+			text += L"ClipToBounds:    " + DbgBool(content->ClipToBounds()) + L"\n";
+		}
 
 		text += L"\n--- Flex ---\n";
 		text += L"Position:   " + DbgPosition(Position()) + L"\n";
@@ -610,7 +603,10 @@ namespace gui
 			display += L" → " + DbgDisplay(EffectiveDisplay());
 		}
 		text += L"Display:   " + display + L"\n";
-		text += L"Overflow:  " + DbgOverflow(Overflow()) + L"\n";
+		if (const auto* panel = dynamic_cast<const Panel*>(this))
+		{
+			text += L"Overflow:  " + DbgOverflow(panel->Overflow()) + L"\n";
+		}
 		text += L"BoxSizing: " + DbgBoxSizing(BoxSizing()) + L"\n";
 		text += L"HasStyle:  " + DbgBool(HasStyle()) + L"\n";
 
@@ -638,21 +634,6 @@ namespace gui
 	//====================================================================
 	// 内容区视觉
 	//====================================================================
-
-	void Control::SyncClip()
-	{
-		if (!m_hasLayoutBox || !ClipToBounds())
-		{
-			m_elementVisual.Clip(nullptr);
-			return;
-		}
-
-		// elementVisual.Size 已是物理像素
-		const float scale = DpiScale();
-		const Size size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
-		m_elementVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(
-			0.0f, 0.0f, size.Width, size.Height));
-	}
 
 	void Control::SyncCornerRadius()
 	{
@@ -876,7 +857,7 @@ namespace gui
 			const float2 size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
 			m_elementVisual.Size(size);
 			m_elementVisual.CenterPoint({ size.x * 0.5f, size.y * 0.5f, 0.0f });
-			SyncClip();
+			OnVisualSizeChanged();
 			SyncCornerRadius();
 		}
 		if (updateAllVisuals || borderChanged)
@@ -1514,22 +1495,6 @@ namespace gui
 	void Control::IsHitTestVisible(bool value) { SetValue(IsHitTestVisibleProperty(), value); }
 	bool Control::IsHitTestVisible() const { return GetValue<bool>(IsHitTestVisibleProperty()); }
 
-	const DependencyProperty& Control::OverflowProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::Overflow, Control>(
-			L"Overflow",
-			gui::Overflow::Hidden, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				const gui::Overflow overflow = control.Overflow();
-				YGNodeStyleSetOverflow(control.m_yogaNode, ToYogaOverflow(overflow));
-				control.InvalidateLayout();
-
-				// 视觉裁剪跟随 overflow：Hidden / Scroll 裁掉溢出的子元素，Visible 放开
-				control.ClipToBounds(overflow != gui::Overflow::Visible);
-			});
-		return p;
-	}
-
 	const DependencyProperty& Control::ZIndexProperty()
 	{
 		static const DependencyProperty p = DependencyProperty::Register<int, Control>(
@@ -1544,9 +1509,6 @@ namespace gui
 			});
 		return p;
 	}
-
-	void Control::Overflow(gui::Overflow value) { SetValue(OverflowProperty(), value); }
-	gui::Overflow Control::Overflow() const { return GetValue<gui::Overflow>(OverflowProperty()); }
 
 	void Control::ZIndex(int value) { SetValue(ZIndexProperty(), value); }
 	int Control::ZIndex() const { return GetValue<int>(ZIndexProperty()); }
@@ -1650,21 +1612,6 @@ namespace gui
 		return p;
 	}
 
-	const DependencyProperty& Control::ClipToBoundsProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
-			L"ClipToBounds",
-			true, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				if (control.IsAttached())
-				{
-					// 纯视觉属性，尺寸没变，不需要重排，直接同步裁剪
-					control.SyncClip();
-				}
-			});
-		return p;
-	}
-
 	const DependencyProperty& Control::CornerRadiusProperty()
 	{
 		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
@@ -1692,9 +1639,6 @@ namespace gui
 
 	void Control::BorderThickness(float value) { SetValue(BorderThicknessProperty(), value); }
 	float Control::BorderThickness() const { return GetValue<float>(BorderThicknessProperty()); }
-
-	void Control::ClipToBounds(bool value) { SetValue(ClipToBoundsProperty(), value); }
-	bool Control::ClipToBounds() const { return GetValue<bool>(ClipToBoundsProperty()); }
 
 	void Control::CornerRadius(float value) { SetValue(CornerRadiusProperty(), value); }
 	float Control::CornerRadius() const { return GetValue<float>(CornerRadiusProperty()); }

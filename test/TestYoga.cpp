@@ -3,7 +3,7 @@
 //
 //  用来观察 Yoga 布局下：当后代节点比祖先更大时，各层计算后的尺寸是否会被撑开，
 //  以及 overflow 对裁剪的影响。提供 Visible / Hidden / Scroll 三个按钮实时切换
-//  node 的 overflow（ClipToBounds 由 Overflow 联动）；点击"打印尺寸"可在调试输出
+//  node1（Panel）的 overflow（ClipToBounds 由 Overflow 联动）；点击"打印尺寸"可在调试输出
 //  / 窗口内看到三者的计算后尺寸。
 //====================================================================
 
@@ -207,13 +207,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int nCmdShow)
 	auto probeBtn = Button_(L"直接 YG 计算").Height(32).Corner(6).FontSize(12);
 	probeBtn.OnClick([nodePtr, node1Ptr, node2Ptr, statusPtr] { ProbeDirectCalculate(nodePtr, node1Ptr, node2Ptr, statusPtr); });
 
-	// 实时切换 node 的 overflow，观察裁剪差异（ClipToBounds 由 Overflow 联动）
+	// 实时切换 node1（Panel）的 overflow，观察其对子元素的裁剪差异
 	auto makeOverflowBtn = [&](const wchar_t* label, gui::Overflow value)
 	{
 		auto btn = Button_(label).Height(32).Corner(6).FontSize(12);
 		btn.OnClick([nodePtr, node1Ptr, node2Ptr, statusPtr, value]
 		{
-			nodePtr->Overflow(value);
+			node1Ptr->Overflow(value);
 			PrintSizes(nodePtr, node1Ptr, node2Ptr, statusPtr);
 		});
 		return btn;

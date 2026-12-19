@@ -213,6 +213,7 @@ namespace gui::ui
 		D& Visible(bool v) { get_self().self->Visibility(v ? gui::Visibility::Visible : gui::Visibility::Collapsed); return get_self(); }
 		D& Enabled(bool e) { get_self().self->IsEnabled(e); return get_self(); }
 		D& HitTestVisible(bool v) { get_self().self->IsHitTestVisible(v); return get_self(); }
+		template <class T = D> requires requires(T& node) { node.self->ClipToBounds(true); }
 		D& ClipToBounds(bool v) { get_self().self->ClipToBounds(v); return get_self(); }
 		D& Name(std::wstring n) { get_self().self->Name(std::move(n)); return get_self(); }
 

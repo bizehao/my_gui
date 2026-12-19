@@ -23,6 +23,7 @@ namespace gui
 
         //==================== Flex 容器依赖属性 ====================
 
+        static const DependencyProperty& OverflowProperty();
         static const DependencyProperty& FlexDirectionProperty();
         static const DependencyProperty& WrapProperty();
         static const DependencyProperty& JustifyContentProperty();
@@ -46,6 +47,12 @@ namespace gui
 
         /// 命中测试：后添加的子元素在上层优先命中，都不命中再测试自身
         Control *HitTest(Point pointInRoot) override;
+
+        //==================== 容器属性 ====================
+
+        /// 子元素溢出处理，默认 Hidden；仅由 Panel 作为父节点应用。
+        void Overflow(gui::Overflow value);
+        gui::Overflow Overflow() const;
 
         //==================== Flex 容器属性 ====================
 

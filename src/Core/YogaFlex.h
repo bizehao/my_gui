@@ -5,6 +5,17 @@
 
 namespace gui::detail
 {
+	constexpr YGOverflow ToYogaOverflow(Overflow value) noexcept
+	{
+		switch (value)
+		{
+		case Overflow::Hidden: return YGOverflowHidden;
+		case Overflow::Scroll: return YGOverflowScroll;
+		case Overflow::Visible:
+		default:                return YGOverflowVisible;
+		}
+	}
+
 	constexpr YGFlexDirection ToYogaFlexDirection(FlexDirection value) noexcept
 	{
 		switch (value)

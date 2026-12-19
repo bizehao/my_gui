@@ -160,6 +160,12 @@ namespace
 				YGNodeStyleGetGap(node, YGGutterColumn) == 0.0f;
 		};
 		check(hasDefaultFlex(), "a new panel has the default flex styles");
+		panel.Overflow(gui::Overflow::Scroll);
+		check(YGNodeStyleGetOverflow(node) == YGOverflowScroll && panel.ClipToBounds(),
+			"panel overflow updates its Yoga node and clips its children");
+		panel.Overflow(gui::Overflow::Visible);
+		check(YGNodeStyleGetOverflow(node) == YGOverflowVisible && !panel.ClipToBounds(),
+			"visible panel overflow releases child clipping");
 		panel.FlexDirection(gui::FlexDirection::RowReverse);
 		panel.Wrap(gui::FlexWrap::WrapReverse);
 		panel.JustifyContent(gui::FlexJustify::SpaceEvenly);

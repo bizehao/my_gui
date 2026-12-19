@@ -370,6 +370,26 @@ namespace gui
 	}
 
 	//====================================================================
+	// 容器属性
+	//====================================================================
+
+	const DependencyProperty& Panel::OverflowProperty()
+	{
+		static const DependencyProperty p = DependencyProperty::Register<gui::Overflow, Panel>(
+			L"Overflow", gui::Overflow::Hidden, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
+				auto& panel = static_cast<Panel&>(sender);
+				const gui::Overflow overflow = panel.Overflow();
+				YGNodeStyleSetOverflow(panel.YogaNode(), detail::ToYogaOverflow(overflow));
+				panel.InvalidateLayout();
+				panel.ClipToBounds(overflow != gui::Overflow::Visible);
+			});
+		return p;
+	}
+
+	void Panel::Overflow(gui::Overflow value) { SetValue(OverflowProperty(), value); }
+	gui::Overflow Panel::Overflow() const { return GetValue<gui::Overflow>(OverflowProperty()); }
+
+	//====================================================================
 	// Flex 容器属性
 	//====================================================================
 

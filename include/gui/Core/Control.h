@@ -81,7 +81,6 @@ namespace gui
 		static const DependencyProperty& NameProperty();
 		static const DependencyProperty& PaddingProperty();
 		static const DependencyProperty& BorderThicknessProperty();
-		static const DependencyProperty& ClipToBoundsProperty();
 		static const DependencyProperty& CornerRadiusProperty();
 
 		//==================== 尺寸约束 ====================
@@ -139,11 +138,6 @@ namespace gui
 		void IsHitTestVisible(bool value);
 		bool IsHitTestVisible() const;
 
-		/// 溢出处理，默认 Visible。Hidden / Scroll 会打开视觉裁剪；Scroll 同时
-		/// 告诉 Yoga 该节点是滚动容器（允许子节点溢出且不压缩）。
-		void Overflow(gui::Overflow value);
-		gui::Overflow Overflow() const;
-
 		/// 叠放层级，默认 0。数值越大越靠上；同值按添加顺序，后添加者在上。
 		/// 纯视觉 / 命中顺序属性，不影响布局。
 		void ZIndex(int value);
@@ -172,11 +166,6 @@ namespace gui
 		/// 与 padding 同流，属于布局属性所以不放进伪类切换。
 		void BorderThickness(float value);
 		float BorderThickness() const;
-
-		/// 是否把超出控件边界的内容裁掉，默认 false。
-		/// 纯视觉属性，不影响布局；单独作为控件属性，不进伪类样式。
-		void ClipToBounds(bool value);
-		bool ClipToBounds() const;
 
 		/// 圆角半径（DIP，默认 0）。纯视觉属性，不进伪类样式；超过短边一半会按一半钳制。
 		void CornerRadius(float value);
@@ -268,10 +257,6 @@ namespace gui
 		/// 本控件对应的 Yoga 节点（构造时即创建）。布局与子元素挂接都基于它。
 		YGNodeRef YogaNode() noexcept;
 
-		/// 渲染：入口点。自身脏则画自己的 surface，子树脏则遍历子元素，
-		/// 两者互相独立——容器自己是否有自绘内容，不影响它是否要遍历子元素。
-		void Render();
-
 		/// 命中测试：传入相对根控件的坐标，命中返回 this（或递归命中的子元素），否则 nullptr。
 		/// 容器类（Panel / ScrollView / Card）override 以递归命中子元素。
 		virtual Control* HitTest(Point pointInRoot);
@@ -309,7 +294,17 @@ namespace gui
 		/// 自绘控件画到 contentVisual 时，坐标原点 (0,0) 即内容区左上角，直接用它做尺寸。
 		Size ContentSize() const noexcept { return { m_contentBounds.Width, m_contentBounds.Height }; }
 
-		protected:
+		/// 滚动容器施加的滚动偏移：不改布局结果，只平移视觉与命中坐标。
+		void Scroll(Point offset);
+
+	protected:
+
+		/// 渲染：入口点。自身脏则画自己的 surface，子树脏则遍历子元素，
+		/// 两者互相独立——容器自己是否有自绘内容，不影响它是否要遍历子元素。
+		void Render();
+
+		/// 把 Yoga 计算结果写回 m_bounds / 视觉，并递归子节点
+		void ApplyLayout(bool dpiChanged = false, bool parentContentOriginChanged = false);
 
 		//==================== 挂载 ====================
 
@@ -356,15 +351,13 @@ namespace gui
 			MeasureMode WidthMode;
 			MeasureMode HeightMode;
 		};
-		/// 内在尺寸：Yoga measure 回调调用，Available 是**内容区**约束（已扣除
-		/// border + padding），返回**内容区**尺寸。WidthMode / HeightMode 描述约束
-		/// 强度。border / padding / min / max / Width / Height 及百分比均由 Yoga
-		/// 统一处理，这里不要重复扣加。只有叶子控件需要 override。
-		virtual Size MeasureOverride(const MeasureConstraints& constraints);
 
 		/// 布局结果落地：内容区尺寸变化时调用（Yoga 求解后）。
 		/// 用于需要按最终尺寸重建内部状态的控件（如 TextBox 的文本折行）。
 		virtual void OnContentSizeChanged(Size contentSize) { (void)contentSize; }
+
+		/// 控件边框盒尺寸或视觉缩放变化后调用。
+		virtual void OnVisualSizeChanged() {}
 
 		/// 每次 Yoga 求解并写回几何后调用（子节点已递归完成）。
 		/// 滚动容器用它读取内容 extent、夹紧偏移并施加视觉平移。
@@ -376,16 +369,16 @@ namespace gui
 		/// 本控件是否是布局容器（可以有 Yoga 子节点）。容器不注册 measure 回调。
 		virtual bool IsLayoutContainer() const noexcept { return false; }
 
-		/// 把 Yoga 计算结果写回 m_bounds / 视觉，并递归子节点
-		void ApplyLayout(bool dpiChanged = false, bool parentContentOriginChanged = false);
-
 		/// Yoga measure 回调入口
 		static YGSize YogaMeasureCallback(YGNodeConstRef node,
-		                                  float width, YGMeasureMode widthMode,
-		                                  float height, YGMeasureMode heightMode);
+			float width, YGMeasureMode widthMode,
+			float height, YGMeasureMode heightMode);
 
-		/// 滚动容器施加的滚动偏移：不改布局结果，只平移视觉与命中坐标
-		void Scroll(Point offset);
+		/// 内在尺寸：Yoga measure 回调调用，Available 是**内容区**约束（已扣除
+		/// border + padding），返回**内容区**尺寸。WidthMode / HeightMode 描述约束
+		/// 强度。border / padding / min / max / Width / Height 及百分比均由 Yoga
+		/// 统一处理，这里不要重复扣加。只有叶子控件需要 override。
+		virtual Size MeasureOverride(const MeasureConstraints& constraints);
 
 		/// 渲染扩展点：只画本控件自己的 D2D 自绘内容（容器通常没有自绘内容）。
 		///   * 基类默认空实现
@@ -395,7 +388,6 @@ namespace gui
 		/// 与 RenderOverride 分开，容器即使自己也有 surface 绘制，
 		/// 也能独立判断「自己要不要画」和「子孙要不要遍历」。
 		virtual void DispatchRender() {}
-
 
 		/// 按父 → 子的先序访问逻辑子树。
 		virtual void VisitTree(const VisitTreeFun& visitor);
@@ -453,8 +445,6 @@ namespace gui
 
 		void SyncDisplay();
 
-		/// 按 ClipToBounds 与当前视觉尺寸设置 / 清除 elementVisual 的裁剪
-		void SyncClip();
 		/// 按 CornerRadius 与当前视觉尺寸设置圆角（超过短边一半时钳制）
 		void SyncCornerRadius();
 		void RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&));
@@ -474,8 +464,6 @@ namespace gui
 		friend class CompositionHost; // Window / Dialog 共享的渲染宿主，需要 Attach / Layout
 		friend class Popup; // 弹窗需要取锚点所在宿主（m_uiHost）后转交给 CompositionHost
 		friend class ScrollView; // 滚动容器直接给内容子元素施加视觉平移
-		friend class VirtualListView; // 虚拟列表按滚动偏移平移已挂载的项（只动视觉，不重排）
-		friend class TreeView; // 虚拟化树按滚动偏移平移已挂载的行（只动视觉，不重排）
 
 		UiHost* m_uiHost = nullptr;
 		// 控件视觉。用 ShapeVisual 而不是 SpriteVisual：底色和边框是合成层图元，
