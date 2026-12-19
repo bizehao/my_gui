@@ -1091,7 +1091,6 @@ namespace
 			panel->ZIndex(0);
 			panel->Visibility(gui::Visibility::Visible);
 			panel->BoxSizing(gui::BoxSizing::BorderBox);
-			panel->Display(gui::DisplayMode::Flex);
 			panel->BorderThickness(0.0f);
 
 			m_root->ui.Background("#FFFFFFFF");
@@ -1563,9 +1562,7 @@ namespace
 				}
 				else if (key == L"display")
 				{
-					if (lowered == L"none") panel->Display(gui::DisplayMode::None);
-					else if (lowered == L"contents") panel->Display(gui::DisplayMode::Contents);
-					else panel->Display(gui::DisplayMode::Flex);
+					panel->Visibility(lowered == L"none" ? gui::Visibility::Collapsed : gui::Visibility::Visible);
 				}
 				else if (key == L"boxsizing")
 				{
@@ -2164,14 +2161,9 @@ namespace
 				}
 			}
 
-			if (panel->Display() == gui::DisplayMode::None ||
-				(panel->Display() == gui::DisplayMode::Flex && panel->Visibility() != gui::Visibility::Visible))
+			if (panel->Visibility() != gui::Visibility::Visible)
 			{
 				add(L"display", L"'none'");
-			}
-			else if (panel->Display() == gui::DisplayMode::Contents)
-			{
-				add(L"display", L"'contents'");
 			}
 			if (panel->BoxSizing() == gui::BoxSizing::ContentBox)
 			{

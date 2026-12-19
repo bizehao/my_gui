@@ -275,16 +275,14 @@ namespace
 			"switching back to absolute preserves the child's inset");
 		root.RemoveChild(sibling.get());
 
-		probe->Display(gui::DisplayMode::None);
-		probe->Visibility(gui::Visibility::Collapsed);
-		probe->Visibility(gui::Visibility::Visible);
 		const int beforeHidden = probe->RenderCount;
+		probe->Visibility(gui::Visibility::Collapsed);
 		probe->RequestRedraw();
 		host.HandlePaint();
 		check(YGNodeStyleGetDisplay(probe->YogaNode()) == YGDisplayNone && probe->RenderCount == beforeHidden &&
 			!probe->GetVisual().Parent().IsVisible() && !probe->HitTest({ 42.0f, 1.0f }),
-			"Display(None) survives the visibility round trip and suppresses drawing and hits");
-		probe->Display(gui::DisplayMode::Flex);
+			"collapsing a control suppresses drawing and hits");
+		probe->Visibility(gui::Visibility::Visible);
 		host.HandlePaint();
 		check(probe->RenderCount == beforeHidden + 1 && probe->GetVisual().Parent().IsVisible(),
 			"showing a hidden control redraws it");
@@ -336,7 +334,6 @@ namespace
 			root.AddChild(std::move(filler));
 		}
 		const auto wrapper = std::make_shared<gui::Panel>();
-		wrapper->Display(gui::DisplayMode::Contents);
 		wrapper->ClipToBounds(true);
 		wrapper->Visibility(gui::Visibility::Collapsed);
 		const auto child = std::make_shared<ProbeBox>(1);
@@ -349,9 +346,9 @@ namespace
 		wrapper->Visibility(gui::Visibility::Visible);
 		host.HandlePaint();
 		const auto topLeft = child->PointToRoot({});
-		check(wrapper->ActualWidth() == 0.0f && closeEnough(topLeft.X, 12.0f) && closeEnough(topLeft.Y, 12.0f) &&
+		check(closeEnough(wrapper->ActualHeight(), 20.0f) && closeEnough(topLeft.X, 12.0f) && closeEnough(topLeft.Y, 12.0f) &&
 			child->RenderCount == 1 && root.HitTest({ 13.0f, 13.0f }) == child.get(),
-			"Contents children retain Yoga coordinates and work with the Panel hit-test index");
+			"children keep Yoga coordinates and work with the Panel hit-test index");
 
 		root.ClearChildren();
 		const auto list = std::make_shared<gui::VirtualListView>();

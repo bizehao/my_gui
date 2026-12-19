@@ -144,7 +144,6 @@ namespace gui
         ChildQuadTree m_spatialIndex;
         bool m_spatialIndexDirty = true;
         std::vector<std::size_t> m_hitCandidates; ///< 查询候选缓冲，避免每次命中都分配
-        std::vector<std::size_t> m_contentsChildren; ///< 无布局盒的子项需要递归命中
         std::vector<std::size_t> m_hitOrder;      ///< 按 ZIndex 排序的命中顺序
         bool m_hitOrderDirty = true;
     };

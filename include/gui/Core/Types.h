@@ -94,12 +94,11 @@ namespace gui
         ContentBox, ///< width/height 只含内容，padding/border 额外增加
     };
 
-    /// 显示方式（对应 CSS display）
+    /// 显示方式（对应 Yoga display），由 Visibility 派生
     enum class DisplayMode
     {
-        Flex,     ///< 正常生成盒子（默认）
-        None,     ///< 不参与布局也不显示
-        Contents, ///< 自身不生成盒子，子节点按父容器布局
+        Flex, ///< 正常生成盒子（默认）
+        None, ///< 不参与布局也不显示
     };
 
     /// 定位方式（对应 RN / Yoga 的 position）

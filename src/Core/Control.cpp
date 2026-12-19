@@ -56,13 +56,13 @@ namespace gui
 
 		YGDisplay ToYogaDisplay(gui::DisplayMode value) noexcept
 		{
-			switch (value)
-			{
-			case gui::DisplayMode::None:     return YGDisplayNone;
-			case gui::DisplayMode::Contents: return YGDisplayContents;
-			case gui::DisplayMode::Flex:
-			default:                         return YGDisplayFlex;
-			}
+			return value == gui::DisplayMode::None ? YGDisplayNone : YGDisplayFlex;
+		}
+
+		/// Visibility 到显示方式的唯一映射：Collapsed 不生成盒子
+		gui::DisplayMode DisplayModeFrom(gui::Visibility value) noexcept
+		{
+			return value == gui::Visibility::Collapsed ? gui::DisplayMode::None : gui::DisplayMode::Flex;
 		}
 
 		YGEdge ToYogaEdge(gui::Edge edge) noexcept
@@ -508,13 +508,7 @@ namespace gui
 
 		std::wstring DbgDisplay(DisplayMode v)
 		{
-			switch (v)
-			{
-			case DisplayMode::None: return L"None";
-			case DisplayMode::Contents: return L"Contents";
-			case DisplayMode::Flex:
-			default: return L"Flex";
-			}
+			return v == DisplayMode::None ? L"None" : L"Flex";
 		}
 
 		/// Yoga 计算值：未计算时返回 NaN，格式化后原样显示，便于识别未布局的节点
@@ -597,11 +591,7 @@ namespace gui
 
 		text += L"\n--- Visual ---\n";
 		text += L"ZIndex:    " + std::to_wstring(ZIndex()) + L"\n";
-		std::wstring display = DbgDisplay(Display());
-		if (EffectiveDisplay() != Display())
-		{
-			display += L" → " + DbgDisplay(EffectiveDisplay());
-		}
+		std::wstring display = DbgDisplay(DisplayModeFrom(Visibility()));
 		text += L"Display:   " + display + L"\n";
 		if (const auto* panel = dynamic_cast<const Panel*>(this))
 		{
@@ -787,8 +777,6 @@ namespace gui
 		const Rect oldBounds = m_bounds;
 		const Rect oldContent = m_contentBounds;
 		const Thickness oldBorder = m_border;
-		const bool hadLayoutBox = m_hasLayoutBox;
-		m_hasLayoutBox = EffectiveDisplay() != gui::DisplayMode::Contents;
 
 		m_border = Thickness{
 			YGNodeLayoutGetBorder(m_yogaNode, YGEdgeLeft),
@@ -809,34 +797,24 @@ namespace gui
 			YGNodeLayoutGetMargin(m_yogaNode, YGEdgeBottom)
 		};
 
-		// Yoga 给 Contents 的子元素使用最近一个有盒子的祖先坐标。
-		// 空包装层放在该边框盒的原点，让子元素沿用 Yoga 的坐标。
 		const Point parentOrigin = m_parent
 			? Point{ m_parent->m_contentBounds.X, m_parent->m_contentBounds.Y }
 			: Point{};
-		if (m_hasLayoutBox)
-		{
-			m_bounds = Rect{
-				YGNodeLayoutGetLeft(m_yogaNode) - parentOrigin.X,
-				YGNodeLayoutGetTop(m_yogaNode) - parentOrigin.Y,
-				YGNodeLayoutGetWidth(m_yogaNode), YGNodeLayoutGetHeight(m_yogaNode) };
-			m_contentBounds = Rect{
-				m_border.Left + m_padding.Left,
-				m_border.Top + m_padding.Top,
-				std::max(0.0f, m_bounds.Width - m_border.Left - m_border.Right - m_padding.Left - m_padding.Right),
-				std::max(0.0f, m_bounds.Height - m_border.Top - m_border.Bottom - m_padding.Top - m_padding.Bottom) };
-		}
-		else
-		{
-			m_bounds = Rect{ -parentOrigin.X, -parentOrigin.Y, 0.0f, 0.0f };
-			m_contentBounds = {};
-		}
+		m_bounds = Rect{
+			YGNodeLayoutGetLeft(m_yogaNode) - parentOrigin.X,
+			YGNodeLayoutGetTop(m_yogaNode) - parentOrigin.Y,
+			YGNodeLayoutGetWidth(m_yogaNode), YGNodeLayoutGetHeight(m_yogaNode) };
+		m_contentBounds = Rect{
+			m_border.Left + m_padding.Left,
+			m_border.Top + m_padding.Top,
+			std::max(0.0f, m_bounds.Width - m_border.Left - m_border.Right - m_padding.Left - m_padding.Right),
+			std::max(0.0f, m_bounds.Height - m_border.Top - m_border.Bottom - m_padding.Top - m_padding.Bottom) };
 
 		m_layoutSlotSize = Size{
 			m_bounds.Width + m_margin.Left + m_margin.Right,
 			m_bounds.Height + m_margin.Top + m_margin.Bottom };
 
-		const bool updateAllVisuals = firstLayout || dpiChanged || hadLayoutBox != m_hasLayoutBox;
+		const bool updateAllVisuals = firstLayout || dpiChanged;
 		const bool sizeChanged = oldBounds.Width != m_bounds.Width || oldBounds.Height != m_bounds.Height;
 		const bool positionChanged = oldBounds.X != m_bounds.X || oldBounds.Y != m_bounds.Y;
 		const bool contentSizeChanged = oldContent.Width != m_contentBounds.Width ||
@@ -862,7 +840,7 @@ namespace gui
 		}
 		if (updateAllVisuals || borderChanged)
 		{
-			const float stroke = m_hasLayoutBox ? m_border.Left * scale : 0.0f;
+			const float stroke = m_border.Left * scale;
 			m_chromeShape.StrokeThickness(stroke);
 			m_chromeShape.StrokeMiterLimit(std::max(1.0f, stroke));
 			m_chromeGeometry.Offset({ DipToPx(m_border.Left * 0.5f, scale), DipToPx(m_border.Top * 0.5f, scale) });
@@ -888,7 +866,7 @@ namespace gui
 			SyncVisualEffectsOverride();
 		}
 
-		if (firstLayout || dpiChanged || contentSizeChanged || hadLayoutBox != m_hasLayoutBox)
+		if (firstLayout || dpiChanged || contentSizeChanged)
 		{
 			MarkRenderDirty();
 		}
@@ -1119,7 +1097,7 @@ namespace gui
 	{
 		const bool drawSelf = m_renderDirty;
 		const bool renderChildren = m_renderSubtreeDirty;
-		if ((!drawSelf && !renderChildren) || !m_hasAppliedLayout || EffectiveDisplay() == gui::DisplayMode::None)
+		if ((!drawSelf && !renderChildren) || !m_hasAppliedLayout || Visibility() == gui::Visibility::Collapsed)
 		{
 			return;
 		}
@@ -1127,7 +1105,7 @@ namespace gui
 		m_renderDirty = false;
 		m_renderSubtreeDirty = false;   // 先清：画过程中新标脏的留给下一帧
 
-		if (drawSelf && m_hasLayoutBox)
+		if (drawSelf)
 		{
 			RenderOverride();     // 只画自己
 		}
@@ -1144,7 +1122,7 @@ namespace gui
 
 	Control* Control::HitTest(Point pointInRoot)
 	{
-		if (EffectiveDisplay() != gui::DisplayMode::Flex || !IsHitTestVisible())
+		if (Visibility() == gui::Visibility::Collapsed || !IsHitTestVisible())
 		{
 			return nullptr;
 		}
@@ -1169,7 +1147,7 @@ namespace gui
 
 	void Control::RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&))
 	{
-		if (EffectiveDisplay() == gui::DisplayMode::None || !IsEnabled())
+		if (Visibility() == gui::Visibility::Collapsed || !IsEnabled())
 		{
 			return;
 		}
@@ -1197,7 +1175,7 @@ namespace gui
 
 	void Control::RaisePointerWheel(PointerWheelArgs& args)
 	{
-		if (EffectiveDisplay() == gui::DisplayMode::None || !IsEnabled() || !IsHitTestVisible())
+		if (Visibility() == gui::Visibility::Collapsed || !IsEnabled() || !IsHitTestVisible())
 		{
 			return;
 		}
@@ -1525,31 +1503,12 @@ namespace gui
 		return p;
 	}
 
-	const DependencyProperty& Control::DisplayProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::DisplayMode, Control>(
-			L"Display",
-			gui::DisplayMode::Flex, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
-				auto& control = static_cast<Control&>(sender);
-				control.SyncDisplay();
-			});
-		return p;
-	}
-
 	void Control::BoxSizing(gui::BoxSizing value) { SetValue(BoxSizingProperty(), value); }
 	gui::BoxSizing Control::BoxSizing() const { return GetValue<gui::BoxSizing>(BoxSizingProperty()); }
 
-	void Control::Display(gui::DisplayMode value) { SetValue(DisplayProperty(), value); }
-	gui::DisplayMode Control::Display() const { return GetValue<gui::DisplayMode>(DisplayProperty()); }
-
-	gui::DisplayMode Control::EffectiveDisplay() const
-	{
-		return Visibility() == gui::Visibility::Collapsed ? gui::DisplayMode::None : Display();
-	}
-
 	void Control::SyncDisplay()
 	{
-		const auto display = ToYogaDisplay(EffectiveDisplay());
+		const auto display = ToYogaDisplay(DisplayModeFrom(Visibility()));
 		const bool changed = YGNodeStyleGetDisplay(m_yogaNode) != display;
 		if (changed)
 		{

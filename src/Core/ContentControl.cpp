@@ -27,7 +27,7 @@ namespace gui
 
     void ContentControl::SyncClip()
     {
-        if (!m_hasLayoutBox || !ClipToBounds())
+        if (!ClipToBounds())
         {
             m_elementVisual.Clip(nullptr);
             return;
@@ -86,9 +86,8 @@ namespace gui
     Control* ContentControl::HitTest(Point pointInRoot)
     {
         // 自身不可见 / 不参与命中测试 → 整个子树都不参与
-        const bool hasBox = EffectiveDisplay() != DisplayMode::Contents;
-        Control* self = hasBox ? Control::HitTest(pointInRoot) : nullptr;
-        if ((hasBox && !self) || !IsHitTestVisible())
+        Control* self = Control::HitTest(pointInRoot);
+        if (!self)
         {
             return nullptr;
         }

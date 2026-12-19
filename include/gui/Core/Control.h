@@ -72,10 +72,8 @@ namespace gui
 		static const DependencyProperty& VisibilityProperty();
 		static const DependencyProperty& IsEnabledProperty();
 		static const DependencyProperty& IsHitTestVisibleProperty();
-		static const DependencyProperty& OverflowProperty();
 		static const DependencyProperty& ZIndexProperty();
 		static const DependencyProperty& BoxSizingProperty();
-		static const DependencyProperty& DisplayProperty();
 
 		// 标识与内边距
 		static const DependencyProperty& NameProperty();
@@ -126,7 +124,7 @@ namespace gui
 
 		//==================== 视觉样式 ====================
 
-		/// 控件可见性；Collapsed 不参与布局也不命中测试
+		/// 控件可见性；Collapsed 不参与布局、不显示也不命中测试（对应 YGDisplayNone）
 		void Visibility(gui::Visibility value);
 		gui::Visibility Visibility() const;
 
@@ -146,11 +144,6 @@ namespace gui
 		/// 盒模型，默认 BorderBox（width/height 含 padding + border）。
 		void BoxSizing(gui::BoxSizing value);
 		gui::BoxSizing BoxSizing() const;
-
-		/// 显示方式，默认 Flex。None 不参与布局；Contents 自身不生成盒子。
-		void Display(gui::DisplayMode value);
-		gui::DisplayMode Display() const;
-		gui::DisplayMode EffectiveDisplay() const;
 
 		//==================== 标识与内边距 ====================
 
@@ -230,7 +223,6 @@ namespace gui
 		Point PointFromRoot(Point pointInRoot) const;
 
 		/// 控件在屏幕上的位置（左上角 + 实际尺寸）。
-		/// 已挂到窗口宿主时返回物理像素屏幕矩形；未挂载（无宿主）时返回 DIP 根坐标矩形。
 		Rect Bound() const;
 
 		//==================== 伪类与样式 ====================
@@ -490,7 +482,6 @@ namespace gui
 		Size m_layoutSlotSize{};
 		Control* m_parent = nullptr;
 		bool m_hasAppliedLayout = false;
-		bool m_hasLayoutBox = true;
 
 		// Yoga 布局
 		YGNodeRef m_yogaNode = nullptr;

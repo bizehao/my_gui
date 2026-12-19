@@ -769,11 +769,7 @@ void VirtualListView::RenderOverride()
 
 Control *VirtualListView::HitTest(Point pointInRoot)
 {
-    if (EffectiveDisplay() == gui::DisplayMode::Contents)
-    {
-        return ContentControl::HitTest(pointInRoot);
-    }
-    if (EffectiveDisplay() == gui::DisplayMode::None || !IsHitTestVisible())
+    if (Visibility() == gui::Visibility::Collapsed || !IsHitTestVisible())
     {
         return nullptr;
     }

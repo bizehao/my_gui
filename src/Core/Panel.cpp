@@ -101,7 +101,7 @@ namespace gui
 	Control* Panel::HitTest(Point pointInRoot)
 	{
 		// 自身不可见 / 不参与命中测试 → 整个子树都不参与
-		if (EffectiveDisplay() == gui::DisplayMode::None || !IsHitTestVisible())
+		if (Visibility() == gui::Visibility::Collapsed || !IsHitTestVisible())
 		{
 			return nullptr;
 		}
@@ -120,7 +120,6 @@ namespace gui
 
 			m_hitCandidates.clear();
 			m_spatialIndex.Query(contentPoint, m_hitCandidates);
-			m_hitCandidates.insert(m_hitCandidates.end(), m_contentsChildren.begin(), m_contentsChildren.end());
 
 			// 按 (ZIndex, 添加顺序) 升序重排候选，再从顶到底逐个确认
 			std::sort(m_hitCandidates.begin(), m_hitCandidates.end(),
@@ -201,13 +200,8 @@ namespace gui
 
 		std::vector<Rect> rects;
 		rects.reserve(m_children.size());
-		m_contentsChildren.clear();
 		for (const auto& child : m_children)
 		{
-			if (child->EffectiveDisplay() == gui::DisplayMode::Contents)
-			{
-				m_contentsChildren.push_back(rects.size());
-			}
 			const Point offset = child->ActualOffset();
 			rects.push_back(Rect{
 				offset.X, offset.Y,
