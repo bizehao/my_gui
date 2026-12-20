@@ -580,6 +580,19 @@ namespace gui
         }
     }
 
+    void TextBox::OnPointerExited()
+    {
+        Control::OnPointerExited();
+
+        // 离开输入框：滚动条 hover 与悬停光标复位
+        m_hover = false;
+        if (m_hoverScrollBar)
+        {
+            m_hoverScrollBar = false;
+            InvalidateRender();
+        }
+    }
+
     void TextBox::OnPointerReleased(PointerArgs &args)
     {
         if (m_scrollBarDragging)

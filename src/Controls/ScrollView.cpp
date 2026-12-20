@@ -472,8 +472,7 @@ namespace gui
 	{
 		Control::OnPointerMoved(args);
 
-		// 悬停在滚动条命中带内时切到“变粗变深”的悬停态；
-		// 指针移到内容上时宿主会再给旧悬停目标补发一次 move，这里即可复位
+		// 框内移动时按位置重算滚动条 hover；离开本控件由 OnPointerExited 复位
 		if (m_drag == DragTarget::None)
 		{
 			UpdateBarHover(args.Position);
@@ -502,6 +501,19 @@ namespace gui
 			m_scrollTarget.X = m_scroll.X;
 			ApplyScroll();
 			args.Handled = true;
+		}
+	}
+
+	void ScrollView::OnPointerExited()
+	{
+		Control::OnPointerExited();
+
+		// 指针离开本控件（例如移到内容子控件上）：滚动条 hover 复位并开始淡出
+		if (m_drag == DragTarget::None && m_barHovered)
+		{
+			m_barHovered = false;
+			ScheduleBarHide(600);
+			UpdateBars();
 		}
 	}
 
