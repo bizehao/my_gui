@@ -198,7 +198,9 @@ namespace gui
 		m_elementVisual.Children().InsertAtTop(m_childrenVisual);
 
 		// 先绑定测量回调，OnAttached 中的属性变化也可以安全地使测量失效。
-		if (!IsLayoutContainer())
+		// 只有"有内在尺寸"的叶子才注册：纯装饰叶子的尺寸完全由样式 / 父级约束
+		// 决定，注册 measure 只会让它在每次可用尺寸变化时多一次回调。
+		if (!IsLayoutContainer() && HasIntrinsicSize())
 		{
 			YGNodeSetMeasureFunc(m_yogaNode, &Control::YogaMeasureCallback);
 			YGNodeMarkDirty(m_yogaNode);
@@ -724,7 +726,7 @@ namespace gui
 	{
 		// Yoga 只允许“带 measure 回调的叶子”手动标脏；
 		// 容器由样式 setter 与子节点上传的脏标记负责。
-		if (!IsLayoutContainer())
+		if (!IsLayoutContainer() && HasIntrinsicSize())
 		{
 			YGNodeMarkDirty(m_yogaNode);
 		}

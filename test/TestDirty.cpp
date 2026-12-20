@@ -65,7 +65,7 @@ namespace
 	class ProbeBox final : public gui::Control
 	{
 	public:
-		explicit ProbeBox(int seq)
+		explicit ProbeBox(int seq) :m_seq{ seq }
 		{
 			CornerRadius(10.0f);
 
@@ -83,6 +83,8 @@ namespace
 
 		void RequestRedraw() { InvalidateRender(); }
 		void RequestMeasure() { InvalidateMeasure(); }
+
+		bool HasIntrinsicSize() const noexcept override { return true; }
 
 		gui::Size MeasureOverride(const MeasureConstraints&) override
 		{

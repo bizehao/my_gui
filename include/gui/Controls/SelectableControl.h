@@ -66,6 +66,7 @@ namespace gui
         void CommitChecked(bool value, bool notify);
 
         Size MeasureOverride(const MeasureConstraints& constraints) override;
+        bool HasIntrinsicSize() const noexcept override { return true; }
         void RenderOverride() override;
 
         void OnAttached() override;

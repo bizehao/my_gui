@@ -51,6 +51,7 @@ namespace gui
         void OnAttached() override;
         void OnDetached() override;
         Size MeasureOverride(const MeasureConstraints& constraints) override;
+        bool HasIntrinsicSize() const noexcept override { return true; }
         void RenderOverride() override;
 
     private:

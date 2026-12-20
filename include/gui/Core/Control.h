@@ -222,7 +222,7 @@ namespace gui
 		/// 根坐标 → 本控件本地坐标（PointToRoot 的逆变换）
 		Point PointFromRoot(Point pointInRoot) const;
 
-		/// 控件在屏幕上的位置（左上角 + 实际尺寸）。
+		/// 控件在父控件的位置（左上角 + 尺寸）。
 		Rect Bound() const;
 
 		//==================== 伪类与样式 ====================
@@ -360,6 +360,11 @@ namespace gui
 
 		/// 本控件是否是布局容器（可以有 Yoga 子节点）。容器不注册 measure 回调。
 		virtual bool IsLayoutContainer() const noexcept { return false; }
+
+		/// 是否需要测量内在尺寸：为 true 时挂载阶段注册 Yoga measure 回调，
+		/// 尺寸由 MeasureOverride 决定；纯装饰叶子（尺寸只由 Width/Height /
+		/// 父级约束决定）返回 false，可省掉每次布局的测量调用。
+		virtual bool HasIntrinsicSize() const noexcept { return false; }
 
 		/// Yoga measure 回调入口
 		static YGSize YogaMeasureCallback(YGNodeConstRef node,
