@@ -242,7 +242,7 @@ namespace
 		probe->RequestRedraw();
 		const int beforeRedraw = probe->RenderCount;
 		host.HandlePaint();
-		check(host.m_renderDirty && host.m_frameScheduled && probe->IsRenderDirty() &&
+		check(host.m_rootRenderDirty && host.m_frameScheduled && probe->IsRenderDirty() &&
 			probe->RenderCount == beforeRedraw + 1, "render request during drawing schedules another frame");
 		host.HandlePaint();
 		check(!probe->IsRenderDirty() && probe->RenderCount == beforeRedraw + 2, "the next frame draws the probe");

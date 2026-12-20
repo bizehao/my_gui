@@ -634,11 +634,8 @@ namespace gui
 	LRESULT Window::OnTimerMsg(UINT, WPARAM wParam, LPARAM, BOOL& bHandled)
 	{
 		bHandled = TRUE;
-		// 控件（如 Clock）登记的定时器优先；其余 id 交给窗口的 Timer 事件
-		if (!m_host.HandleTimer(static_cast<uintptr_t>(wParam)))
-		{
-			onTimer(static_cast<UINT>(wParam));
-		}
+		// 控件定时器已改由 DispatcherQueueTimer 驱动，这里只派发窗口自己的 Timer 事件
+		onTimer(static_cast<UINT>(wParam));
 		return 0;
 	}
 

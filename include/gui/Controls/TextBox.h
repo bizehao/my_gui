@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/Core/Control.h"
+#include "gui/Util/DispatcherTimer.h"
 #include <dwrite_3.h>
 #include <wrl.h>
 #include <winrt/base.h>
@@ -169,6 +170,6 @@ namespace gui
         float m_dragStartY{ 0.f };
         float m_dragStartScrollY{ 0.f };
 
-        uintptr_t m_caretTimer{ 0 };
+        DispatcherTimer m_caretTimer;
     };
 } // namespace gui

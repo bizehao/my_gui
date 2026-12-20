@@ -111,15 +111,11 @@ namespace gui
 		{
 			RebuildSpatialIndexIfNeeded();
 
-			// 转到 Panel 内容区本地坐标（子元素 m_bounds 的坐标系）：
-			// 先切到 Panel 边框盒本地，再扣掉 border + padding
+			// 子元素 m_bounds 相对 Panel 边框盒，四叉树按该坐标系构建，直接查询即可
 			const Point local = PointFromRoot(pointInRoot);
-			const Point contentPoint{
-				local.X - m_contentBounds.X,
-				local.Y - m_contentBounds.Y };
 
 			m_hitCandidates.clear();
-			m_spatialIndex.Query(contentPoint, m_hitCandidates);
+			m_spatialIndex.Query(local, m_hitCandidates);
 
 			// 按 (ZIndex, 添加顺序) 升序重排候选，再从顶到底逐个确认
 			std::sort(m_hitCandidates.begin(), m_hitCandidates.end(),

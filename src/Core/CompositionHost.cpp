@@ -16,6 +16,59 @@ namespace gui
 {
 	namespace
 	{
+		/// 子树 UiHost 代理的公共部分：把控件侧的调用原样转给 CompositionHost。
+		/// 布局 / 渲染这类"脏哪棵树"的请求留给 RootHost / OverlayHost 各自实现。
+		class UiHostImpl : public UiHost
+		{
+		public:
+			explicit UiHostImpl(CompositionHost &proxy) : m_proxy{ proxy } {}
+
+			Point ClientToScreen(Point point) const noexcept override
+			{
+				return m_proxy.ClientToScreen(point);
+			}
+
+			HWND HostHandle() const noexcept override { return m_proxy.HostHandle(); }
+
+			void SetKeyboardTarget(Control *ctl) override { m_proxy.SetKeyboardTarget(ctl); }
+
+			void OnControlDetached(Control &control) override { m_proxy.OnControlDetached(control); }
+
+			CompositionHost *WindowHost() const noexcept override { return &m_proxy; }
+
+			float GetDpiScale() const noexcept override { return m_proxy.GetDpiScale(); }
+
+			UINT LogicalToPhysicalMap(UINT value) const noexcept override
+			{
+				return m_proxy.LogicalToPhysicalMap(value);
+			}
+
+		protected:
+			CompositionHost &m_proxy;
+		};
+
+		/// 主内容树的宿主代理：布局请求重排主树（浮层随之一起解）。
+		class RootHost final : public UiHostImpl
+		{
+		public:
+			using UiHostImpl::UiHostImpl;
+
+			void RequestLayout() override { m_proxy.RequestLayoutRoot(); }
+
+			void RequestRender() override { m_proxy.RequestRenderRoot(); }
+		};
+
+		/// 浮层（popup / tooltip）的宿主代理：布局请求只重排浮层，不碰主树。
+		class OverlayHost final : public UiHostImpl
+		{
+		public:
+			using UiHostImpl::UiHostImpl;
+
+			void RequestLayout() override { m_proxy.RequestOverlayLayout(); }
+
+			void RequestRender() override { m_proxy.RequestRenderOverlay(); }
+		};
+
 		/// popup 的关闭时机是否包含 mode
 		bool DismissOn(const Popup &popup, PopupDismissMode mode) noexcept
 		{
@@ -118,22 +171,19 @@ namespace gui
 		// 先插色调、再插底色：InsertAtBottom 插到索引 0，最终顺序为 [底色, 色调, 内容...]
 		m_rootVisual.Children().InsertAtBottom(m_backdropTint);
 
+		// 主树 / 浮层各挂一个 UiHost 代理：控件沿 Panel 拿到的是代理，
+		// 代理把请求转回本宿主，并按所属子树决定重排哪棵树。
+		m_rootHost = std::make_unique<RootHost>(*this);
+		m_overlayHost = std::make_unique<OverlayHost>(*this);
+
 		m_panel = std::make_shared<Panel>();
 		m_panel->Name(L"RootPanel");
-		m_panel->Attach(this, m_rootVisual); // 把本 host（UiHost）传给 Panel，子元素沿 Panel 拿到同一 host
+		m_panel->Attach(m_rootHost.get(), m_rootVisual);
 
 		// 浮层：主内容之上，独立 Yoga 根，专门承载 tooltip 等不参与主布局 / 命中的元素。
-		// 必须等主 Panel Attach 之后再 InsertAtTop，否则主内容视觉会盖住浮层。
-		m_overlayVisual = m_compositor.CreateContainerVisual();
-		m_overlayVisual.RelativeSizeAdjustment({ 1.0f, 1.0f });
-		m_rootVisual.Children().InsertAtTop(m_overlayVisual);
-
 		m_overlayPanel = std::make_shared<Panel>();
 		m_overlayPanel->Name(L"OverlayPanel");
-		m_overlayPanel->Attach(this, m_overlayVisual);
-
-		RequestLayout();
-		RequestRender();
+		m_overlayPanel->Attach(m_overlayHost.get(), m_rootVisual);
 	}
 
 	void CompositionHost::SetBackdrop(bool acrylic, bool systemAcrylic)
@@ -167,18 +217,33 @@ namespace gui
 	}
 
 	//====================================================================
-	// UiHost：控件请求下一帧
+	// 子树的脏请求（控件 → RootHost / OverlayHost 代理 → 本宿主）
 	//====================================================================
 
-	void CompositionHost::RequestLayout()
+	void CompositionHost::RequestLayoutRoot()
 	{
+		// 主树与浮层是两棵独立的 Yoga 树，但主树脏时浮层必须跟着解：
+		// popup / tooltip 的位置每帧按锚点坐标重算，锚点随主树移动。
 		m_layoutDirty = true;
 		ScheduleFrame();
 	}
 
-	void CompositionHost::RequestRender()
+	void CompositionHost::RequestOverlayLayout()
 	{
-		m_renderDirty = true;
+		// 浮层上的控件（popup / tooltip 内容）重排时不必连带主树
+		m_overlayLayoutDirty = true;
+		ScheduleFrame();
+	}
+
+	void CompositionHost::RequestRenderRoot()
+	{
+		m_rootRenderDirty = true;
+		ScheduleFrame();
+	}
+
+	void CompositionHost::RequestRenderOverlay()
+	{
+		m_overlayRenderDirty = true;
 		ScheduleFrame();
 	}
 
@@ -193,51 +258,6 @@ namespace gui
 			::ClientToScreen(m_hwnd, &pt);
 		}
 		return Point{ static_cast<float>(pt.x), static_cast<float>(pt.y) };
-	}
-
-	//====================================================================
-	// UiHost：周期定时器（自走时控件用）
-	//====================================================================
-
-	uintptr_t CompositionHost::RegisterTimer(uint32_t intervalMs, std::function<void()> callback)
-	{
-		if (!m_hwnd || intervalMs == 0 || !callback)
-		{
-			return 0;
-		}
-		const uintptr_t id = m_nextTimerId++;
-		m_timers.emplace(id, std::move(callback));
-		if (::SetTimer(m_hwnd, static_cast<UINT_PTR>(id), intervalMs, nullptr) == 0)
-		{
-			m_timers.erase(id);
-			return 0;
-		}
-		return id;
-	}
-
-	void CompositionHost::UnregisterTimer(uintptr_t id)
-	{
-		if (!m_hwnd || id == 0)
-		{
-			return;
-		}
-		::KillTimer(m_hwnd, static_cast<UINT_PTR>(id));
-		m_timers.erase(id);
-	}
-
-	bool CompositionHost::HandleTimer(uintptr_t id)
-	{
-		const auto it = m_timers.find(id);
-		if (it == m_timers.end())
-		{
-			return false;
-		}
-
-		// 先拷贝再调用：回调里可能注销自己的定时器，
-		// 直接调用会在 std::function 执行期间 erase 掉它自己（UB）。
-		const std::function<void()> callback = it->second;
-		callback();
-		return true;
 	}
 
 	//====================================================================
@@ -355,6 +375,7 @@ namespace gui
 		m_inFrame = true;
 
 		const bool layoutRequested = std::exchange(m_layoutDirty, false);
+		const bool overlayLayoutRequested = std::exchange(m_overlayLayoutDirty, false);
 		const bool dpiChanged = std::exchange(m_dpiChanged, false);
 		if (layoutRequested)
 		{
@@ -367,33 +388,54 @@ namespace gui
 
 			YGNodeCalculateLayout(m_panel->m_yogaNode, clientSizeDip.Width, clientSizeDip.Height, YGDirectionLTR);
 			m_panel->ApplyLayout(dpiChanged);
-
-			// 浮层单独求解：与主树同尺寸、同 DPI，但布局 / 命中完全隔离
-			LayoutOverlay(dpiChanged);
-
-			// popup 的尺寸只有求解后才知道：算好位置再求解一次，
-			// 否则打开后的第一帧会短暂出现在 (0,0) 再跳到锚点旁边。
-			if (!m_popups.empty() && UpdatePopupPlacements())
-			{
-				LayoutOverlay(dpiChanged);
-			}
 		}
 
-		// Render pass：每个控件自己的 IsRenderDirty 决定是否重画 D2D surface
-		const bool renderRequested = std::exchange(m_renderDirty, false);
-		const bool overlayDirty = m_overlayPanel &&
-			(m_overlayPanel->IsRenderDirty() || m_overlayPanel->IsRenderSubtreeDirty());
-		if (renderRequested || m_panel->IsRenderDirty() || m_panel->IsRenderSubtreeDirty() || overlayDirty)
+		// 浮层与主树各自求解：主树脏时浮层必须跟着解（锚点坐标变了），
+		// 只有浮层脏（popup / tooltip 内容变化）时不碰主树。
+		if (m_overlayPanel && (layoutRequested || overlayLayoutRequested))
+		{
+			// 浮层单独求解：与主树同尺寸、同 DPI，但布局 / 命中完全隔离。
+			// 先只求解、不写回视觉：popup 的尺寸只有求解后才知道，用这次结果
+			// 算好位置，位置有变化再求解一次，最后统一写回一次视觉。
+			SolveOverlay();
+			bool overlayRelayout = false;
+			if (!m_popups.empty())
+			{
+				// 否则打开后的第一帧会短暂出现在 (0,0) 再跳到锚点旁边。
+				overlayRelayout = UpdatePopupPlacements();
+				if (overlayRelayout)
+				{
+					SolveOverlay();
+				}
+			}
+			if (overlayRelayout)
+			{
+				// 写位置（Inset）会触发浮层重排请求：本帧已按新位置求解过，作废。
+				m_overlayLayoutDirty = false;
+			}
+			m_overlayPanel->ApplyLayout(dpiChanged);
+		}
+
+		// Render pass：主树与浮层是两棵独立的树，各自只看自己的脏标记，
+		// 每个控件自己的 IsRenderDirty 决定是否重画 D2D surface
+		const bool rootRenderRequested = std::exchange(m_rootRenderDirty, false);
+		const bool overlayRenderRequested = std::exchange(m_overlayRenderDirty, false);
+		const bool rootRender = rootRenderRequested ||
+			m_panel->IsRenderDirty() || m_panel->IsRenderSubtreeDirty();
+		const bool overlayRender = m_overlayPanel &&
+			(overlayRenderRequested || m_overlayPanel->IsRenderDirty() ||
+				m_overlayPanel->IsRenderSubtreeDirty());
+		if (rootRender)
 		{
 			m_panel->Render();
-			if (m_overlayPanel)
-			{
-				m_overlayPanel->Render();
-			}
+		}
+		if (overlayRender)
+		{
+			m_overlayPanel->Render();
 		}
 
 		m_inFrame = false;
-		if (m_layoutDirty || m_renderDirty)
+		if (m_layoutDirty || m_overlayLayoutDirty || m_rootRenderDirty || m_overlayRenderDirty)
 		{
 			ScheduleFrame();
 		}
@@ -403,7 +445,7 @@ namespace gui
 	// Popup：浮层弹窗栈
 	//====================================================================
 
-	void CompositionHost::LayoutOverlay(bool dpiChanged)
+	void CompositionHost::SolveOverlay()
 	{
 		if (!m_overlayPanel)
 		{
@@ -414,7 +456,6 @@ namespace gui
 		YGNodeStyleSetHeight(m_overlayPanel->m_yogaNode, clientSizeDip.Height);
 		YGNodeCalculateLayout(m_overlayPanel->m_yogaNode,
 			clientSizeDip.Width, clientSizeDip.Height, YGDirectionLTR);
-		m_overlayPanel->ApplyLayout(dpiChanged);
 	}
 
 	void CompositionHost::RefreshPopupZOrder()
@@ -438,7 +479,7 @@ namespace gui
 		}
 		if (popup.m_open)
 		{
-			RequestLayout();
+			RequestOverlayLayout();
 			return true;
 		}
 		if (!popup.EnsureRoot() || !popup.m_root || popup.m_root->Parent() != nullptr)
@@ -466,7 +507,7 @@ namespace gui
 		m_overlayPanel->AddChild(popup.m_root);
 		m_popups.push_back(std::move(keeper));
 		RefreshPopupZOrder();
-		RequestLayout();
+		RequestOverlayLayout();
 		return true;
 	}
 
@@ -492,8 +533,8 @@ namespace gui
 			m_overlayPanel->RemoveChild(keep->m_root.get());
 		}
 		RefreshPopupZOrder();
-		RequestLayout();
-		RequestRender();
+		RequestOverlayLayout();
+		RequestRenderOverlay();
 
 		// 收尾通知放在最后：回调里可以安全地重新打开 / 操作控件
 		keep->RaiseClosed();
@@ -532,6 +573,8 @@ namespace gui
 			if (!popup->AnchorAlive())
 			{
 				ClosePopup(*popup);
+				// 浮层树少了节点，同样需要再求解一次
+				changed = true;
 				continue;
 			}
 			if (popup->UpdatePlacement(client))
@@ -623,7 +666,7 @@ namespace gui
 			m_clientSize = size;
 			// 尺寸变化后 tooltip 的贴边位置已经失效，先收起
 			HideToolTip();
-			RequestLayout();
+			RequestLayoutRoot();
 		}
 	}
 
@@ -659,11 +702,6 @@ namespace gui
 		m_toolTipHoverTarget = nullptr;
 		m_toolTipVisible = false;
 
-		for (const auto& kv : m_timers)
-		{
-			::KillTimer(m_hwnd, static_cast<UINT_PTR>(kv.first));
-		}
-		m_timers.clear();
 		if (m_panel)
 		{
 			m_panel->Detach();
@@ -674,7 +712,7 @@ namespace gui
 		}
 		m_toolTipView.reset();
 		m_overlayPanel.reset();
-		m_overlayVisual = nullptr;
+
 		m_pointerTarget = nullptr;
 		m_hoverTarget = nullptr;
 		m_keyboardTarget = nullptr;
@@ -1054,7 +1092,7 @@ namespace gui
 			HideToolTip();
 			m_dpi = dpi;
 			m_dpiChanged = true;
-			RequestLayout();
+			RequestLayoutRoot();
 		}
 	}
 
@@ -1074,16 +1112,8 @@ namespace gui
 
 	void CompositionHost::CancelToolTipTimers()
 	{
-		if (m_toolTipShowTimer)
-		{
-			UnregisterTimer(m_toolTipShowTimer);
-			m_toolTipShowTimer = 0;
-		}
-		if (m_toolTipHideTimer)
-		{
-			UnregisterTimer(m_toolTipHideTimer);
-			m_toolTipHideTimer = 0;
-		}
+		m_toolTipShowTimer.Stop();
+		m_toolTipHideTimer.Stop();
 	}
 
 	void CompositionHost::HideToolTip()
@@ -1164,21 +1194,18 @@ namespace gui
 			return;
 		}
 
-		m_toolTipShowTimer = RegisterTimer(
+		m_toolTipShowTimer.Start(
 			static_cast<uint32_t>(options->showDelayMs),
 			[this]()
 			{
-				// SetTimer 是周期定时器，这里要主动注销，保证只触发一次
-				const uintptr_t self = m_toolTipShowTimer;
-				m_toolTipShowTimer = 0;
-				UnregisterTimer(self);
 				ShowToolTip();
-			});
+			},
+			false);
 	}
 
 	void CompositionHost::ShowToolTip()
 	{
-		m_toolTipShowTimer = 0;
+		m_toolTipShowTimer.Stop();
 		if (!m_overlayPanel || !m_toolTipTarget)
 		{
 			return;
@@ -1228,16 +1255,13 @@ namespace gui
 
 		if (options->durationMs > 0)
 		{
-			m_toolTipHideTimer = RegisterTimer(
+			m_toolTipHideTimer.Start(
 				static_cast<uint32_t>(options->durationMs),
 				[this]()
 				{
-					// 同样是一次性：先注销自身，否则每 durationMs 都会重复收起
-					const uintptr_t self = m_toolTipHideTimer;
-					m_toolTipHideTimer = 0;
-					UnregisterTimer(self);
 					HideToolTip();
-				});
+				},
+				false);
 		}
 	}
 

@@ -116,7 +116,7 @@ namespace music
         { L"低音震环", false, 6, '7' }, { L"电弧脉冲", false, 7, '8' },
         { L"节拍打击垫", false, 8, '9' }, { L"彗星喷泉", false, 9, '0' },
         { L"极速音轨", true, 6, '7', true }, { L"重低音箱", true, 7, '8', true },
-        { L"波动鼓面", true, 8, '9', true }, { L"棱镜爆发", true, 9, '0', true },
+        { L"音频星云", true, 8, '9', true }, { L"光谱立方", true, 9, '0', true },
     };
     constexpr int StyleCount = std::size(Styles);
 

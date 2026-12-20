@@ -198,7 +198,7 @@ namespace gui
 
     void Card::ApplyShadow()
     {
-        if (!m_elementVisual || !m_parentVisual)
+        if (!m_elementVisual)
         {
             return; // 尚未挂载：首次布局后的 SyncVisualEffectsOverride 会创建
         }
@@ -310,7 +310,7 @@ namespace gui
 
     void Card::ApplyGlass()
     {
-        if (!m_elementVisual || !m_parentVisual)
+        if (!m_elementVisual)
         {
             return; // 尚未挂载：首次布局后的 SyncVisualEffectsOverride 会创建
         }

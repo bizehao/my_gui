@@ -569,18 +569,9 @@ void VirtualListView::StartScrollAnimation()
         return;
     }
 
-    if (!m_uiHost)
-    {
-        // 宿主不支持定时器时直接落到目标位置，避免卡在半路
-        m_scroll = m_scrollTarget;
-        ApplyScrollToItems();
-        SyncWindow();
-        return;
-    }
-
     std::weak_ptr<VirtualListView> weak =
         std::static_pointer_cast<VirtualListView>(weak_from_this().lock());
-    m_scrollTimer = m_uiHost->RegisterTimer(15, [weak]
+    const bool started = m_scrollTimer.Start(15, [weak]
     {
         if (auto self = weak.lock())
         {
@@ -588,8 +579,9 @@ void VirtualListView::StartScrollAnimation()
         }
     });
 
-    if (!m_scrollTimer)
+    if (!started)
     {
+        // 没有可用定时器（无 DispatcherQueue）时直接落到目标位置，避免卡在半路
         m_scroll = m_scrollTarget;
         ApplyScrollToItems();
         SyncWindow();
@@ -598,11 +590,7 @@ void VirtualListView::StartScrollAnimation()
 
 void VirtualListView::StopScrollAnimation()
 {
-    if (m_scrollTimer && m_uiHost)
-    {
-        m_uiHost->UnregisterTimer(m_scrollTimer);
-    }
-    m_scrollTimer = 0;
+    m_scrollTimer.Stop();
 }
 
 void VirtualListView::TickScroll()
@@ -634,7 +622,7 @@ void VirtualListView::TickScroll()
 void VirtualListView::OnAttached()
 {
     ContentControl::OnAttached(); // 把已有的行容器挂到新的宿主视觉上
-    m_scrollTimer = 0;            // 旧宿主上的定时器 id 作废
+    m_scrollTimer.Stop();         // 旧宿主上的滚动动画作废
 
     const auto compositor = m_elementVisual.Compositor();
     m_scrollBarVisual = compositor.CreateShapeVisual();

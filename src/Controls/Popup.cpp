@@ -41,7 +41,8 @@ namespace gui
             return false;
         }
 
-        auto *host = dynamic_cast<CompositionHost *>(anchor.m_uiHost);
+        // 锚点挂在子树代理上，浮层能力要沿着代理拿到底层渲染宿主
+        CompositionHost *host = anchor.m_uiHost ? anchor.m_uiHost->WindowHost() : nullptr;
         if (!host)
         {
             return false;
@@ -65,8 +66,8 @@ namespace gui
 
         if (m_open)
         {
-            // 已打开：只更新定位基准，不重复入栈
-            host->RequestLayout();
+            // 已打开：只更新定位基准，不重复入栈（只重排浮层）
+            host->RequestOverlayLayout();
             return true;
         }
         return host->OpenPopup(*this, &anchor);
@@ -79,7 +80,7 @@ namespace gui
             return false;
         }
 
-        auto *host = dynamic_cast<CompositionHost *>(reference.m_uiHost);
+        CompositionHost *host = reference.m_uiHost ? reference.m_uiHost->WindowHost() : nullptr;
         if (!host)
         {
             return false;
@@ -91,7 +92,7 @@ namespace gui
 
         if (m_open)
         {
-            host->RequestLayout();
+            host->RequestOverlayLayout();
             return true;
         }
         return host->OpenPopup(*this, nullptr);
@@ -233,8 +234,9 @@ namespace gui
             return true;
         }
 
-        const float width = static_cast<float>(m_root->ActualWidth());
-        const float height = static_cast<float>(m_root->ActualHeight());
+        // 尺寸取自本次 Yoga 求解结果：此时视觉还没写回，ActualWidth 还是上一次布局的旧值
+        const float width = YGNodeLayoutGetWidth(m_root->m_yogaNode);
+        const float height = YGNodeLayoutGetHeight(m_root->m_yogaNode);
         if (width <= 0.0f || height <= 0.0f)
         {
             // 内容还没量出尺寸（首帧第一次布局时就是这种情况），下一轮再算

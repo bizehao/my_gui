@@ -123,7 +123,6 @@ namespace gui
             MESSAGE_HANDLER(WM_DPICHANGED,  OnDpiChangedMsg)
             MESSAGE_HANDLER(WM_ERASEBKGND,  OnEraseBkGndMsg)
             MESSAGE_HANDLER(WM_PAINT,       OnPaintMsg)
-            MESSAGE_HANDLER(WM_TIMER,       OnTimerMsg)
             MESSAGE_HANDLER(WM_MOUSEMOVE,   OnMouseMoveMsg)
             MESSAGE_HANDLER(WM_MOUSELEAVE,  OnMouseLeaveMsg)
             MESSAGE_HANDLER(WM_CAPTURECHANGED, OnCaptureChangedMsg)
@@ -151,7 +150,6 @@ namespace gui
         LRESULT OnDpiChangedMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
         LRESULT OnEraseBkGndMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnPaintMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
-        LRESULT OnTimerMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled);
         LRESULT OnMouseMoveMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
         LRESULT OnMouseLeaveMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);
         LRESULT OnCaptureChangedMsg(UINT, WPARAM, LPARAM, BOOL &bHandled);

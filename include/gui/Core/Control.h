@@ -435,8 +435,6 @@ namespace gui
 		/// 标记本控件自身需要重新 Render（D2D 自绘内容）；同时让祖先知道有后代脏
 		void MarkRenderDirty();
 
-		void SyncDisplay();
-
 		/// 按 CornerRadius 与当前视觉尺寸设置圆角（超过短边一半时钳制）
 		void SyncCornerRadius();
 		void RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&));
@@ -468,12 +466,13 @@ namespace gui
 		winrt::Windows::UI::Composition::CompositionColorBrush m_backgroundBrush{ nullptr };
 		winrt::Windows::UI::Composition::CompositionColorBrush m_borderBrush{ nullptr };
 		winrt::Windows::UI::Composition::SpriteVisual m_contentVisual{ nullptr };
+		winrt::Windows::UI::Composition::SpriteVisual m_childrenVisual{ nullptr };
 		// 调试高亮：半透明红色覆盖视觉（Alt+悬浮时显示），挂在 m_elementVisual 最上层
 		winrt::Windows::UI::Composition::SpriteVisual m_debugHighlightVisual{ nullptr };
 		bool m_debugHighlightOn = false;
 
 		// 布局结果
-		Rect m_bounds{}; // 相对父容器内容区（不含滚动平移）
+		Rect m_bounds{}; // 相对父控件边框盒（Yoga.Top/Left，已含父级 border + padding）
 		Thickness m_border{};
 		Thickness m_padding{};
 		Thickness m_margin{};

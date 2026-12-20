@@ -269,7 +269,9 @@ namespace hadal
                         close(m_atlas->ActualHeight(), m_sweep->ActualHeight());
                 };
                 check(layersAligned(), "The sweep covers the atlas");
-                check(m_wave->ActualOffset().Y + m_wave->ActualHeight() <= m_wave->Parent()->ContentSize().Height + 0.01,
+                // ActualOffset 相对父控件边框盒，ContentSize 是内容区尺寸，
+                // 两者混用会漏掉父级 border/padding，因此改用父控件边框盒高度比较。
+                check(m_wave->ActualOffset().Y + m_wave->ActualHeight() <= m_wave->Parent()->ActualHeight() + 0.01,
                     "The waveform and its time axis fit below the chart header");
 
                 for (int i = 0; i < 4; ++i)

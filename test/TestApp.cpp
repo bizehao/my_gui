@@ -234,8 +234,40 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 				vec.erase(vec.begin());
 			}
 			});
-	stackPanel->AddChild(addBtn);
-	stackPanel->AddChild(deleteBtn);
+	//stackPanel->AddChild(addBtn);
+	//stackPanel->AddChild(deleteBtn);
+
+	// 显隐示例：目标控件 + 切换按钮，用来验证 Visibility::Collapsed
+	// （不参与布局、不绘制、不参与命中测试）
+	auto visibilityTarget = Rect_()
+		.Name(L"VisibilityTarget")
+		.Corner(6)
+		.Border(2, "#FF23F2")
+		.Size(240, 56)
+		.Center()
+		.Background("#40F90000");
+	stackPanel->AddChild(visibilityTarget);
+
+	auto visibilityBtn = Button_()
+		.Corner(6)
+		.Border(2, "#E5A93B")
+		.Center()
+		.Text(L"隐藏目标控件")
+		.Background("#FFF6E5", PseudoClass::None)
+		.Background("#FFE7BF", PseudoClass::PointerOver)
+		.Background("#FFD79A", PseudoClass::Pressed)
+		.With([target = visibilityTarget.self](gui::Button& button)
+			{
+				// target 是控件树持有的控件，生命周期覆盖该回调
+				button.Click([target, self = &button]()
+					{
+						const bool hide = target->Visibility() == gui::Visibility::Visible;
+						target->Visibility(hide ? gui::Visibility::Collapsed : gui::Visibility::Visible);
+						self->Text(hide ? L"显示目标控件" : L"隐藏目标控件");
+					});
+			});
+	stackPanel->AddChild(visibilityBtn);
+	//gui::ToolTip::Set(*visibilityBtn.self, L"切换上方紫色方块与按钮的显隐（Collapsed）");
 
 	// tooltip 示例：短文本
 	gui::ToolTip::Set(*addBtn, L"添加一个按钮");
@@ -247,7 +279,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 		.maxWidth = 260.0f,
 		});
 	// tooltip 示例：挂在父 Panel 上，验证沿父链归属（子控件未设置时使用父级 tooltip）
-	gui::ToolTip::Set(*stackPanel, L"这是一个容器 Panel 的 tooltip");
+	//gui::ToolTip::Set(*stackPanel, L"这是一个容器 Panel 的 tooltip");
 
 	// popup 示例：按钮点开后弹出菜单。
 	// 关闭时机：点外部（吞掉这次点击）、点锚点自身（宿主自动 toggle）、Esc、窗口失焦。
@@ -306,13 +338,13 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 				// 按钮对象由控件树持有，生命周期覆盖该回调。
 				button.Click([popupMenu, target = &button]() { popupMenu->Toggle(*target); });
 			});
-	stackPanel->AddChild(popupBtn);
+	//stackPanel->AddChild(popupBtn);
 
 	// Dialog 示例：模态对话框；返回值显示在按钮上方的文本里
 	auto dialogResult = Text_(L"对话框返回值：—")
 		.FontSize(14)
 		.Foreground("#FF404040");
-	stackPanel->AddChild(dialogResult);
+	//stackPanel->AddChild(dialogResult);
 
 	auto dialogBtn = Button_()
 		.Corner(6)
@@ -342,7 +374,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 						textControl->Text(text);
 					});
 			});
-	stackPanel->AddChild(dialogBtn);
+	//stackPanel->AddChild(dialogBtn);
 
 	// 非模态示例：Create + Show。对象由下面的 shared_ptr 保活；
 	// 关闭后 m_hWnd 会变为空，再次点击按钮可复用同一对象重新 Create。
@@ -366,7 +398,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,
 						nonModalDialog->Show();
 					});
 			});
-	stackPanel->AddChild(nonModalBtn);
+	//stackPanel->AddChild(nonModalBtn);
 
 	auto scrollview = ScrollView_()
 		.Center()

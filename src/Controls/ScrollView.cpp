@@ -309,16 +309,9 @@ namespace gui
 			return;
 		}
 
-		if (!m_uiHost)
-		{
-			m_scroll = m_scrollTarget;
-			ApplyScroll();
-			return;
-		}
-
 		std::weak_ptr<ScrollView> weak =
 			std::static_pointer_cast<ScrollView>(weak_from_this().lock());
-		m_scrollTimer = m_uiHost->RegisterTimer(15, [weak]
+		const bool started = m_scrollTimer.Start(15, [weak]
 			{
 				if (auto self = weak.lock())
 				{
@@ -326,8 +319,9 @@ namespace gui
 				}
 			});
 
-		if (!m_scrollTimer)
+		if (!started)
 		{
+			// 没有可用定时器（无 DispatcherQueue）：直接落到目标位置，避免卡在半路
 			m_scroll = m_scrollTarget;
 			ApplyScroll();
 		}
@@ -335,11 +329,7 @@ namespace gui
 
 	void ScrollView::StopScrollAnimation()
 	{
-		if (m_scrollTimer && m_uiHost)
-		{
-			m_uiHost->UnregisterTimer(m_scrollTimer);
-		}
-		m_scrollTimer = 0;
+		m_scrollTimer.Stop();
 	}
 
 	void ScrollView::TickScroll()
@@ -812,7 +802,7 @@ namespace gui
 
 	void ScrollView::ScheduleBarHide(uint32_t delayMs)
 	{
-		if (!m_uiHost || !m_barsVisible)
+		if (!m_barsVisible)
 		{
 			return;
 		}
@@ -820,33 +810,22 @@ namespace gui
 
 		std::weak_ptr<ScrollView> weak =
 			std::static_pointer_cast<ScrollView>(weak_from_this().lock());
-		m_barHideTimer = m_uiHost->RegisterTimer(delayMs, [weak]
+		m_barHideTimer.Start(delayMs, [weak]
 			{
 				if (auto self = weak.lock())
 				{
 					self->OnBarHideTimer();
 				}
-			});
+			}, false);
 	}
 
 	void ScrollView::CancelBarHideTimer()
 	{
-		if (m_barHideTimer && m_uiHost)
-		{
-			m_uiHost->UnregisterTimer(m_barHideTimer);
-		}
-		m_barHideTimer = 0;
+		m_barHideTimer.Stop();
 	}
 
 	void ScrollView::OnBarHideTimer()
 	{
-		// RegisterTimer 是周期定时器：这是单次用途，先把自己注销
-		if (m_barHideTimer && m_uiHost)
-		{
-			m_uiHost->UnregisterTimer(m_barHideTimer);
-		}
-		m_barHideTimer = 0;
-
 		// 还有悬停 / 拖动 / 滚动动画时不隐藏，等下一次活动结束再排
 		if (m_barHovered || m_drag != DragTarget::None || m_scrollTimer)
 		{

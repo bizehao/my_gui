@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/Core/ContentControl.h"
+#include "gui/Util/DispatcherTimer.h"
 
 #include <cstdint>
 #include <functional>
@@ -280,7 +281,7 @@ namespace gui
         float m_indent = 24.0f;
         float m_scroll = 0.0f;
         float m_scrollTarget = 0.0f;
-        uintptr_t m_scrollTimer = 0;
+        DispatcherTimer m_scrollTimer;
         bool m_draggingThumb = false;
         bool m_syncing = false;
         std::weak_ptr<TreeViewNode> m_selected;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/Core/ContentControl.h"
+#include "gui/Util/DispatcherTimer.h"
 
 #include <cstdint>
 #include <functional>
@@ -211,7 +212,7 @@ namespace gui
         float m_rowHeight = 48.0f;
         float m_scroll = 0.0f;
         float m_scrollTarget = 0.0f;
-        uintptr_t m_scrollTimer = 0;
+        DispatcherTimer m_scrollTimer;
         int m_selected = -1;
         bool m_draggingThumb = false;
         bool m_syncing = false;

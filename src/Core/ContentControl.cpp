@@ -35,7 +35,7 @@ namespace gui
 
         const float scale = DpiScale();
         const Size size{ DipToPx(m_bounds.Width, scale), DipToPx(m_bounds.Height, scale) };
-        m_elementVisual.Clip(m_parentVisual.Compositor().CreateRectangleClip(
+        m_elementVisual.Clip(m_elementVisual.Compositor().CreateRectangleClip(
             0.0f, 0.0f, size.Width, size.Height));
     }
 
@@ -55,7 +55,7 @@ namespace gui
         else
         {
             child.m_parent = this;
-            child.Attach(m_uiHost, m_contentVisual);
+            child.Attach(m_uiHost, m_childrenVisual);
             // 同步 Yoga 父子关系：插入顺序即子元素顺序
             YGNodeInsertChild(m_yogaNode, child.m_yogaNode, YGNodeGetChildCount(m_yogaNode));
 
@@ -133,7 +133,7 @@ namespace gui
         for (auto& child : Children())
         {
             child->m_parent = this;
-            child->Attach(m_uiHost, m_contentVisual);
+            child->Attach(m_uiHost, m_childrenVisual);
             // 同步 Yoga 父子关系：插入顺序即子元素顺序
             YGNodeInsertChild(m_yogaNode, child->m_yogaNode, YGNodeGetChildCount(m_yogaNode));
         }
@@ -154,7 +154,7 @@ namespace gui
 
     void ContentControl::SyncVisualOrder()
     {
-        if (!IsAttached() || !m_contentVisual || Children().empty())
+        if (!IsAttached() || !m_childrenVisual || Children().empty())
         {
             return;
         }
@@ -165,13 +165,13 @@ namespace gui
         std::stable_sort(ordered.begin(), ordered.end(),
             [](std::shared_ptr<Control> a, std::shared_ptr<Control> b) { return a->ZIndex() < b->ZIndex(); });
 
-        // 内容视觉下只承载子控件视觉：整体清空后自底向上重插，高 ZIndex 最终位于顶层
-        m_contentVisual.Children().RemoveAll();
+        // childrenVisual 只承载子控件视觉：整体清空后自底向上重插，高 ZIndex 最终位于顶层
+        m_childrenVisual.Children().RemoveAll();
         for (auto& child : ordered)
         {
             if (child->m_elementVisual)
             {
-                m_contentVisual.Children().InsertAtTop(child->m_elementVisual);
+                m_childrenVisual.Children().InsertAtTop(child->m_elementVisual);
             }
         }
     }

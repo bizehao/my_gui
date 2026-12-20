@@ -7,11 +7,10 @@
 
 #include "gui/Core/Types.h"
 #include "gui/Core/UiHost.h"
+#include "gui/Util/DispatcherTimer.h"
 
 #include <cstdint>
-#include <functional>
 #include <memory>
-#include <unordered_map>
 #include <vector>
 
 namespace gui
@@ -30,14 +29,16 @@ namespace gui
     ///   * 指针输入分发：命中测试 + 按下捕获（拖出控件仍能收到抬起）。
     ///
     /// 用法：Window / Dialog 各持有一个成员，在窗口句柄创建后调 InitComposition(hwnd)，
-    /// 各自的消息处理器按需调用 Handle* 方法。本类实现 UiHost，控件通过它请求下一帧。
+    /// 各自的消息处理器按需调用 Handle* 方法。
+    /// 本类不实现 UiHost：主树与浮层各自持有一个 UiHost 代理（RootHost / OverlayHost），
+    /// 代理把控件的布局 / 渲染请求转到这里，并决定脏的是哪棵树。
     ///
     /// 必须在 UI 线程使用。
-    class CompositionHost : public UiHost
+    class CompositionHost
     {
     public:
         CompositionHost();
-        ~CompositionHost() override;
+        ~CompositionHost();
 
         CompositionHost(const CompositionHost &) = delete;
         CompositionHost &operator=(const CompositionHost &) = delete;
@@ -58,23 +59,27 @@ namespace gui
         /// 最近一次记录的客户区尺寸（物理像素）。
         Size ClientSize() const noexcept { return m_clientSize; }
 
-        //==== UiHost：控件通过它请求下一帧布局 / 重绘 ====
-        void RequestLayout() override;
-        void RequestRender() override;
-        /// DIP 客户区坐标 → 物理像素屏幕坐标（Control::Bound 用）
-        Point ClientToScreen(Point point) const noexcept override;
+        //==== 子树的脏请求（由 RootHost / OverlayHost 代理转发）====
 
-        /// 基于窗口 WM_TIMER 的周期回调（自走时控件用）。返回 0 表示失败。
-        uintptr_t RegisterTimer(uint32_t intervalMs, std::function<void()> callback) override;
-        void UnregisterTimer(uintptr_t id) override;
+        /// 主树需要重排：连带浮层一起重解（popup / tooltip 的位置依赖锚点坐标）。
+        void RequestLayoutRoot();
+        /// 只重排浮层（popup / tooltip 的增删改），不连带主树
+        void RequestOverlayLayout();
+        /// 主树需要重绘
+        void RequestRenderRoot();
+        /// 浮层需要重绘
+        void RequestRenderOverlay();
+
+        /// DIP 客户区坐标 → 物理像素屏幕坐标（Control::Bound 用）
+        Point ClientToScreen(Point point) const noexcept;
 
         /// 宿主窗口句柄。无窗口宿主返回 nullptr。
-        HWND HostHandle() const noexcept override { return m_hwnd; }
+        HWND HostHandle() const noexcept { return m_hwnd; }
         /// 登记当前接收键盘/IME 输入的控件。
-        void SetKeyboardTarget(Control* ctl) override;
+        void SetKeyboardTarget(Control* ctl);
 
         /// 控件（子树）被摘下：清掉仍指向它的悬停 / 按下 / 键盘 / 调试高亮缓存
-        void OnControlDetached(Control& control) override;
+        void OnControlDetached(Control& control);
 
         //==== 消息侧公共处理（由 Window / Dialog 的消息处理器调用）====
 
@@ -86,9 +91,6 @@ namespace gui
         void HandlePaint();
         /// WM_DESTROY：清理指针捕获等运行期状态。
         void HandleDestroy();
-
-        /// WM_TIMER：派发到 RegisterTimer 登记的回调。返回 true 表示该 id 是控件定时器。
-        bool HandleTimer(uintptr_t id);
 
         /// WM_KEYDOWN / WM_CHAR / WM_IME_STARTCOMPOSITION：派发给键盘目标控件。
         /// 控件自己维护"要不要"吃掉这条消息 —— TextBox 聚焦时会处理，否则空跑。
@@ -132,9 +134,9 @@ namespace gui
 
         void HandleDpiChanged(UINT dpi);
 
-        float GetDpiScale() const noexcept override;
+        float GetDpiScale() const noexcept;
 
-        UINT LogicalToPhysicalMap(UINT value) const noexcept override;
+        UINT LogicalToPhysicalMap(UINT value) const noexcept;
 
     public:
         /// 标记脏并安排下一帧（通过 WM_PAINT）执行；已安排则不重复排队
@@ -162,8 +164,10 @@ namespace gui
 
         std::shared_ptr<Panel> m_panel;
         Size m_clientSize{ 0.0f, 0.0f };   ///< 最近一次 WM_SIZE 的客户区大小（物理像素）
-        bool m_renderDirty = true;        ///< 有控件请求 D2D 重画
-        bool m_layoutDirty = true;        ///< 需要重新求解 Yoga 布局
+        bool m_rootRenderDirty = true;    ///< 主树有控件请求 D2D 重画
+        bool m_overlayRenderDirty = true; ///< 浮层（popup / tooltip）有控件请求 D2D 重画
+        bool m_layoutDirty = true;        ///< 主内容树需要重新求解 Yoga 布局
+        bool m_overlayLayoutDirty = true; ///< 浮层（popup / tooltip）需要重新求解布局
         bool m_dpiChanged = false;        ///< 按新 DPI 同步全部视觉和绘制表面
         bool m_frameScheduled = false;    ///< 已排队的帧（WM_PAINT 待处理）
         bool m_inFrame = false;           ///< 正在执行帧回调（防止重入）
@@ -179,11 +183,6 @@ namespace gui
         /// Alt+悬浮调试高亮当前命中的控件。
         Control *m_debugHighlightTarget = nullptr;
 
-        /// 控件登记的周期回调：定时器 id -> 回调。
-        std::unordered_map<uintptr_t, std::function<void()>> m_timers;
-        /// 下一个定时器 id。从固定基址自增，避开窗口自身用的小整数 id。
-        uintptr_t m_nextTimerId = 0x70000000;
-
     private:
         /// 悬停目标变化：取消旧的待显示 / 自动隐藏，必要时为新的目标排一次延迟显示。
         void UpdateToolTipHover(Control *target, Point pointerRoot);
@@ -194,17 +193,19 @@ namespace gui
         /// 只取消工具提示的两个计时器
         void CancelToolTipTimers();
 
-        /// 求解浮层布局（与主树同尺寸，独立 Yoga 根）
-        void LayoutOverlay(bool dpiChanged);
-        /// 重新计算全部 popup 的位置；返回是否有 Inset 变化（需要再求解一次浮层）
+        /// 求解浮层布局（与主树同尺寸，独立 Yoga 根）；只算不写回视觉
+        void SolveOverlay();
+        /// 重新计算全部 popup 的位置；返回浮层是否需要再求解一次（位置变化 / 有 popup 关闭）
         bool UpdatePopupPlacements();
         /// 重排 popup 的 ZIndex（栈底在下，全部低于 tooltip）
         void RefreshPopupZOrder();
         /// 分发一次指针按下（捕获 + 沿父链冒泡）
         void DispatchPointerDown(Control *target, PointerArgs &args);
 
-        /// 浮层：始终位于主内容之上，独立 Yoga 根，不参与主树命中
-        winrt::Windows::UI::Composition::ContainerVisual m_overlayVisual{ nullptr };
+        /// 主树 / 浮层各自的 UiHost 代理：把控件侧的请求转发给本宿主，
+        /// 由代理决定脏的是哪棵树（控件不再需要传自己作为参数）。
+        std::unique_ptr<UiHost> m_rootHost;
+        std::unique_ptr<UiHost> m_overlayHost;
         std::shared_ptr<Panel> m_overlayPanel;
         std::shared_ptr<ToolTipView> m_toolTipView;
 
@@ -212,8 +213,8 @@ namespace gui
         /// 上一次命中的具体控件；只有命中变化时才需要重新沿父链找 tooltip 归属
         Control *m_toolTipHoverTarget = nullptr;
         Point m_toolTipPointer{};
-        uintptr_t m_toolTipShowTimer = 0;
-        uintptr_t m_toolTipHideTimer = 0;
+        DispatcherTimer m_toolTipShowTimer;
+        DispatcherTimer m_toolTipHideTimer;
         bool m_toolTipVisible = false;
 
         /// popup 栈：下标越大越靠上，全部挂在 m_overlayPanel 上

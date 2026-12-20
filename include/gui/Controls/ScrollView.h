@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/Core/ContentControl.h"
+#include "gui/Util/DispatcherTimer.h"
 
 #include <cstdint>
 #include <memory>
@@ -160,7 +161,7 @@ namespace gui
 
         Point m_scroll{};        ///< 当前像素偏移
         Point m_scrollTarget{};  ///< 缓动目标
-        uintptr_t m_scrollTimer = 0;
+        DispatcherTimer m_scrollTimer;
 
         DragTarget m_drag = DragTarget::None;
         float m_dragStartScroll = 0.0f;   ///< 按下时的偏移
@@ -182,8 +183,8 @@ namespace gui
         void UpdateBarHover(const Point &position);
         /// 滚动条是否处于可见（淡入）状态
         bool m_barsVisible = false;
-        /// 自动隐藏的单次定时器（回调里自注销）
-        uintptr_t m_barHideTimer = 0;
+        /// 自动隐藏的单次定时器
+        DispatcherTimer m_barHideTimer;
         /// 上一次应用过的滚动条粗细，用于粗细过渡动画的起点
         float m_appliedBarThickness = 0.0f;
         /// 当前滚动条粗细：静止细线 2px，悬停 / 拖动 6px

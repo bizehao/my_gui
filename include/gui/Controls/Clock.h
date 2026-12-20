@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/Core/Control.h"
+#include "gui/Util/DispatcherTimer.h"
 
 #include <cstdint>
 
@@ -42,7 +43,7 @@ namespace gui
 
         //==================== 刷新 ====================
 
-        /// 刷新间隔（毫秒），默认 200；越小秒针越平滑（WM_TIMER 精度约 15ms）
+        /// 刷新间隔（毫秒），默认 200；越小秒针越平滑（DispatcherQueueTimer 定时精度约 15ms）
         void RefreshInterval(uint32_t ms);
         uint32_t RefreshInterval() const noexcept { return m_intervalMs; }
 
@@ -63,6 +64,6 @@ namespace gui
         Color m_secondHandColor{ 0xFF, 0xE5, 0x39, 0x35 };
         bool m_showSecondHand{ true };
         uint32_t m_intervalMs{ 200 };
-        uintptr_t m_timerId{ 0 };
+        DispatcherTimer m_timer;
     };
 } // namespace gui

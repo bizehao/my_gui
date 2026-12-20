@@ -318,68 +318,157 @@ float3 speakers(float2 p, float aa, float3 c)
     return face;
 }
 
-// Sample the drum in depth order. A bass attack launches a radial wave across the mesh.
-float3 drum(float2 p, float aa, float3 c)
+// A tilted vortex of comet sparks. Six elliptical orbits each carry a ring of
+// sparks, and each orbit is squashed and turned differently, so the crossing
+// rings read as depth. Sparks on the near half are larger and brighter.
+float3 nebula(float2 p, float aa, float3 c)
 {
     float kick = impact();
-    float wave = .91*(1.-sqrt(kick));
-    float3 gold = float3(1,.54,.07);
-    float3 jade = float3(.05,1,.69);
-    [loop] for (int j=0; j<33; ++j)
+    float2 span = float2(resolution.x, resolution.y) * (aa*.5);
+    float2 pn = p / (span*1.06);                       // -1..1 across the panel
+    float an = aa / (span.x*1.06);                     // one pixel, in panel units
+    float3 warm = float3(1.,.62,.30), mid = float3(.74,.32,1.), cool = float3(.14,.74,1.);
+    float haze = length(pn*float2(.82,1.10));
+    c += float3(.26,.17,.68) * (.11 + .15*kick) * exp(-haze*haze*2.2);
+    [loop] for (int i = 0; i < 6; ++i)
     {
-        float z = (j-16)*.056;
-        float scale = 1./(1.-.24*z);
-        float x = p.x/scale;
-        float r = length(float2(x,z));
-        if (r>.905) continue;
-        float bin = clamp(32.+x*35.,0.,63.);
-        int i = min(int(bin),62);
-        int age = int(r*22.);
-        float v = lerp(band(i,age),band(i+1,age),frac(bin));
-        float offset = r-wave;
-        float ripple = sin(offset*22.+1.57) * exp(-offset*offset*12.) * sqrt(kick);
-        float y = scale * (.044 - .38*z + (.16*v+.26*ripple-.06)*saturate((.91-r)*4.));
-        float3 hue = lerp(jade,gold,saturate(.95-r+.38*ripple));
-        float d = p.y-y;
-        float u = abs(frac(bin+.5)-.5);
-        float pointGlow = exp(-u*u*26.);
-        float wire = lineGlow(d,aa*1.6+.002);
-        c *= 1.-.52*smoothstep(-aa,aa,-d)*saturate(1.+d*15);
-        c += hue * (.31+v+.42*abs(ripple)) *
-            (.52*wire + pointGlow*lineGlow(d,.009+aa) + .09*exp(-abs(d)*62.));
+        float t = i / 5.;
+        float R = .20 + .15*i;
+        float squash = .34 + .05*i;
+        float rot = .38*i + .10*time*(i & 1 ? 1. : -1.);
+        float cs = cos(rot), sn = sin(rot);
+        float2 e = float2(cs*pn.x + sn*pn.y, -sn*pn.x + cs*pn.y);
+        e.y /= squash;
+        float3 tint = lerp(warm, mid, saturate(t*1.8));
+        tint = lerp(tint, cool, saturate(t*1.8 - 1.));
+        float slot = band(min(63, int(frac(atan2(e.y,e.x)/6.2831853 + .5)*63.)), 0);
+        c += tint * lineGlow(length(e) - R, an*1.7/squash) * (.04 + .18*slot);
+        [loop] for (int j = 0; j < 14; ++j)
+        {
+            float q = j/14. + i*.137;
+            float th = q*6.2831853 + time*(.60 - .06*i)*(i & 1 ? 1. : -1.)
+                + .05*sin(time*1.3 + q*37.);
+            float2 ct = float2(cos(th),sin(th));
+            float near = sin(th);
+            float2 d = e - ct * (R * (1. + .07*(frac(q*17.3) - .5)));
+            float vb = band(min(63, int(frac(q*5.1 + i*.23)*63.)), 0);
+            float size = max((.0045 + .0105*vb) * (1. + .55*near), an*1.1);
+            float dn = dot(d, ct);
+            float dt = dot(d, float2(-ct.y,ct.x));
+            float tail = size*(4.6 + 3.8*frac(q*7.3));
+            float shape = length(float2(dn/size, dt > 0. ? dt/size : dt/tail));
+            float fade = dt > 0. ? 1. : pow(1. - saturate(-dt/tail), 1.2);
+            float head = 1. - smoothstep(.75, 1.25, shape);
+            float3 hue = lerp(tint, lerp(mid,cool,.5), .3*clamp(t*1.8 + .9*(frac(q*11.3)-.5),0.,1.));
+            float tw = .74 + .26*sin(time*3.4 + q*40.);
+            float bright = (.55 + 2.2*vb + .45*kick) * tw * (.55 + .45*saturate(near));
+            c += hue * bright * fade * (head*.95 + .16*exp(-shape*2.4));
+            c = lerp(c, hue*.50 + .45, (1. - smoothstep(.15,.85,shape))*fade*.62);
+        }
     }
+    float2 sc = pn*6.5;
+    float2 cell = floor(sc);
+    float2 f = frac(sc) - .5;
+    float hs = frac(sin(dot(cell, float2(113.1,271.9)))*43758.5453);
+    float2 so = (float2(frac(hs*53.1), frac(hs*97.7)) - .5)*.72;
+    c += float3(.55,.62,1.) * exp(-dot(f - so, f - so)*1500.)
+        * step(.55, hs) * (.08 + .22*hs) * (.65 + .35*sin(time*2. + hs*40.));
+    float core = length(pn*float2(.85,1.2));
+    c += float3(.62,.60,1.) * (.14 + .30*kick) * exp(-core*core*26.);
+    c += float3(1.,.92,.78) * (.40 + .65*kick) * exp(-core*core*420.);
     return c;
 }
 
-// Two staggered layers of faceted shards. Each FFT bin controls one shard.
-float3 burst(float2 p, float aa, float3 c)
+// World to cube rotation, applied to both ray origin and direction.
+float3 RotateToLocal(float3 v, float yaw, float pitch)
+{
+    float cy = cos(yaw), sy = sin(yaw);
+    float cx = cos(pitch), sx = sin(pitch);
+    v = float3(cy*v.x - sy*v.z, v.y, sy*v.x + cy*v.z);
+    return float3(v.x, cx*v.y - sx*v.z, sx*v.y + cx*v.z);
+}
+
+// A rotating equalizer cube above a glowing stage. Rays are rotated into cube
+// space so all six faces resolve with a single slab intersection.
+float3 cube(float2 p, float aa, float3 c)
 {
     float kick = impact();
-    float r = length(p);
-    float angle = atan2(p.y,p.x+.00001)/6.2831853;
-    float core = .06+.09*kick;
-    c += float3(1,.5,.18)*(.26+kick)*exp(-abs(r-core)*15.);
-    [unroll] for (int layer=0; layer<2; ++layer)
+    const float3 eye = float3(0., 0., 2.9);
+    float3 rd = normalize(float3(p.x*.66, p.y*.66, -1.));
+    if (rd.y < -.001)
     {
-        float slot = frac(angle + (layer==0 ? .022 : -.016)*time + .015*layer)*32;
-        int i = min(31,int(slot))*2+layer;
-        float v = band(i,0);
-        float variation = frac(i*.618034);
-        float start = core + .02 + kick*(.04+.15*variation);
-        float len = (.095+.27*v+.075*parameters.w) * (.65+.5*variation);
-        float t = (r-start)/len;
-        float u = frac(slot)-.5;
-        float width = .45*saturate(min(t*3.4,(1.-t)*1.5));
-        float edge = min((width-abs(u))*r*.19635,min(t,1.-t)*len);
-        float3 hue = palette(.5+.48*sin(6.2831853*(angle+.15*layer)));
-        float face = u < .1-.28*t ? .47 : .95;
-        if (t < .3-.34*u) face = 1.25;
-        float3 color = hue*face*(.45+v+.28*layer) + .34*lineGlow(edge,aa*1.5);
-        c += hue*.21*v*exp(-abs(edge)*64.);
-        c = lerp(c,color,smoothstep(-aa,aa,edge));
+        float tp = -.86/rd.y;
+        float3 hit = eye + rd*tp;
+        float2 cell = abs(frac(hit.xz*1.3) - .5);
+        float2 w = aa*1.2 + tp*float2(.010,.014);
+        float fade = exp(-tp*.34);
+        c += float3(.16,.30,.74)*(lineGlow(cell.x,w.x) + lineGlow(cell.y,w.y))*fade*(.30+.40*kick);
     }
-    c += (.6+float3(.65,.39,.2)) * (1.-smoothstep(core-aa,core+aa,r)) * (.3+.7*kick);
-    return c;
+    c += float3(.36,.34,.90)*exp(-dot(p,p)*1.35)*(.10+.16*kick);
+    float3 half = float3(.90, .66, .78)*(1.+.05*kick);
+    float yaw = .62 + .16*sin(time*.33);
+    float pitch = -.55 - .06*sin(time*.27);
+    float3 o = RotateToLocal(eye, yaw, pitch);
+    float3 d = RotateToLocal(rd, yaw, pitch);
+    float3 inv = 1./d;
+    float3 t0 = (-half - o)*inv, t1 = (half - o)*inv;
+    float3 tn = min(t0,t1), tf = max(t0,t1);
+    float tNear = max(max(tn.x,tn.y),tn.z);
+    float tFar = min(min(tf.x,tf.y),tf.z);
+    if (tNear > tFar || tFar < 0.) return c;
+    float3 q = o + d*max(tNear,0.);
+    float3 an = abs(q)/half;
+    int axis = 2;
+    if (an.x >= an.y && an.x >= an.z) axis = 0;
+    else if (an.y >= an.z) axis = 1;
+    float sg = q[axis] >= 0. ? 1. : -1.;
+    float3 n = float3(axis == 0 ? sg : 0., axis == 1 ? sg : 0., axis == 2 ? sg : 0.);
+    float2 f = (axis == 0 ? float2(-q.z*sg, q.y)/half.zy
+        : axis == 1 ? float2(q.x, -q.z*sg)/half.xz
+        : float2(q.x*sg, q.y)/half.xy);
+    float3 L = normalize(float3(-.45,.62,.65));
+    float lit = .28 + .72*saturate(dot(n,L));
+    float3 face = float3(.055,.065,.15)*lit
+        + .35*pow(saturate(.5+.5*f.y),3.)*float3(.10,.12,.30)
+        + .10*pow(saturate(dot(n,normalize(L + float3(0.,0.,1.)))),24.);
+    float aw = aa*2.4;
+    float2 grid = .5 - abs(frac(f*16.) - .5);
+    face += float3(.20,.30,.72)*(lineGlow(grid.x,aw*4.) + lineGlow(grid.y,aw*4.))*.35;
+    if (axis != 1)
+    {
+        int side = axis == 0 ? (sg > 0. ? 0 : 1) : (sg > 0. ? 2 : 3);
+        float colF = (f.x*.5 + .5)*16.;
+        int col = min(int(colF),15);
+        float v = band(min(col*4 + side, 63), 0);
+        float v2 = band(min(col*4 + side, 63), 3);
+        float hgt = .05 + .82*pow(max(v,0.),1.1) + .05*v2;
+        float v01 = f.y*.5 + .5;
+        float barU = abs(frac(colF) - .5);
+        float facing = smoothstep(.22, .38, -dot(n, d));
+        float bar = (1.-smoothstep(.30-aw,.34+aw,barU)) * (1.-smoothstep(hgt-aw,hgt+aw,v01)) * facing;
+        float3 hue = palette(.10 + .68*(colF*.0625) + .08*sin(time*.5 + side));
+        float3 barColor = hue*(.30 + 1.05*v01/max(hgt,.02)) + .12*v2;
+        barColor = lerp(barColor, float3(1.,.94,.86), .22*smoothstep(hgt-.02,hgt,v01));
+        face = lerp(face, barColor, bar);
+        face += facing*hue*(.26+.48*v)*(lineGlow(v01-hgt,aw*1.6) + .30*exp(-abs(v01-hgt)*40.));
+        face += facing*float3(.22,.32,.75)*(.04+.10*v)*lineGlow(.5-barU,aw*2.5);
+    }
+    else
+    {
+        float r = length(f);
+        float ang = atan2(f.y,f.x)/6.2831853 + .5;
+        float v = band(min(int(frac(ang*16.)),15) + 32, 0);
+        float rings = .5 + .5*sin(r*18. - time*2.4);
+        face += float3(.08,.10,.24)*exp(-r*r*.9)*(.6+.6*kick);
+        face += 1.7*palette(.35 + .5*frac(ang + time*.05))*rings*(.10+.45*v+.28*kick)*exp(-r*r*1.5);
+        face += float3(.30,.52,1.)*lineGlow(r-(.28+.36*v+.06*kick), .018+.018*v)*(.65+1.2*v);
+        face += float3(.45,.42,1.)*(.36+.70*v)*exp(-r*r*4.);
+    }
+    float edge = 1. - max(abs(f.x),abs(f.y));
+    float3 edgeTint = palette(.68 + .30*sin(time*.4 + axis*.9));
+    face += edgeTint*lineGlow(edge, aw*.55 + .002)*(.55+.35*kick);
+    face += edgeTint*.08*pow(1. - saturate(-dot(n,d)),3.);
+    return face;
 }
 
 float4 main(float2 uv : TEXCOORD0) : SV_Target
@@ -398,8 +487,8 @@ float4 main(float2 uv : TEXCOORD0) : SV_Target
     else if (parameters.x < 5.5) c = helix(p,aa,c);
     else if (parameters.x < 6.5) c = highway(p,aa,c);
     else if (parameters.x < 7.5) c = speakers(p,aa,c);
-    else if (parameters.x < 8.5) c = drum(p,aa,c);
-    else c = burst(p,aa,c);
+    else if (parameters.x < 8.5) c = nebula(p,aa,c);
+    else c = cube(p,aa,c);
     float2 fade = smoothstep(0., .06, min(uv, 1.-uv));
     return float4(lerp(bg,c,fade.x*fade.y),1);
 }

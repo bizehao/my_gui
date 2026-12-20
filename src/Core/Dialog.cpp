@@ -329,13 +329,6 @@ namespace gui
         return 0;
     }
 
-    LRESULT Dialog::OnTimerMsg(UINT, WPARAM wParam, LPARAM, BOOL &bHandled)
-    {
-        bHandled = TRUE;
-        m_host.HandleTimer(static_cast<uintptr_t>(wParam));
-        return 0;
-    }
-
     //------------------------------ 鼠标 ------------------------------
 
     LRESULT Dialog::OnMouseMoveMsg(UINT, WPARAM wParam, LPARAM lParam, BOOL &bHandled)

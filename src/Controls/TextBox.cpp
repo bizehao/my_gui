@@ -157,9 +157,9 @@ namespace gui
         m_focused = true;
         m_caretVisible = true;
 
-        if (m_caretTimer == 0)
+        if (!m_caretTimer)
         {
-            m_caretTimer = m_uiHost->RegisterTimer(CaretBlinkMs, [this]()
+            m_caretTimer.Start(CaretBlinkMs, [this]()
             {
                 if (m_dragging) return;
                 m_caretVisible = !m_caretVisible;
@@ -185,12 +185,8 @@ namespace gui
             {
                 m_uiHost->SetKeyboardTarget(nullptr);
             }
-            if (m_caretTimer != 0)
-            {
-                m_uiHost->UnregisterTimer(m_caretTimer);
-                m_caretTimer = 0;
-            }
         }
+        m_caretTimer.Stop();
         InvalidateRender();
     }
 

@@ -81,7 +81,7 @@ namespace gui
             return;
         }
         m_intervalMs = ms;
-        if (m_timerId)
+        if (m_timer)
         {
             StopTimer();
             StartTimer();
@@ -90,14 +90,14 @@ namespace gui
 
     void Clock::StartTimer()
     {
-        if (m_timerId || !m_uiHost)
+        if (m_timer || !IsAttached())
         {
             return;
         }
-        // 回调里不持有 shared_ptr，控件销毁 / 脱离后定时器随之注销。
+        // 回调里不持有 shared_ptr，控件销毁 / 脱离后定时器随之停止。
         // 用 weak_ptr<Clock>（而不是 Control）才能在回调里访问 protected 的 InvalidateRender。
         std::weak_ptr<Clock> weak = std::static_pointer_cast<Clock>(weak_from_this().lock());
-        m_timerId = m_uiHost->RegisterTimer(m_intervalMs, [weak] {
+        m_timer.Start(m_intervalMs, [weak] {
             if (auto self = weak.lock())
             {
                 self->InvalidateRender();
@@ -107,11 +107,7 @@ namespace gui
 
     void Clock::StopTimer()
     {
-        if (m_timerId && m_uiHost)
-        {
-            m_uiHost->UnregisterTimer(m_timerId);
-        }
-        m_timerId = 0;
+        m_timer.Stop();
     }
 
     void Clock::OnAttached()
