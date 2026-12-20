@@ -60,13 +60,10 @@ namespace
             for (auto &child : m_children)
             {
                 FillParent(*child);
+                // 子控件以 Yoga 子列表为准：构造时就建立父子关系（视觉随宿主挂载）
+                LinkChild(*child);
             }
             m_children[1]->IsHitTestVisible(false);
-        }
-
-        std::span<const std::shared_ptr<Control>> Children() const override
-        {
-            return std::span<const std::shared_ptr<Control>>{ m_children };
         }
 
     private:
@@ -265,21 +262,6 @@ Point VirtualListView::ContentPoint(Point local) const
 // 挂载窗口
 //====================================================================
 
-std::span<const std::shared_ptr<Control>> VirtualListView::Children() const
-{
-    if (m_childrenViewDirty)
-    {
-        m_childrenView.clear();
-        m_childrenView.reserve(m_slots.size());
-        for (const auto &slot : m_slots)
-        {
-            m_childrenView.push_back(slot.host);
-        }
-        m_childrenViewDirty = false;
-    }
-    return std::span<const std::shared_ptr<Control>>{ m_childrenView };
-}
-
 void VirtualListView::SyncWindow()
 {
     if (m_syncing)
@@ -398,9 +380,9 @@ void VirtualListView::MountItem(int index)
     const size_t position = static_cast<size_t>(pos - m_slots.begin());
     m_slots.insert(m_slots.begin() + static_cast<ptrdiff_t>(position),
         Slot{ index, viewType, host, highlight, content });
-    m_childrenViewDirty = true;
 
-    AttachChild(*host);
+    // Yoga 子列表顺序即 Children() 顺序：插到与数据顺序一致的位置
+    LinkChild(*host, position);
 
     // 列表接管项的位置与尺寸：铺满内容区宽（右侧让出滚动条槽），top = 偏移，height = 该项高度
     host->Position(PositionType::Absolute);
@@ -424,9 +406,8 @@ void VirtualListView::UnmountAt(size_t position)
 
     Slot slot = std::move(m_slots[position]);
     m_slots.erase(m_slots.begin() + static_cast<ptrdiff_t>(position));
-    m_childrenViewDirty = true;
 
-    DetachChild(*slot.host);
+    UnlinkChild(*slot.host);
 
     // 启用复用时整套行收进回收池，下次滚回来直接 bind 刷新数据
     if (m_bindItem)
@@ -457,14 +438,13 @@ void VirtualListView::ResetMounts()
 
     for (auto &slot : m_slots)
     {
-        DetachChild(*slot.host);
+        UnlinkChild(*slot.host);
         if (m_bindItem)
         {
             RecycleSlot(std::move(slot));
         }
     }
     m_slots.clear();
-    m_childrenViewDirty = true;
 
     if (IsAttached())
     {

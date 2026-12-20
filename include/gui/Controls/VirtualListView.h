@@ -101,9 +101,6 @@ namespace gui
 
         //==================== ContentControl ====================
 
-        /// 当前挂载中的行容器（按索引升序），供基类遍历渲染 / 挂载
-        std::span<const std::shared_ptr<Control>> Children() const override;
-
     protected:
         void RenderOverride() override;
 
@@ -197,9 +194,6 @@ namespace gui
         float ScrollFromThumbY(float contentY, const ScrollBar &bar) const;
 
         std::vector<Slot> m_slots;
-        /// Children() 的视图缓存（与 m_slots 同步，惰性重建）
-        mutable std::vector<std::shared_ptr<Control>> m_childrenView;
-        mutable bool m_childrenViewDirty = false;
 
         ItemCountProvider m_count;
         ItemRenderer m_renderItem;

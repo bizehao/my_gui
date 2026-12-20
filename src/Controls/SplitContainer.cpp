@@ -54,12 +54,11 @@ namespace gui
 			return;
 		}
 		// 先摘掉旧面板，避免它仍挂在 Yoga / 视觉树上就被释放
-		if (IsAttached() && m_pane1 && m_pane1->Parent() == this)
+		if (m_pane1)
 		{
-			DetachChild(*m_pane1);
+			UnlinkChild(*m_pane1);
 		}
 		m_pane1 = std::move(pane);
-		SyncChildren();
 		RebuildPanes();
 		ApplyPaneSizes();
 		InvalidateLayout();
@@ -71,59 +70,36 @@ namespace gui
 		{
 			return;
 		}
-		if (IsAttached() && m_pane2 && m_pane2->Parent() == this)
+		if (m_pane2)
 		{
-			DetachChild(*m_pane2);
+			UnlinkChild(*m_pane2);
 		}
 		m_pane2 = std::move(pane);
-		SyncChildren();
 		RebuildPanes();
 		ApplyPaneSizes();
 		InvalidateLayout();
 	}
 
-	void SplitContainer::SyncChildren()
-	{
-		m_childrenCache.clear();
-		if (m_pane1)
-		{
-			m_childrenCache.push_back(m_pane1);
-		}
-		if (m_pane2)
-		{
-			m_childrenCache.push_back(m_pane2);
-		}
-	}
-
 	void SplitContainer::RebuildPanes()
 	{
-		if (!IsAttached())
-		{
-			// 未挂载时由 ContentControl::OnAttached 按 Children() 顺序统一挂接
-			return;
-		}
-		// 保证 Yoga 子节点顺序固定为 pane1 → pane2
-		if (m_pane1 && m_pane1->Parent() == this)
-		{
-			DetachChild(*m_pane1);
-		}
-		if (m_pane2 && m_pane2->Parent() == this)
-		{
-			DetachChild(*m_pane2);
-		}
+		// Yoga 子列表是子控件的唯一来源：未挂载时也要先建关系，
+		// 挂载后由 ContentControl::OnAttached 按该顺序统一挂接视觉。
 		if (m_pane1)
 		{
-			AttachChild(*m_pane1);
+			UnlinkChild(*m_pane1);
 		}
 		if (m_pane2)
 		{
-			AttachChild(*m_pane2);
+			UnlinkChild(*m_pane2);
 		}
-	}
-
-	std::span<const std::shared_ptr<Control>> SplitContainer::Children() const
-	{
-		return std::span<const std::shared_ptr<Control>>{ m_childrenCache };
+		if (m_pane1)
+		{
+			LinkChild(*m_pane1);
+		}
+		if (m_pane2)
+		{
+			LinkChild(*m_pane2);
+		}
 	}
 
 	//====================================================================

@@ -120,7 +120,7 @@ namespace gui
 				{
 					if (child)
 					{
-						node->AddChild(BuildSubtree(child.get(), byNode, byControl));
+						node->AddChild(BuildSubtree(child, byNode, byControl));
 					}
 				}
 			}
@@ -168,7 +168,7 @@ namespace gui
 				int i = 0;
 				for (const auto& child : cc->Children())
 				{
-					if (!SyncSubtree(child.get(), node->Children()[i].get(), byNode))
+					if (!SyncSubtree(child, node->Children()[i].get(), byNode))
 					{
 						return false;
 					}

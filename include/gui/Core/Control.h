@@ -301,7 +301,7 @@ namespace gui
 		//==================== 挂载 ====================
 
 		/// 挂到宿主上：创建视觉并触发首次布局/绘制
-		void Attach(UiHost* host, winrt::Windows::UI::Composition::ContainerVisual visual);
+		void Attach(UiHost* host, Control* parent, winrt::Windows::UI::Composition::ContainerVisual visualParent);
 		/// 从宿主摘除：释放视觉
 		void Detach();
 
@@ -458,7 +458,6 @@ namespace gui
 		UiHost* m_uiHost = nullptr;
 		// 控件视觉。用 ShapeVisual 而不是 SpriteVisual：底色和边框是合成层图元，
 		// 改颜色只改画刷，不需要重绘位图。
-		winrt::Windows::UI::Composition::ContainerVisual m_parentVisual{ nullptr };
 
 		winrt::Windows::UI::Composition::ShapeVisual m_elementVisual{ nullptr };
 		winrt::Windows::UI::Composition::CompositionSpriteShape m_chromeShape{ nullptr };

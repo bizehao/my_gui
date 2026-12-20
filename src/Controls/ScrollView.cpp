@@ -97,13 +97,13 @@ namespace gui
 
 		if (m_content)
 		{
-			DetachChild(*m_content);
+			UnlinkChild(*m_content);
 		}
 
 		m_content = std::move(content);
 		if (m_content)
 		{
-			AttachChild(*m_content);
+			LinkChild(*m_content);
 		}
 
 		StopScrollAnimation();
@@ -272,18 +272,6 @@ namespace gui
 	void ScrollView::ViewChanged(winrt::event_token token)
 	{
 		m_viewChanged.remove(token);
-	}
-
-	std::span<const std::shared_ptr<Control>> ScrollView::Children() const
-	{
-		if (m_content)
-		{
-			return std::span<const std::shared_ptr<Control>>{ &m_content, 1 };
-		}
-		else
-		{
-			return {};
-		}
 	}
 
 	void ScrollView::RaiseViewChanged()

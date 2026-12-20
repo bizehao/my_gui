@@ -50,8 +50,6 @@ namespace gui
         void BackdropBlur(float value);
         float BackdropBlur() const noexcept { return m_backdropBlur; }
 
-        std::span<const std::shared_ptr<Control>> Children() const override;
-
     protected:
         Control *HitTest(Point pointInRoot) override;
 

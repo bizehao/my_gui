@@ -64,11 +64,8 @@ namespace
 			m_root->Inset(gui::Edge::Top, gui::DimensionValue::Point(0.0f));
 			m_root->Inset(gui::Edge::Right, gui::DimensionValue::Point(0.0f));
 			m_root->Inset(gui::Edge::Bottom, gui::DimensionValue::Point(0.0f));
-		}
-
-		std::span<const std::shared_ptr<gui::Control>> Children() const override
-		{
-			return std::span<const std::shared_ptr<gui::Control>>{ &m_root, 1 };
+			// 子控件以 Yoga 子列表为准：构造时就建立父子关系
+			LinkChild(*m_root);
 		}
 
 		/// 当前绑定的数据下标：行内按钮回调靠它知道自己现在代表哪一行

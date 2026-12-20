@@ -54,7 +54,7 @@ namespace gui
         // 内容铺满卡片：主轴靠 flexGrow，交叉轴靠默认 Stretch
         m_content->FlexGrow(1.0f);
         // 与 ScrollView 一致：先建立父指针（dirty 冒泡），再把子视觉挂到本控件的内容视觉下
-        AttachChild(*m_content);
+        LinkChild(*m_content);
     }
 
     void Card::DetachContentVisual()
@@ -63,7 +63,7 @@ namespace gui
         {
             return;
         }
-        DetachChild(*m_content);
+        UnlinkChild(*m_content);
     }
 
     //====================================================================
@@ -127,18 +127,6 @@ namespace gui
     {
         m_backdropBlur = value;
         ApplyGlass();
-    }
-
-    std::span<const std::shared_ptr<Control>> Card::Children() const
-    {
-        if (m_content)
-        {
-            return std::span<const std::shared_ptr<Control>>{ &m_content, 1 };
-        }
-        else
-        {
-            return {};
-        }
     }
 
     //====================================================================
@@ -248,7 +236,7 @@ namespace gui
             m_shadowVisual.Brush(compositor.CreateColorBrush(Color{ 0, 0, 0, 0 }));
 
             // 插到 chrome 视觉的正下方
-            m_parentVisual.Children().InsertBelow(m_shadowVisual, m_elementVisual);
+            m_elementVisual.Parent().Children().InsertBelow(m_shadowVisual, m_elementVisual);
         }
 
         // 宿主要比控件大一圈，给模糊和偏移留出空间，否则阴影会被宿主边界裁掉。
@@ -345,7 +333,7 @@ namespace gui
             m_glassVisual.Clip(m_glassClip);
 
             // 垫在 chrome 视觉下面；chrome 的半透明底色叠在模糊层上
-            m_parentVisual.Children().InsertBelow(m_glassVisual, m_elementVisual);
+            m_elementVisual.Parent().Children().InsertBelow(m_glassVisual, m_elementVisual);
         }
 
         // 玻璃视觉与控件外框一致，并做同样的圆角裁剪（物理像素）

@@ -44,43 +44,40 @@ namespace gui
         SyncClip();
     }
 
-    void ContentControl::AttachChild(Control& child)
+    void ContentControl::LinkChild(Control& child, std::size_t index)
     {
-        // 未挂载时由容器在 OnAttached 里统一补挂；只有自身已挂载才真正建立视觉
+        // Yoga 子列表是子控件的唯一来源：同一节点重复插入会破坏子列表，
+        // 这里按「是否已挂在本节点下」去重，允许挂载前后各调用一次。
+        if (YGNodeGetOwner(child.m_yogaNode) != m_yogaNode)
+        {
+            const std::size_t count = YGNodeGetChildCount(m_yogaNode);
+            YGNodeInsertChild(m_yogaNode, child.m_yogaNode, index < count ? index : count);
+            m_childrenViewDirty = true;
+        }
 
+        // 未挂载时由容器在 OnAttached 里统一补挂视觉；只有自身已挂载才真正建立视觉
         if (!IsAttached())
         {
             return;
         }
-        else
-        {
-            child.m_parent = this;
-            child.Attach(m_uiHost, m_childrenVisual);
-            // 同步 Yoga 父子关系：插入顺序即子元素顺序
-            YGNodeInsertChild(m_yogaNode, child.m_yogaNode, YGNodeGetChildCount(m_yogaNode));
 
-            // 有非 0 ZIndex 时按层级重排视觉叠放
-            const bool needsOrder = std::ranges::any_of(Children(),
-                [](const std::shared_ptr<Control> c) { return c->ZIndex() != 0; });
-            if (needsOrder)
-            {
-                SyncVisualOrder();
-            }
+        child.Attach(m_uiHost, this, m_childrenVisual);
+
+        // 有非 0 ZIndex 时按层级重排视觉叠放
+        const bool needsOrder = std::ranges::any_of(Children(),
+            [](Control* c) { return c->ZIndex() != 0; });
+        if (needsOrder)
+        {
+            SyncVisualOrder();
         }
     }
 
     /// 从本控件摘下 child：断开父指针并释放其视觉。
-    void ContentControl::DetachChild(Control& child)
+    void ContentControl::UnlinkChild(Control& child)
     {
-        if (!IsAttached())
-        {
-            return;
-        }
-        else
-        {
-            YGNodeRemoveChild(m_yogaNode, child.m_yogaNode);
-            child.Detach();
-        }
+        YGNodeRemoveChild(m_yogaNode, child.m_yogaNode);
+        m_childrenViewDirty = true;
+        child.Detach();
     }
 
     Control* ContentControl::HitTest(Point pointInRoot)
@@ -119,6 +116,24 @@ namespace gui
         }
     }
 
+    std::span<Control* const> ContentControl::Children() const
+    {
+        if (m_childrenViewDirty)
+        {
+            const size_t childCount = YGNodeGetChildCount(m_yogaNode);
+            m_childrenView.clear();
+            m_childrenView.reserve(childCount);
+            for (size_t i = 0; i < childCount; ++i)
+            {
+                auto* child = static_cast<Control*>(YGNodeGetContext(YGNodeGetChild(m_yogaNode, i)));
+                assert(child);
+                m_childrenView.push_back(child);
+            }
+            m_childrenViewDirty = false;
+        }
+        return std::span<Control* const>{ m_childrenView };
+    }
+
     void ContentControl::DispatchRender()
     {
         for (auto& child : Children())
@@ -130,16 +145,13 @@ namespace gui
 
     void ContentControl::OnAttached()
     {
-        for (auto& child : Children())
+        for (Control* child : Children())
         {
-            child->m_parent = this;
-            child->Attach(m_uiHost, m_childrenVisual);
-            // 同步 Yoga 父子关系：插入顺序即子元素顺序
-            YGNodeInsertChild(m_yogaNode, child->m_yogaNode, YGNodeGetChildCount(m_yogaNode));
+            child->Attach(m_uiHost, this, m_childrenVisual);
         }
 
         const bool needsOrder = std::ranges::any_of(Children(),
-            [](const std::shared_ptr<Control> c) { return c->ZIndex() != 0; });
+            [](Control* c) { return c->ZIndex() != 0; });
         if (needsOrder)
         {
             SyncVisualOrder();
@@ -159,15 +171,15 @@ namespace gui
             return;
         }
 
-        std::vector<std::shared_ptr<Control>> ordered(Children().begin(), Children().end());
+        std::vector<Control*> ordered(Children().begin(), Children().end());
 
         // 稳定排序：ZIndex 相同时保持添加顺序（后添加者在上层）
         std::stable_sort(ordered.begin(), ordered.end(),
-            [](std::shared_ptr<Control> a, std::shared_ptr<Control> b) { return a->ZIndex() < b->ZIndex(); });
+            [](Control* a, Control* b) { return a->ZIndex() < b->ZIndex(); });
 
         // childrenVisual 只承载子控件视觉：整体清空后自底向上重插，高 ZIndex 最终位于顶层
         m_childrenVisual.Children().RemoveAll();
-        for (auto& child : ordered)
+        for (Control* child : ordered)
         {
             if (child->m_elementVisual)
             {
@@ -178,13 +190,12 @@ namespace gui
 
     void ContentControl::OnDetached()
     {
-        for (auto& child : Children())
+        // 只摘视觉，保留 Yoga 子列表：子控件仍是本容器的逻辑子元素，
+        // 重新挂载时由 OnAttached 按 Children() 一次性补回视觉。
+        // （若在这里清空 Yoga，被复用的容器再次挂载时 Children() 就空了，
+        //  例如虚拟列表回收行容器后整行内容不再渲染。）
+        for (Control* child : Children())
         {
-            // 与 OnAttached 的插入对称：解除 Yoga 父子关系。
-            // 控件整体摘下时子节点若仍留在自己的 Yoga 子列表里，
-            // 重新挂载（例如虚拟列表复用行容器）会重复插入同一子节点，
-            // 破坏 Yoga 的子列表并导致布局阶段访问错乱的节点。
-            YGNodeRemoveChild(m_yogaNode, child->m_yogaNode);
             child->Detach();
         }
     }

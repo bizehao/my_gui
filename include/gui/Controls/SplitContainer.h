@@ -59,8 +59,6 @@ namespace gui
 
         //==================== 容器 ====================
 
-        std::span<const std::shared_ptr<Control>> Children() const override;
-
         /// 分隔条区域优先命中本控件，其余交给两个面板
         Control *HitTest(Point pointInRoot) override;
 
@@ -96,14 +94,11 @@ namespace gui
         /// 本地坐标是否落在分隔条（含可抓取的容差）上
         bool IsOnSplitter(const Point &local) const;
 
-        void SyncChildren();
-
         void EnsureSplitterVisual();
         void UpdateSplitterVisual();
 
         std::shared_ptr<Control> m_pane1;
         std::shared_ptr<Control> m_pane2;
-        std::vector<std::shared_ptr<Control>> m_childrenCache;
 
         gui::Orientation m_orientation = gui::Orientation::Horizontal;
         float m_splitOffset = 240.0f;

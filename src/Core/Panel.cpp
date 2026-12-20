@@ -42,7 +42,7 @@ namespace gui
 		m_spatialIndexDirty = true;
 		InvalidateHitOrder();
 
-		AttachChild(*m_children.back());
+		LinkChild(*m_children.back());
 		InvalidateLayout();
 	}
 
@@ -56,7 +56,7 @@ namespace gui
 		{
 			if (it->get() == child)
 			{
-				DetachChild(**it);
+				UnlinkChild(**it);
 				m_children.erase(it);
 				m_spatialIndexDirty = true;
 				InvalidateHitOrder();
@@ -75,17 +75,12 @@ namespace gui
 		}
 		for (auto& c : m_children)
 		{
-			DetachChild(*c);
+			UnlinkChild(*c);
 		}
 		m_children.clear();
 		m_spatialIndexDirty = true;
 		InvalidateHitOrder();
 		InvalidateLayout();
-	}
-
-	std::span<const std::shared_ptr<Control>> Panel::Children() const
-	{
-		return std::span<const std::shared_ptr<Control>>{m_children};
 	}
 
 	std::size_t Panel::ChildCount() const noexcept

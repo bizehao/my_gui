@@ -75,8 +75,6 @@ namespace gui
         winrt::event_token ViewChanged(winrt::delegate<double, double> e);
         void ViewChanged(winrt::event_token token);
 
-        std::span<const std::shared_ptr<Control>> Children() const override;
-
     protected:
         void OnLayoutApplied() override;
         Control *HitTest(Point pointInRoot) override;

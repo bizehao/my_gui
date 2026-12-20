@@ -167,9 +167,6 @@ namespace gui
 
         //==================== ContentControl ====================
 
-        /// 当前挂载中的行容器（按行号升序），供基类遍历渲染 / 挂载
-        std::span<const std::shared_ptr<Control>> Children() const override;
-
     protected:
         void RenderOverride() override;
 
@@ -270,9 +267,6 @@ namespace gui
         mutable bool m_visibleDirty = true;
 
         std::vector<Slot> m_slots;
-        /// Children() 的视图缓存（与 m_slots 同步，惰性重建）
-        mutable std::vector<std::shared_ptr<Control>> m_childrenView;
-        mutable bool m_childrenViewDirty = false;
 
         NodeRenderer m_renderNode;
         NodeBinder m_bindNode;

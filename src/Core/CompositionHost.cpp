@@ -178,12 +178,13 @@ namespace gui
 
 		m_panel = std::make_shared<Panel>();
 		m_panel->Name(L"RootPanel");
-		m_panel->Attach(m_rootHost.get(), m_rootVisual);
+		// 根面板没有父控件：传 nullptr，否则 Parent() 自指会让所有沿父链的遍历死循环
+		m_panel->Attach(m_rootHost.get(), nullptr, m_rootVisual);
 
 		// 浮层：主内容之上，独立 Yoga 根，专门承载 tooltip 等不参与主布局 / 命中的元素。
 		m_overlayPanel = std::make_shared<Panel>();
 		m_overlayPanel->Name(L"OverlayPanel");
-		m_overlayPanel->Attach(m_overlayHost.get(), m_rootVisual);
+		m_overlayPanel->Attach(m_overlayHost.get(), nullptr, m_rootVisual);
 	}
 
 	void CompositionHost::SetBackdrop(bool acrylic, bool systemAcrylic)

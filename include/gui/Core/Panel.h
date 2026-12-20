@@ -84,8 +84,6 @@ namespace gui
         void ColumnGap(float value);
         float ColumnGap() const;
 
-        std::span<const std::shared_ptr<Control>> Children() const override;
-
     protected:
         /// 布局完成：子元素边框盒发生变化，命中索引需要重建
         void OnLayoutApplied() override;

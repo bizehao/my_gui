@@ -544,9 +544,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int nCmdShow)
 			refresh();
 			return;
 		}
-		// 先持有一份引用：RemoveChild 之后容器不再持有它，避免访问失效的 span
+		// 先记下裸指针：RemoveChild 会让 Children() 视图失效
 		const auto victim = children.back();
-		container->RemoveChild(victim.get());
+		container->RemoveChild(victim);
 		refresh();
 	};
 
@@ -560,7 +560,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int nCmdShow)
 		}
 		std::uniform_int_distribution<std::size_t> dist(0, children.size() - 1);
 		const auto victim = children[dist(rng)];
-		container->RemoveChild(victim.get());
+		container->RemoveChild(victim);
 		refresh();
 	};
 

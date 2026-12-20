@@ -102,13 +102,10 @@ namespace
             for (auto &child : m_children)
             {
                 FillParent(*child);
+                // 子控件以 Yoga 子列表为准：构造时就建立父子关系（视觉随宿主挂载）
+                LinkChild(*child);
             }
             m_children[1]->IsHitTestVisible(false);
-        }
-
-        std::span<const std::shared_ptr<Control>> Children() const override
-        {
-            return std::span<const std::shared_ptr<Control>>{ m_children };
         }
 
     private:
@@ -735,21 +732,6 @@ void TreeView::OnLayoutApplied()
 
 //---------------- 挂载窗口 ----------------
 
-std::span<const std::shared_ptr<Control>> TreeView::Children() const
-{
-    if (m_childrenViewDirty)
-    {
-        m_childrenView.clear();
-        m_childrenView.reserve(m_slots.size());
-        for (const auto &slot : m_slots)
-        {
-            m_childrenView.push_back(slot.host);
-        }
-        m_childrenViewDirty = false;
-    }
-    return std::span<const std::shared_ptr<Control>>{ m_childrenView };
-}
-
 void TreeView::SyncWindow()
 {
     if (m_syncing)
@@ -869,9 +851,9 @@ void TreeView::MountRow(int row)
     const size_t position = static_cast<size_t>(pos - m_slots.begin());
     m_slots.insert(m_slots.begin() + static_cast<ptrdiff_t>(position),
         Slot{ row, node, depth, host, highlight, content });
-    m_childrenViewDirty = true;
 
-    AttachChild(*host);
+    // Yoga 子列表顺序即 Children() 顺序：插到与行号顺序一致的位置
+    LinkChild(*host, position);
 
     // 树接管行的位置与尺寸：铺满内容区宽（右侧让出滚动条槽），top = 行号 * 行高
     host->Position(PositionType::Absolute);
@@ -895,9 +877,8 @@ void TreeView::UnmountAt(size_t position)
 
     Slot slot = std::move(m_slots[position]);
     m_slots.erase(m_slots.begin() + static_cast<ptrdiff_t>(position));
-    m_childrenViewDirty = true;
 
-    DetachChild(*slot.host);
+    UnlinkChild(*slot.host);
 
     // 启用复用时整套行收进回收池，下次滚回来直接 bind 刷新数据
     if (CanRecycle())
@@ -927,14 +908,13 @@ void TreeView::ResetMounts()
 
     for (auto &slot : m_slots)
     {
-        DetachChild(*slot.host);
+        UnlinkChild(*slot.host);
         if (CanRecycle())
         {
             RecycleSlot(std::move(slot));
         }
     }
     m_slots.clear();
-    m_childrenViewDirty = true;
 
     if (IsAttached())
     {

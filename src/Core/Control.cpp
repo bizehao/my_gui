@@ -156,7 +156,7 @@ namespace gui
 		YGNodeFree(m_yogaNode);
 	}
 
-	void Control::Attach(UiHost *host, winrt::Windows::UI::Composition::ContainerVisual visual)
+	void Control::Attach(UiHost *host, Control* parent, winrt::Windows::UI::Composition::ContainerVisual visualParent)
 	{
 		if (IsAttached())
 		{
@@ -164,10 +164,10 @@ namespace gui
 		}
 
 		m_uiHost = host;
-		m_parentVisual = visual;
+		m_parent = parent;
 
 		// 创建 visual
-		auto compositor = m_parentVisual.Compositor();
+		auto compositor = visualParent.Compositor();
 
 		m_elementVisual = compositor.CreateShapeVisual();
 		// m_elementVisual.BorderMode(winrt::Windows::UI::Composition::CompositionBorderMode::Soft);
@@ -184,7 +184,7 @@ namespace gui
 		m_elementVisual.Shapes().Append(m_chromeShape);
 
 		// 当前elementVisual挂在到父Visual
-		m_parentVisual.Children().InsertAtTop(m_elementVisual);
+		visualParent.Children().InsertAtTop(m_elementVisual);
 
 		// 子视觉：self-draw 内容（D2D surface / 文本 / 图像等）
 		m_contentVisual = compositor.CreateSpriteVisual();
@@ -238,11 +238,8 @@ namespace gui
 		}
 
 		m_uiHost = nullptr;
-		m_parentVisual = nullptr;
 		m_elementVisual = nullptr;
-		// 复用行会重新挂载同一对象，旧视觉的指针状态不能带到下一行。
-		m_pseudoClasses &= ~(PseudoClass::PointerOver | PseudoClass::Pressed);
-
+		m_pseudoClasses = PseudoClass::None;
 		// 清空所有与宿主相关的引用，避免脱离后仍持有悬空指针
 		m_contentVisual = nullptr;
 		m_childrenVisual = nullptr;
@@ -327,8 +324,6 @@ namespace gui
 
 	void Control::ApplyStyle()
 	{
-		auto scale = DpiScale();
-
 		m_elementVisual.Opacity(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity));
 		m_backgroundBrush.Color(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor));
 		m_borderBrush.Color(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor));
@@ -346,7 +341,7 @@ namespace gui
 		}
 		m_debugHighlightOn = on;
 
-		if (!m_elementVisual)
+		if (!IsAttached())
 		{
 			// 未挂载：视觉尚未创建；Attach 后由宿主重新驱动
 			return;
