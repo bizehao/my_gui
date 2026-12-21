@@ -51,6 +51,51 @@ namespace gui::fluent
     inline constexpr Color SliderThumbBorder = Colors::FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
     inline constexpr Color SliderThumbBorderDisabled = Colors::FromArgb(0x66, 0x00, 0x00, 0x00);
 
+    //==================== 通用填充 / 描边 ====================
+    // 取自 Fluent 的 ControlFill / ControlStroke 资源，输入类控件共用
+    inline constexpr Color ControlFillColorDefault = Colors::FromArgb(0xB3, 0xFF, 0xFF, 0xFF);
+    inline constexpr Color ControlFillColorSecondary = Colors::FromArgb(0x80, 0xF9, 0xF9, 0xF9);
+    inline constexpr Color ControlFillColorDisabled = Colors::FromArgb(0x4D, 0xF9, 0xF9, 0xF9);
+    inline constexpr Color ControlStrokeColorDefault = Colors::FromArgb(0x0F, 0x00, 0x00, 0x00);
+    inline constexpr Color ControlStrokeColorSecondary = Colors::FromArgb(0x29, 0x00, 0x00, 0x00);
+
+    //==================== Stepper ====================
+    inline constexpr float StepperHeight = 32.0f;
+    inline constexpr float StepperMinWidth = 96.0f;
+    /// 左右步进按钮的宽度上限（实际取内容区高度与宽度的较小值）
+    inline constexpr float StepperButtonWidth = 32.0f;
+    /// 加减号单边长度
+    inline constexpr float StepperGlyphLength = 10.0f;
+    inline constexpr float StepperGlyphStroke = 1.0f;
+    inline constexpr float StepperFontSize = 14.0f;
+    /// 数值文本与按钮之间的最小留白
+    inline constexpr float StepperTextInset = 8.0f;
+
+    /// 步进器四态样式：外形与 NumberBox 一致（浅色填充 + 细描边）。
+    /// 按钮自身的按下反馈由控件自绘，所以整体按下态与悬停态同色，避免按下时底色回跳。
+    inline ControlStyle StepperStyle()
+    {
+        ControlStyle style;
+
+        style.normal
+            .Background(ControlFillColorDefault)
+            .BorderColor(ControlStrokeColorDefault);
+
+        style.pointerOver
+            .Background(ControlFillColorSecondary)
+            .BorderColor(ControlStrokeColorSecondary);
+
+        style.pressed
+            .Background(ControlFillColorSecondary)
+            .BorderColor(ControlStrokeColorSecondary);
+
+        style.disabled
+            .Background(ControlFillColorDisabled)
+            .BorderColor(ControlStrokeColorDefault);
+
+        return style;
+    }
+
     //==================== 强调色（Accent） ====================
     inline constexpr Color AccentFillColorDefault = Colors::FromArgb(0xFF, 0x00, 0x5F, 0xB8);
     inline constexpr Color AccentFillColorSecondary = Colors::FromArgb(0xE6, 0x00, 0x5F, 0xB8);

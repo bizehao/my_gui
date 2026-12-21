@@ -46,6 +46,7 @@
 #include "gui/Controls/ScrollView.h"
 #include "gui/Controls/SplitContainer.h"
 #include "gui/Controls/Slider.h"
+#include "gui/Controls/Stepper.h"
 #include "gui/Controls/VirtualListView.h"
 #include "gui/Controls/TreeView.h"
 #include "gui/Controls/TextBlock.h"
@@ -354,6 +355,21 @@ namespace gui::ui
 		SliderNode& StepFrequency(double v) { self->StepFrequency(v); return *this; }
 
 		SliderNode& OnValueChanged(winrt::delegate<double> cb)
+		{
+			self->ValueChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct StepperNode : public Node<StepperNode>
+	{
+		std::shared_ptr<gui::Stepper> self = std::make_shared<gui::Stepper>();
+
+		StepperNode& Minimum(double v) { self->Minimum(v); return *this; }
+		StepperNode& Maximum(double v) { self->Maximum(v); return *this; }
+		StepperNode& Value(double v) { self->Value(v); return *this; }
+		StepperNode& Step(double v) { self->Step(v); return *this; }
+
+		StepperNode& OnValueChanged(winrt::delegate<double> cb)
 		{
 			self->ValueChanged(std::move(cb)); return *this;
 		}
@@ -858,6 +874,9 @@ namespace gui::ui
 
 	/// 滑块
 	inline SliderNode Slider_() { return {}; }
+
+	/// 步进器（[-] 数值 [+]）
+	inline StepperNode Stepper_() { return {}; }
 
 	/// 虚拟化列表
 	inline VirtualListNode VirtualList_() { return {}; }

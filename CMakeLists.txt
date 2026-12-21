@@ -63,6 +63,7 @@ add_library(gui STATIC
     src/Controls/Button.cpp
     src/Controls/Card.cpp
     src/Controls/Slider.cpp
+    src/Controls/Stepper.cpp
     src/Controls/ScrollView.cpp
     src/Controls/SplitContainer.cpp
     src/Controls/VirtualListView.cpp
@@ -126,6 +127,7 @@ add_custom_test("TestLayout" WIN32 test/TestLayout.cpp res/Resource.rct)
 add_custom_test("TestDsl" WIN32 test/TestDsl.cpp res/Resource.rct)
 add_custom_test("TestControl" WIN32 test/TestControl.cpp res/Resource.rct)
 add_custom_test("TestSlider" WIN32 test/TestSlider.cpp res/Resource.rct)
+add_custom_test("TestStepper" WIN32 test/TestStepper.cpp res/Resource.rct)
 add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
 add_custom_test("TestDirty" WIN32 test/TestDirty.cpp res/Resource.rct)
 enable_testing()
