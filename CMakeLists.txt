@@ -59,6 +59,12 @@ add_library(gui STATIC
     src/Rendering/D2D.cpp
     # Animation：附加属性（HoverAnimation 等）
     src/Animation/HoverAnimation.cpp
+    # Animation：属性动画（Interpolator / ValueAnimator / ObjectAnimator / AnimatorSet）
+    src/Animation/AnimationClock.cpp
+    src/Animation/Animator.cpp
+    src/Animation/ValueAnimator.cpp
+    src/Animation/ObjectAnimator.cpp
+    src/Animation/AnimatorSet.cpp
     # Controls：具体控件与容器
     src/Controls/Button.cpp
     src/Controls/Card.cpp
@@ -128,6 +134,7 @@ add_custom_test("TestDsl" WIN32 test/TestDsl.cpp res/Resource.rct)
 add_custom_test("TestControl" WIN32 test/TestControl.cpp res/Resource.rct)
 add_custom_test("TestSlider" WIN32 test/TestSlider.cpp res/Resource.rct)
 add_custom_test("TestStepper" WIN32 test/TestStepper.cpp res/Resource.rct)
+add_custom_test("TestAnimation" WIN32 test/TestAnimation.cpp res/Resource.rct)
 add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
 add_custom_test("TestDirty" WIN32 test/TestDirty.cpp res/Resource.rct)
 enable_testing()
