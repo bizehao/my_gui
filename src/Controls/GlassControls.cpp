@@ -30,6 +30,10 @@ namespace gui
     GLASS_EFFECT_IMPL(GlassCard, Card)
     GLASS_EFFECT_IMPL(GlassSlider, Slider)
     GLASS_EFFECT_IMPL(GlassSwitch, Switch)
+    GLASS_EFFECT_IMPL(GlassCheckBox, CheckBox)
+    GLASS_EFFECT_IMPL(GlassRadioButton, RadioButton)
+    GLASS_EFFECT_IMPL(GlassTextBox, TextBox)
+    GLASS_EFFECT_IMPL(GlassStepper, Stepper)
 #undef GLASS_EFFECT_IMPL
 
     GlassButton::GlassButton(GlassMaterial material) { Glass::Set(*this,material); }
@@ -182,5 +186,96 @@ namespace gui
         const float y = (ContentSize().Height-trackHeight)*.5f;
         const float centerX = Switch::IsChecked() ? trackWidth-radius-2.f : radius+2.f;
         return Rect{m_contentBounds.X+centerX-radius,m_contentBounds.Y+y+trackHeight*.5f-radius,2*radius,2*radius};
+    }
+
+    GlassCheckBox::GlassCheckBox(GlassMaterial material) { Glass::Set(*this,material); }
+    void GlassCheckBox::OnPseudoClassChanged(PseudoClass value, bool on)
+    {
+        CheckBox::OnPseudoClassChanged(value,on);
+        if (Glass::Get(*this)) SetVisualEffectActive(true);
+    }
+    void GlassCheckBox::OnPointerPressed(PointerArgs& args)
+    {
+        CheckBox::OnPointerPressed(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+    void GlassCheckBox::OnPointerMoved(PointerArgs& args)
+    {
+        CheckBox::OnPointerMoved(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+    void GlassCheckBox::OnPointerReleased(PointerArgs& args)
+    {
+        CheckBox::OnPointerReleased(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+
+    GlassRadioButton::GlassRadioButton(GlassMaterial material) { Glass::Set(*this,material); }
+    void GlassRadioButton::OnPseudoClassChanged(PseudoClass value, bool on)
+    {
+        RadioButton::OnPseudoClassChanged(value,on);
+        if (Glass::Get(*this)) SetVisualEffectActive(true);
+    }
+    void GlassRadioButton::OnPointerPressed(PointerArgs& args)
+    {
+        RadioButton::OnPointerPressed(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+    void GlassRadioButton::OnPointerMoved(PointerArgs& args)
+    {
+        RadioButton::OnPointerMoved(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+    void GlassRadioButton::OnPointerReleased(PointerArgs& args)
+    {
+        RadioButton::OnPointerReleased(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+
+    GlassTextBox::GlassTextBox(GlassMaterial material) { Glass::Set(*this,material); }
+    void GlassTextBox::OnPseudoClassChanged(PseudoClass value, bool on)
+    {
+        TextBox::OnPseudoClassChanged(value,on);
+        if (Glass::Get(*this)) SetVisualEffectActive(true);
+    }
+    void GlassTextBox::OnPointerPressed(PointerArgs& args)
+    {
+        TextBox::OnPointerPressed(args);
+        Control::OnPointerMoved(args); // TextBox 不维护 PointerOver，玻璃高光按控件范围补齐
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+    void GlassTextBox::OnPointerMoved(PointerArgs& args)
+    {
+        TextBox::OnPointerMoved(args);
+        Control::OnPointerMoved(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+    void GlassTextBox::OnPointerReleased(PointerArgs& args)
+    {
+        TextBox::OnPointerReleased(args);
+        Control::OnPointerMoved(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+
+    GlassStepper::GlassStepper(GlassMaterial material) { Glass::Set(*this,material); }
+    void GlassStepper::OnPseudoClassChanged(PseudoClass value, bool on)
+    {
+        Stepper::OnPseudoClassChanged(value,on);
+        if (Glass::Get(*this)) SetVisualEffectActive(true);
+    }
+    void GlassStepper::OnPointerPressed(PointerArgs& args)
+    {
+        Stepper::OnPointerPressed(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+    void GlassStepper::OnPointerMoved(PointerArgs& args)
+    {
+        Stepper::OnPointerMoved(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
+    }
+    void GlassStepper::OnPointerReleased(PointerArgs& args)
+    {
+        Stepper::OnPointerReleased(args);
+        UpdateVisualEffectPointer(args.PositionInRoot);
     }
 }

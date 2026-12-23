@@ -57,8 +57,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int show)
     const bool verify = std::wstring_view(args) == L"--verify";
     bool dusk = false;
     Window wnd(L"Kit · 液态玻璃");
-    wnd.SetSize(810,650);
-    wnd.SetMinSize(710,600);
+    wnd.SetSize(860,900);
+    wnd.SetMinSize(760,760);
     wnd.SetCenter();
     auto* root = wnd.RootPanel();
     gui::Glass::SetBackdrop(*root, [&](auto* dc, Size size) { Landscape(dc,size,dusk); });
@@ -85,7 +85,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int show)
     });
     bend->ValueChanged([update,blur](double value) { update(float(blur->Value()),float(value)); });
 
-    root->AddChild(Panel_(Stack_(Orientation::Vertical,18)).Width(640)
+    //==================== 更多玻璃控件 ====================
+
+    auto note = GlassTextBox_(L"", GlassMaterial().Blur(5)).Height(46).Corner(23)
+        .Padding(12).BorderThickness(0).Background("#33FFFFFF")
+        .Foreground("#14263E").PlaceholderColor("#9914263E")
+        .FontSize(14).Placeholder(L"写点什么，试试输入与选区…").self;
+
+    auto selectable = [](auto node)
+    {
+        return node.Height(40).Corner(20).Padding(10)
+            .Background("#2EFFFFFF").Foreground("#14263E");
+    };
+    auto glow = selectable(GlassCheckBox_(L"色散", GlassMaterial().Blur(4))).IsChecked(true).self;
+    auto soft = selectable(GlassCheckBox_(L"柔光", GlassMaterial().Blur(4))).self;
+    auto misty = selectable(GlassRadioButton_(L"晨雾", GlassMaterial().Blur(4)))
+        .GroupName(L"preset").IsChecked(true).self;
+    auto clear = selectable(GlassRadioButton_(L"清透", GlassMaterial().Blur(4)))
+        .GroupName(L"preset").self;
+    glow->CheckedChanged([sample](bool on) {
+        auto material = *gui::Glass::Get(*sample);
+        gui::Glass::Set(*sample, material.Dispersion(on ? .18f : 0.f));
+    });
+    soft->CheckedChanged([sample](bool on) {
+        auto material = *gui::Glass::Get(*sample);
+        gui::Glass::Set(*sample, material.Highlight(on ? 1.f : .35f));
+    });
+    misty->CheckedChanged([blur](bool on) { if (on) blur->Value(6); });
+    clear->CheckedChanged([blur](bool on) { if (on) blur->Value(14); });
+
+    auto corner = GlassStepper_(GlassMaterial().Blur(4)).Height(42).Corner(21)
+        .BorderThickness(0).Background("#2EFFFFFF").Minimum(0).Maximum(36).Step(4).Value(32).self;
+    corner->ValueChanged([sample](double value) { sample->CornerRadius(float(value)); });
+
+    root->AddChild(Panel_(Stack_(Orientation::Vertical,18)).Width(680)
         .AlignSelf(FlexAlign::Center).Padding(12).Children({
             Text_(L"Liquid Glass").FontSize(38).FontWeight(FontWeight::SemiBold).Foreground("#14263E"),
             sample,
@@ -93,11 +126,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int show)
                 .Background("#94FFFFFF").Padding(26).Shadow(18,.12f,6).Children({
                     Flex_(FlexDirection::Row,0,18).AlignItems(FlexAlign::Center).Children({
                         Text_(L"磨砂").Width(54).FontSize(15).Foreground("#14263E"),
-                        FlexItem(blur).Grow(1),
+                        FlexItem(blur).Grow(1).Basis(0),
                     }),
                     Flex_(FlexDirection::Row,0,18).AlignItems(FlexAlign::Center).Children({
                         Text_(L"折射").Width(54).FontSize(15).Foreground("#14263E"),
-                        FlexItem(bend).Grow(1),
+                        FlexItem(bend).Grow(1).Basis(0),
                     }),
                     Flex_(FlexDirection::Row,0,16).AlignItems(FlexAlign::Center)
                         .JustifyContent(FlexJustify::SpaceBetween).Children({
@@ -108,8 +141,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int show)
                                 }),
                             GlassButton_(L"重置参数").Corner(21).Height(42).Width(112)
                                 .Accent(true).BorderThickness(0)
-                                .OnClick([blur,bend] { blur->Value(6); bend->Value(.85); })
+                                .OnClick([blur,bend,corner] {
+                                    blur->Value(6); bend->Value(.85); corner->Value(32);
+                                })
                         })
+                }),
+            GlassCard_(FlexDirection::Column,12,0,GlassMaterial().Blur(8)).Corner(30)
+                .Background("#7AFFFFFF").Padding(24).Shadow(18,.12f,6).Children({
+                    Text_(L"输入与选择").FontSize(17).FontWeight(FontWeight::SemiBold).Foreground("#14263E"),
+                    FlexItem(note),
+                    Flex_(FlexDirection::Row,0,12).AlignItems(FlexAlign::Center).Children({
+                        FlexItem(glow),
+                        FlexItem(soft),
+                    }),
+                    Flex_(FlexDirection::Row,0,12).AlignItems(FlexAlign::Center).Children({
+                        FlexItem(misty),
+                        FlexItem(clear),
+                    }),
+                    Flex_(FlexDirection::Row,0,16).AlignItems(FlexAlign::Center).Children({
+                        Text_(L"圆角").Width(54).FontSize(15).Foreground("#14263E"),
+                        FlexItem(corner),
+                        GlassButton_(L"清除").Corner(21).Height(42).Width(96)
+                            .Background("#2EFFFFFF").BorderThickness(0)
+                            .Foreground("#14263E").OnClick([note] { note->Text(L""); })
+                    })
                 })
         }));
     wnd.Show(verify ? SW_HIDE : show);
@@ -117,13 +172,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int show)
     {
         ::SendMessageW(wnd.Handle(), WM_PAINT, 0, 0);
         const bool ready = gui::Glass::HasRefraction(*sample) && gui::Glass::HasRefraction(*blur) &&
-            gui::Glass::HasRefraction(*bend) && sample->ActualWidth() > 400 && blur->ActualWidth() > 100;
+            gui::Glass::HasRefraction(*bend) && gui::Glass::HasRefraction(*note) &&
+            gui::Glass::HasRefraction(*corner) && gui::Glass::HasRefraction(*glow) &&
+            gui::Glass::HasRefraction(*misty) && sample->ActualWidth() > 400 &&
+            blur->ActualWidth() > 100 && note->ActualWidth() > 200;
         dusk = true;
         gui::Glass::RefreshBackdrop(*root);
         blur->Value(12);
         bend->Value(1.5);
+        corner->Value(12);
         ::SendMessageW(wnd.Handle(), WM_PAINT, 0, 0);
-        const bool updated = gui::Glass::Get(*sample)->Blur() == 12 && gui::Glass::Get(*sample)->Refraction() == 1.5f;
+        const bool updated = gui::Glass::Get(*sample)->Blur() == 12 &&
+            gui::Glass::Get(*sample)->Refraction() == 1.5f && sample->CornerRadius() == 12.f;
         wnd.Close();
         return ready && updated ? 0 : 1;
     }

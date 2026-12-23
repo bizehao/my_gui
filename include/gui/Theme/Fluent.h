@@ -96,6 +96,45 @@ namespace gui::fluent
         return style;
     }
 
+    //==================== ColorPicker ====================
+    /// 色域方块的默认边长；整机默认尺寸由它加上右侧滑条宽度推导
+    inline constexpr float ColorPickerSpectrumSize = 160.0f;
+    /// 色相 / 透明度滑条宽度
+    inline constexpr float ColorPickerBarWidth = 14.0f;
+    /// 色域与滑条、滑条与滑条之间的间距
+    inline constexpr float ColorPickerBarGap = 10.0f;
+    inline constexpr float ColorPickerCornerRadius = 4.0f;
+    inline constexpr float ColorPickerPadding = 8.0f;
+    inline constexpr float ColorPickerMinWidth = 120.0f;
+    inline constexpr float ColorPickerMinHeight = 96.0f;
+    /// 色域内圆形标记的外半径
+    inline constexpr float ColorPickerThumbRadius = 7.0f;
+    /// 滑条上横向标记的高度
+    inline constexpr float ColorPickerBarThumbThickness = 4.0f;
+    /// 透明度滑条棋盘格边长
+    inline constexpr float ColorPickerCheckerSize = 6.0f;
+
+    inline constexpr Color ColorPickerBorderColor = Colors::FromArgb(0x33, 0x00, 0x00, 0x00);
+    inline constexpr Color ColorPickerThumbOutline = Colors::FromArgb(0xE6, 0x00, 0x00, 0x00);
+    inline constexpr Color ColorPickerCheckerLight = Colors::FromRgb(0xFF, 0xFF, 0xFF);
+    inline constexpr Color ColorPickerCheckerDark = Colors::FromRgb(0xCC, 0xCC, 0xCC);
+
+    /// ColorPicker 外框：与输入类控件一致的浅色填充 + 细描边，切换伪类时不改变底色
+    inline ControlStyle ColorPickerStyle()
+    {
+        ControlStyle style;
+
+        style.normal
+            .Background(ControlFillColorDefault)
+            .BorderColor(ControlStrokeColorDefault);
+
+        style.disabled
+            .Background(ControlFillColorDisabled)
+            .BorderColor(ControlStrokeColorDefault);
+
+        return style;
+    }
+
     //==================== 强调色（Accent） ====================
     inline constexpr Color AccentFillColorDefault = Colors::FromArgb(0xFF, 0x00, 0x5F, 0xB8);
     inline constexpr Color AccentFillColorSecondary = Colors::FromArgb(0xE6, 0x00, 0x5F, 0xB8);

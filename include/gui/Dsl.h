@@ -49,6 +49,7 @@
 #include "gui/Controls/SplitContainer.h"
 #include "gui/Controls/Slider.h"
 #include "gui/Controls/Stepper.h"
+#include "gui/Controls/ColorPicker.h"
 #include "gui/Controls/VirtualListView.h"
 #include "gui/Controls/TreeView.h"
 #include "gui/Controls/TextBlock.h"
@@ -340,6 +341,29 @@ namespace gui::ui
 		}
 	};
 
+	struct GlassCheckBoxNode : public Node<GlassCheckBoxNode>
+	{
+		std::shared_ptr<gui::GlassCheckBox> self = std::make_shared<gui::GlassCheckBox>();
+
+		GlassCheckBoxNode& Text(const std::wstring& s) { self->Text(s); return *this; }
+		GlassCheckBoxNode& IsChecked(bool v) { self->IsChecked(v); return *this; }
+
+		GlassCheckBoxNode& FontSize(float v) { self->FontSize(v); return *this; }
+		GlassCheckBoxNode& FontWeight(gui::FontWeight v) { self->FontWeight(v); return *this; }
+		GlassCheckBoxNode& FontFamily(const std::wstring& v) { self->FontFamily(v); return *this; }
+
+		GlassCheckBoxNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		GlassCheckBoxNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		GlassCheckBoxNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+
+		GlassCheckBoxNode& OnCheckedChanged(winrt::delegate<bool> cb)
+		{
+			self->CheckedChanged(std::move(cb)); return *this;
+		}
+
+		GlassCheckBoxNode& Material(gui::GlassMaterial v) { self->Material(v); return *this; }
+	};
+
 	struct RadioButtonNode : public Node<RadioButtonNode>
 	{
 		std::shared_ptr<gui::RadioButton> self = std::make_shared<gui::RadioButton>();
@@ -361,6 +385,31 @@ namespace gui::ui
 		{
 			self->CheckedChanged(std::move(cb)); return *this;
 		}
+	};
+
+	struct GlassRadioButtonNode : public Node<GlassRadioButtonNode>
+	{
+		std::shared_ptr<gui::GlassRadioButton> self = std::make_shared<gui::GlassRadioButton>();
+
+		GlassRadioButtonNode& Text(const std::wstring& s) { self->Text(s); return *this; }
+		GlassRadioButtonNode& IsChecked(bool v) { self->IsChecked(v); return *this; }
+		/// 组名：同一父容器下同名单选框互斥
+		GlassRadioButtonNode& GroupName(const std::wstring& v) { self->GroupName(v); return *this; }
+
+		GlassRadioButtonNode& FontSize(float v) { self->FontSize(v); return *this; }
+		GlassRadioButtonNode& FontWeight(gui::FontWeight v) { self->FontWeight(v); return *this; }
+		GlassRadioButtonNode& FontFamily(const std::wstring& v) { self->FontFamily(v); return *this; }
+
+		GlassRadioButtonNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		GlassRadioButtonNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		GlassRadioButtonNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+
+		GlassRadioButtonNode& OnCheckedChanged(winrt::delegate<bool> cb)
+		{
+			self->CheckedChanged(std::move(cb)); return *this;
+		}
+
+		GlassRadioButtonNode& Material(gui::GlassMaterial v) { self->Material(v); return *this; }
 	};
 
 	struct SwitchNode : public Node<SwitchNode>
@@ -439,6 +488,38 @@ namespace gui::ui
 		StepperNode& OnValueChanged(winrt::delegate<double> cb)
 		{
 			self->ValueChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct GlassStepperNode : public Node<GlassStepperNode>
+	{
+		std::shared_ptr<gui::GlassStepper> self = std::make_shared<gui::GlassStepper>();
+
+		GlassStepperNode& Minimum(double v) { self->Minimum(v); return *this; }
+		GlassStepperNode& Maximum(double v) { self->Maximum(v); return *this; }
+		GlassStepperNode& Value(double v) { self->Value(v); return *this; }
+		GlassStepperNode& Step(double v) { self->Step(v); return *this; }
+		GlassStepperNode& Material(gui::GlassMaterial v) { self->Material(v); return *this; }
+
+		GlassStepperNode& OnValueChanged(winrt::delegate<double> cb)
+		{
+			self->ValueChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct ColorPickerNode : public Node<ColorPickerNode>
+	{
+		std::shared_ptr<gui::ColorPicker> self = std::make_shared<gui::ColorPicker>();
+
+		ColorPickerNode& Color(gui::Color c) { self->Color(c); return *this; }
+		ColorPickerNode& Color(std::wstring_view hex) { return Color(gui::Colors::FromHex(std::wstring(hex))); }
+		ColorPickerNode& Color(std::string_view hex) { return Color(gui::Colors::FromHex(HexToWide(hex))); }
+
+		ColorPickerNode& IsAlphaEnabled(bool v) { self->IsAlphaEnabled(v); return *this; }
+
+		ColorPickerNode& OnColorChanged(winrt::delegate<gui::Color> cb)
+		{
+			self->ColorChanged(std::move(cb)); return *this;
 		}
 	};
 
@@ -674,6 +755,41 @@ namespace gui::ui
 		TextBoxNode& SelectAll() { self->SelectAll(); return *this; }
 		TextBoxNode& Focus() { self->Focus(); return *this; }
 		TextBoxNode& Blur() { self->Blur(); return *this; }
+	};
+
+	struct GlassTextBoxNode : public Node<GlassTextBoxNode>
+	{
+		std::shared_ptr<gui::GlassTextBox> self = std::make_shared<gui::GlassTextBox>();
+
+		GlassTextBoxNode& Text(const std::wstring& s) { self->Text(s); return *this; }
+		GlassTextBoxNode& OnTextChanged(winrt::delegate<> cb) { self->TextChanged(std::move(cb)); return *this; }
+		GlassTextBoxNode& Placeholder(const std::wstring& s) { self->Placeholder(s); return *this; }
+
+		GlassTextBoxNode& FontSize(float v) { self->FontSize(v); return *this; }
+		GlassTextBoxNode& FontWeight(gui::FontWeight v) { self->FontWeight(v); return *this; }
+		GlassTextBoxNode& FontFamily(const std::wstring& v) { self->FontFamily(v); return *this; }
+
+		GlassTextBoxNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		GlassTextBoxNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		GlassTextBoxNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+
+		GlassTextBoxNode& PlaceholderColor(gui::Color c) { self->PlaceholderColor(c); return *this; }
+		GlassTextBoxNode& PlaceholderColor(std::wstring_view hex) { return PlaceholderColor(gui::Colors::FromHex(std::wstring(hex))); }
+		GlassTextBoxNode& PlaceholderColor(std::string_view hex) { return PlaceholderColor(gui::Colors::FromHex(HexToWide(hex))); }
+
+		GlassTextBoxNode& CaretColor(gui::Color c) { self->CaretColor(c); return *this; }
+		GlassTextBoxNode& CaretColor(std::wstring_view hex) { return CaretColor(gui::Colors::FromHex(std::wstring(hex))); }
+		GlassTextBoxNode& CaretColor(std::string_view hex) { return CaretColor(gui::Colors::FromHex(HexToWide(hex))); }
+
+		GlassTextBoxNode& SelectionBgColor(gui::Color c) { self->SelectionBgColor(c); return *this; }
+		GlassTextBoxNode& SelectionBgColor(std::wstring_view hex) { return SelectionBgColor(gui::Colors::FromHex(std::wstring(hex))); }
+		GlassTextBoxNode& SelectionBgColor(std::string_view hex) { return SelectionBgColor(gui::Colors::FromHex(HexToWide(hex))); }
+
+		GlassTextBoxNode& SelectAll() { self->SelectAll(); return *this; }
+		GlassTextBoxNode& Focus() { self->Focus(); return *this; }
+		GlassTextBoxNode& Blur() { self->Blur(); return *this; }
+
+		GlassTextBoxNode& Material(gui::GlassMaterial v) { self->Material(v); return *this; }
 	};
 
 	struct D3DViewNode : public Node<D3DViewNode>
@@ -983,6 +1099,22 @@ namespace gui::ui
 		return n;
 	}
 
+	inline GlassCheckBoxNode GlassCheckBox_(std::wstring text = L"", gui::GlassMaterial material = {})
+	{
+		GlassCheckBoxNode n;
+		if (!text.empty()) n.self->Text(std::move(text));
+		n.self->Material(material);
+		return n;
+	}
+
+	inline GlassRadioButtonNode GlassRadioButton_(std::wstring text = L"", gui::GlassMaterial material = {})
+	{
+		GlassRadioButtonNode n;
+		if (!text.empty()) n.self->Text(std::move(text));
+		n.self->Material(material);
+		return n;
+	}
+
 	/// 滑块
 	inline SliderNode Slider_() { return {}; }
 	inline GlassSliderNode GlassSlider_(gui::GlassMaterial material = {})
@@ -994,6 +1126,15 @@ namespace gui::ui
 
 	/// 步进器（[-] 数值 [+]）
 	inline StepperNode Stepper_() { return {}; }
+	inline GlassStepperNode GlassStepper_(gui::GlassMaterial material = {})
+	{
+		GlassStepperNode node;
+		node.self->Material(material);
+		return node;
+	}
+
+	/// 取色器（色域 + 色相 / 透明度滑条）
+	inline ColorPickerNode ColorPicker_() { return {}; }
 
 	/// 虚拟化列表
 	inline VirtualListNode VirtualList_() { return {}; }
@@ -1016,6 +1157,14 @@ namespace gui::ui
 	{
 		TextBoxNode n;
 		if (!text.empty()) n.self->Text(std::move(text));
+		return n;
+	}
+
+	inline GlassTextBoxNode GlassTextBox_(std::wstring text = L"", gui::GlassMaterial material = {})
+	{
+		GlassTextBoxNode n;
+		if (!text.empty()) n.self->Text(std::move(text));
+		n.self->Material(material);
 		return n;
 	}
 
