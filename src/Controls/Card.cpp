@@ -247,9 +247,10 @@ namespace gui
         const int32_t surfaceW = static_cast<int32_t>(std::ceil(contentW + pad * 2.0f));
         const int32_t surfaceH = static_cast<int32_t>(std::ceil(contentH + pad * 2.0f));
 
-        // 遮罩只随尺寸变化而重建；圆角变化只改几何
-        if (surfaceW > 0 && surfaceH > 0 &&
-            (!m_shadowMaskSurface || surfaceW != m_shadowMaskWidth || surfaceH != m_shadowMaskHeight))
+        // 遮罩表面是快照语义：尺寸（含 DPI）变化后必须重建表面与画刷，
+        // 只改 SourceSize 可能仍沿用旧快照，遮罩被拉伸后就会在卡片外露出大片阴影。
+        const bool maskSizeChanged = surfaceW != m_shadowMaskWidth || surfaceH != m_shadowMaskHeight;
+        if (surfaceW > 0 && surfaceH > 0 && (!m_shadowMaskSurface || maskSizeChanged))
         {
             if (!m_shadowMaskVisual)
             {
@@ -258,19 +259,26 @@ namespace gui
                 m_shadowMaskShape = compositor.CreateSpriteShape(m_shadowMaskGeometry);
                 m_shadowMaskShape.FillBrush(compositor.CreateColorBrush(Color{ 255, 255, 255, 255 }));
                 m_shadowMaskVisual.Shapes().Append(m_shadowMaskShape);
-
-                m_shadowMaskSurface = compositor.CreateVisualSurface();
-                m_shadowMaskSurface.SourceVisual(m_shadowMaskVisual);
-                m_shadowMaskBrush = compositor.CreateSurfaceBrush(m_shadowMaskSurface);
-                m_dropShadow.Mask(m_shadowMaskBrush);
             }
+
+            // 遮罩源视觉按当前尺寸排版后，再重建表面，保证快照尺寸与控件一致
+            m_shadowMaskVisual.Size(float2{
+                static_cast<float>(surfaceW), static_cast<float>(surfaceH) });
+
+            m_shadowMaskBrush = nullptr;
+            m_shadowMaskSurface = nullptr;
+
+            m_shadowMaskSurface = compositor.CreateVisualSurface();
+            m_shadowMaskSurface.SourceVisual(m_shadowMaskVisual);
+            m_shadowMaskSurface.SourceSize(float2{
+                static_cast<float>(surfaceW), static_cast<float>(surfaceH) });
+
+            m_shadowMaskBrush = compositor.CreateSurfaceBrush(m_shadowMaskSurface);
+            m_shadowMaskBrush.Stretch(winrt::Windows::UI::Composition::CompositionStretch::Fill);
+            m_dropShadow.Mask(m_shadowMaskBrush);
 
             m_shadowMaskWidth = surfaceW;
             m_shadowMaskHeight = surfaceH;
-            m_shadowMaskVisual.Size(float2{
-                static_cast<float>(surfaceW), static_cast<float>(surfaceH) });
-            m_shadowMaskSurface.SourceSize(float2{
-                static_cast<float>(surfaceW), static_cast<float>(surfaceH) });
         }
 
         if (m_shadowMaskGeometry)

@@ -135,6 +135,81 @@ namespace gui::fluent
         return style;
     }
 
+    //==================== CalendarView ====================
+    /// 日期格尺寸（7 列 × 6 行）
+    inline constexpr float CalendarCellWidth = 40.0f;
+    inline constexpr float CalendarCellHeight = 40.0f;
+    /// 年月标题行高度
+    inline constexpr float CalendarHeaderHeight = 40.0f;
+    /// 星期表头行高度
+    inline constexpr float CalendarWeekdayHeight = 24.0f;
+    /// 四周留白
+    inline constexpr float CalendarPadding = 8.0f;
+    /// 左右翻月按钮的边长（圆形）
+    inline constexpr float CalendarNavButtonSize = 32.0f;
+    inline constexpr float CalendarFontSize = 12.0f;
+    inline constexpr float CalendarHeaderFontSize = 14.0f;
+    inline constexpr float CalendarFlyoutCornerRadius = 8.0f;
+
+    //==================== DatePicker / TimePicker ====================
+    inline constexpr float PickerHeight = 32.0f;
+    inline constexpr float PickerMinWidth = 150.0f;
+    inline constexpr float PickerFontSize = 14.0f;
+    /// 文本左内缩
+    inline constexpr float PickerTextInset = 11.0f;
+    /// 右侧图标尺寸与图标与文本之间的最小间距
+    inline constexpr float PickerGlyphSize = 16.0f;
+    inline constexpr float PickerGlyphGap = 8.0f;
+    /// 浮层圆角与配色
+    inline constexpr float PickerFlyoutCornerRadius = 8.0f;
+    inline constexpr Color PickerFlyoutBackground = Colors::FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+    inline constexpr Color PickerFlyoutBorderColor = ControlStrokeColorDefault;
+
+    /// DatePicker / TimePicker 输入框：沿用输入类控件的浅色填充 + 细描边，悬停 / 按下时加深
+    inline ControlStyle PickerStyle()
+    {
+        ControlStyle style;
+
+        style.normal
+            .Background(ControlFillColorDefault)
+            .BorderColor(ControlStrokeColorDefault);
+
+        style.pointerOver
+            .Background(ControlFillColorSecondary)
+            .BorderColor(ControlStrokeColorSecondary);
+
+        style.pressed
+            .Background(ControlFillColorSecondary)
+            .BorderColor(ControlStrokeColorSecondary);
+
+        style.disabled
+            .Background(ControlFillColorDisabled)
+            .BorderColor(ControlStrokeColorDefault);
+
+        return style;
+    }
+
+    //==================== TimePicker 浮层 ====================
+    /// 单列宽度、列间距
+    inline constexpr float TimeColumnWidth = 56.0f;
+    inline constexpr float TimeColumnGap = 4.0f;
+    /// 每项高度与可见项数（奇数，当前值在正中间）
+    inline constexpr float TimeColumnItemHeight = 32.0f;
+    inline constexpr int TimeColumnVisibleItems = 5;
+
+    //==================== TabView ====================
+    inline constexpr float TabViewHeaderHeight = 40.0f;
+    /// 单个标签的最小宽度与左右内边距
+    inline constexpr float TabViewTabMinWidth = 80.0f;
+    inline constexpr float TabViewTabPadding = 12.0f;
+    inline constexpr float TabViewFontSize = 14.0f;
+    /// 选中标签底部的强调色横条厚度
+    inline constexpr float TabViewIndicatorHeight = 2.0f;
+    /// 标签顶部圆角
+    inline constexpr float TabViewTabCornerRadius = 8.0f;
+    inline constexpr float TabViewMinWidth = 280.0f;
+    inline constexpr float TabViewMinHeight = 160.0f;
+
     //==================== 强调色（Accent） ====================
     inline constexpr Color AccentFillColorDefault = Colors::FromArgb(0xFF, 0x00, 0x5F, 0xB8);
     inline constexpr Color AccentFillColorSecondary = Colors::FromArgb(0xE6, 0x00, 0x5F, 0xB8);
@@ -157,6 +232,48 @@ namespace gui::fluent
     inline constexpr Color ControlAltFillColorSecondary = Colors::FromArgb(0x06, 0x00, 0x00, 0x00);
     inline constexpr Color ControlAltFillColorTertiary = Colors::FromArgb(0x0F, 0x00, 0x00, 0x00);
     inline constexpr Color ControlAltFillColorQuarternary = Colors::FromArgb(0x18, 0x00, 0x00, 0x00);
+
+    //==================== TextBox ====================
+    inline constexpr float TextBoxFontSize = 14.0f;
+    inline constexpr float TextBoxMinHeight = 32.0f;
+    /// 内容内边距（对应 WinUI 的 TextBoxPadding）
+    inline constexpr Thickness TextBoxPadding{ 10.0f, 5.0f, 10.0f, 5.0f };
+    /// 聚焦时底部的强调色下划线厚度（其余三边仍是 1px 描边）
+    inline constexpr float TextBoxFocusUnderlineHeight = 2.0f;
+    /// 选区底色：强调色加透明度（对应 WinUI 的 TextControlSelectionHighlightColor）
+    inline constexpr Color TextBoxSelectionBackground = Colors::FromArgb(0x66,
+        AccentFillColorDefault.R, AccentFillColorDefault.G, AccentFillColorDefault.B);
+    /// 占位文本色
+    inline constexpr Color TextBoxPlaceholderForeground = TextFillColorSecondary;
+    /// 覆层滚动条：轨道、滑块、悬停滑块
+    inline constexpr Color TextBoxScrollBarTrack = ControlAltFillColorSecondary;
+    inline constexpr Color TextBoxScrollBarThumb = ControlStrongStrokeColorDefault;
+    inline constexpr Color TextBoxScrollBarThumbPointerOver = TextFillColorSecondary;
+
+    /// 输入框四态样式：浅色填充 + 细描边，悬停时底色与描边加深；
+    /// 聚焦态没有对应伪类，底部 2px 强调色线由 TextBox 自己画。
+    inline ControlStyle TextBoxStyle()
+    {
+        ControlStyle style;
+
+        style.normal
+            .Background(ControlFillColorDefault)
+            .BorderColor(ControlStrokeColorDefault);
+
+        style.pointerOver
+            .Background(ControlFillColorSecondary)
+            .BorderColor(ControlStrokeColorSecondary);
+
+        style.pressed
+            .Background(ControlFillColorSecondary)
+            .BorderColor(ControlStrokeColorSecondary);
+
+        style.disabled
+            .Background(ControlFillColorDisabled)
+            .BorderColor(ControlStrokeColorDefault);
+
+        return style;
+    }
 
     //==================== Button ====================
 

@@ -28,6 +28,7 @@
 
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -50,6 +51,10 @@
 #include "gui/Controls/Slider.h"
 #include "gui/Controls/Stepper.h"
 #include "gui/Controls/ColorPicker.h"
+#include "gui/Controls/CalendarView.h"
+#include "gui/Controls/DatePicker.h"
+#include "gui/Controls/TimePicker.h"
+#include "gui/Controls/TabView.h"
 #include "gui/Controls/VirtualListView.h"
 #include "gui/Controls/TreeView.h"
 #include "gui/Controls/TextBlock.h"
@@ -520,6 +525,86 @@ namespace gui::ui
 		ColorPickerNode& OnColorChanged(winrt::delegate<gui::Color> cb)
 		{
 			self->ColorChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct CalendarViewNode : public Node<CalendarViewNode>
+	{
+		std::shared_ptr<gui::CalendarView> self = std::make_shared<gui::CalendarView>();
+
+		CalendarViewNode& SelectedDate(std::optional<gui::Date> v) { self->SelectedDate(v); return *this; }
+		CalendarViewNode& SelectedDate(gui::Date v) { self->SelectedDate(v); return *this; }
+		CalendarViewNode& SelectedDate(int year, int month, int day)
+		{
+			return SelectedDate(gui::Date{ year, month, day });
+		}
+
+		CalendarViewNode& MinDate(std::optional<gui::Date> v) { self->MinDate(v); return *this; }
+		CalendarViewNode& MaxDate(std::optional<gui::Date> v) { self->MaxDate(v); return *this; }
+
+		/// 每周第一天：0 = 周日（默认）
+		CalendarViewNode& FirstDayOfWeek(int v) { self->FirstDayOfWeek(v); return *this; }
+		/// 显示到指定年月
+		CalendarViewNode& DisplayedDate(gui::Date v) { self->DisplayedDate(v); return *this; }
+
+		CalendarViewNode& OnSelectedDateChanged(winrt::delegate<std::optional<gui::Date>> cb)
+		{
+			self->SelectedDateChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct DatePickerNode : public Node<DatePickerNode>
+	{
+		std::shared_ptr<gui::DatePicker> self = std::make_shared<gui::DatePicker>();
+
+		DatePickerNode& Date(std::optional<gui::Date> v) { self->Date(v); return *this; }
+		DatePickerNode& Date(gui::Date v) { self->Date(v); return *this; }
+		DatePickerNode& Date(int year, int month, int day) { return Date(gui::Date{ year, month, day }); }
+
+		DatePickerNode& PlaceholderText(std::wstring v) { self->PlaceholderText(std::move(v)); return *this; }
+		DatePickerNode& MinDate(std::optional<gui::Date> v) { self->MinDate(v); return *this; }
+		DatePickerNode& MaxDate(std::optional<gui::Date> v) { self->MaxDate(v); return *this; }
+
+		DatePickerNode& OnDateChanged(winrt::delegate<std::optional<gui::Date>> cb)
+		{
+			self->DateChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct TimePickerNode : public Node<TimePickerNode>
+	{
+		std::shared_ptr<gui::TimePicker> self = std::make_shared<gui::TimePicker>();
+
+		TimePickerNode& Time(std::optional<gui::TimeOfDay> v) { self->Time(v); return *this; }
+		TimePickerNode& Time(gui::TimeOfDay v) { self->Time(v); return *this; }
+		TimePickerNode& Time(int hour, int minute) { return Time(gui::TimeOfDay{ hour, minute }); }
+
+		TimePickerNode& PlaceholderText(std::wstring v) { self->PlaceholderText(std::move(v)); return *this; }
+		TimePickerNode& Use24Hour(bool v) { self->Use24Hour(v); return *this; }
+
+		TimePickerNode& OnTimeChanged(winrt::delegate<std::optional<gui::TimeOfDay>> cb)
+		{
+			self->TimeChanged(std::move(cb)); return *this;
+		}
+	};
+
+	struct TabViewNode : public Node<TabViewNode>
+	{
+		std::shared_ptr<gui::TabView> self = std::make_shared<gui::TabView>();
+
+		/// 追加一个标签：标题 + 内容控件
+		TabViewNode& Tab(std::wstring title, std::shared_ptr<gui::Control> content)
+		{
+			self->AddItem(std::move(title), std::move(content)); return *this;
+		}
+
+		/// 当前选中下标，-1 表示不选中
+		TabViewNode& SelectedIndex(int v) { self->SelectedIndex(v); return *this; }
+		TabViewNode& HeaderHeight(double v) { self->HeaderHeight(static_cast<float>(v)); return *this; }
+
+		TabViewNode& OnSelectionChanged(winrt::delegate<int> cb)
+		{
+			self->SelectionChanged(std::move(cb)); return *this;
 		}
 	};
 
@@ -1135,6 +1220,15 @@ namespace gui::ui
 
 	/// 取色器（色域 + 色相 / 透明度滑条）
 	inline ColorPickerNode ColorPicker_() { return {}; }
+
+	/// 月历
+	inline CalendarViewNode CalendarView_() { return {}; }
+	/// 日期选择器（输入框 + 月历浮层）
+	inline DatePickerNode DatePicker_() { return {}; }
+	/// 时间选择器（输入框 + 时 / 分列选择浮层）
+	inline TimePickerNode TimePicker_() { return {}; }
+	/// 选项卡容器
+	inline TabViewNode TabView_() { return {}; }
 
 	/// 虚拟化列表
 	inline VirtualListNode VirtualList_() { return {}; }

@@ -74,6 +74,10 @@ add_library(gui STATIC
     src/Controls/Switch.cpp
     src/Controls/Stepper.cpp
     src/Controls/ColorPicker.cpp
+    src/Controls/CalendarView.cpp
+    src/Controls/DatePicker.cpp
+    src/Controls/TimePicker.cpp
+    src/Controls/TabView.cpp
     src/Controls/ScrollView.cpp
     src/Controls/SplitContainer.cpp
     src/Controls/VirtualListView.cpp
@@ -151,7 +155,10 @@ add_custom_test("TestDsl" WIN32 test/TestDsl.cpp res/Resource.rct)
 add_custom_test("TestControl" WIN32 test/TestControl.cpp res/Resource.rct)
 add_custom_test("TestSlider" WIN32 test/TestSlider.cpp res/Resource.rct)
 add_custom_test("TestStepper" WIN32 test/TestStepper.cpp res/Resource.rct)
+add_custom_test("TestTextBox" WIN32 test/TestTextBox.cpp res/Resource.rct)
 add_custom_test("TestColorPicker" WIN32 test/TestColorPicker.cpp res/Resource.rct)
+add_custom_test("TestDateTime" WIN32 test/TestDateTime.cpp res/Resource.rct)
+add_custom_test("TestTabView" WIN32 test/TestTabView.cpp res/Resource.rct)
 add_custom_test("TestAnimation" WIN32 test/TestAnimation.cpp res/Resource.rct)
 add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
 add_custom_test("TestDirty" WIN32 test/TestDirty.cpp res/Resource.rct)

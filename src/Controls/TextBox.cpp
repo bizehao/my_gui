@@ -15,8 +15,62 @@ namespace gui
     // 构造 / 析构
     //====================================================================
 
-    TextBox::TextBox() = default;
+    TextBox::TextBox()
+    {
+        // 默认外观对齐 WinUI 3 输入框：浅色填充 + 1px 描边 + 4px 圆角，
+        // 悬停 / 禁用只切伪类，聚焦时底部再补一条 2px 强调色线。
+        Style(fluent::TextBoxStyle());
+        BorderThickness(fluent::ControlBorderThickness);
+        CornerRadius(fluent::ControlCornerRadius);
+        Padding(LengthThickness{
+            LengthValue::Point(fluent::TextBoxPadding.Left),
+            LengthValue::Point(fluent::TextBoxPadding.Top),
+            LengthValue::Point(fluent::TextBoxPadding.Right),
+            LengthValue::Point(fluent::TextBoxPadding.Bottom) });
+        MinHeight(DimensionValue::Point(fluent::TextBoxMinHeight));
+    }
+
     TextBox::~TextBox() = default;
+
+    //====================================================================
+    // 聚焦指示
+    //====================================================================
+
+    void TextBox::SyncFocusUnderline()
+    {
+        if (!IsAttached())
+        {
+            return;
+        }
+
+        // 禁用时不画聚焦线（禁用会强制失焦，这里再兜一层）
+        const bool show = m_focused && IsEnabled();
+        if (!show)
+        {
+            if (m_underlineVisual)
+            {
+                m_underlineVisual.IsVisible(false);
+            }
+            return;
+        }
+
+        if (!m_underlineVisual)
+        {
+            auto compositor = m_elementVisual.Compositor();
+            m_underlineVisual = compositor.CreateSpriteVisual();
+            m_underlineVisual.Brush(compositor.CreateColorBrush(fluent::AccentFillColorDefault));
+            m_elementVisual.Children().InsertAtTop(m_underlineVisual);
+        }
+
+        // 合成视觉用物理像素：与 Control::ApplyLayout 对 elementVisual / contentVisual 的换算保持一致
+        const float scale = DpiScale();
+        const float w = static_cast<float>(ActualWidth());
+        const float h = static_cast<float>(ActualHeight());
+        const float thickness = fluent::TextBoxFocusUnderlineHeight;
+        m_underlineVisual.Size({ w * scale, thickness * scale });
+        m_underlineVisual.Offset({ 0.0f, std::max(0.0f, h - thickness) * scale, 0.0f });
+        m_underlineVisual.IsVisible(true);
+    }
 
     //====================================================================
     // 属性
@@ -123,12 +177,15 @@ namespace gui
         // 宿主已就绪，初次构建文本布局。测量会在后续的 measure 里完成（依赖内容区宽度）。
         BuildLayout();
         ResetCaretPos(m_caretIndex);
+        SyncFocusUnderline();
     }
 
     void TextBox::OnDetached()
     {
         // 卸载控件时关闭焦点，释放键盘目标 / 定时器
         Blur();
+        // 视觉随宿主一并销毁，这里只需丢掉引用
+        m_underlineVisual = nullptr;
     }
 
     void TextBox::OnPseudoClassChanged(PseudoClass value, bool on)
@@ -156,6 +213,7 @@ namespace gui
 
         m_focused = true;
         m_caretVisible = true;
+        SyncFocusUnderline();
 
         if (!m_caretTimer)
         {
@@ -187,6 +245,7 @@ namespace gui
             }
         }
         m_caretTimer.Stop();
+        SyncFocusUnderline();
         InvalidateRender();
     }
 
@@ -286,6 +345,12 @@ namespace gui
         BuildLayout();
         ResetCaretPos(m_caretIndex);
         SetScrollY(m_scrollY);
+    }
+
+    void TextBox::OnVisualSizeChanged()
+    {
+        // 尺寸变化（含 DPI 变化）后重新摆放下划线
+        SyncFocusUnderline();
     }
 
     //====================================================================
@@ -505,6 +570,8 @@ namespace gui
 
         // 普通 hover 态：指针是否落在滚动条上 —— 用于光标形状切换与滚动条显隐
         m_hover = HitTest(args.PositionInRoot);
+        // 悬停时底色 / 描边加深（样式层的 PointerOver 态）
+        SetPseudoClass(PseudoClass::PointerOver, m_hover);
         const bool hoveringBar = m_hover && IsPosInScrollBar(args.PositionInRoot);
         if (hoveringBar != m_hoverScrollBar)
         {
@@ -519,6 +586,7 @@ namespace gui
         {
             m_scrollBarDragging = false;
             m_hover = HitTest(args.PositionInRoot);
+            SetPseudoClass(PseudoClass::PointerOver, m_hover);
             const bool hoveringBar = m_hover && IsPosInScrollBar(args.PositionInRoot);
             if (hoveringBar != m_hoverScrollBar)
             {
@@ -791,15 +859,19 @@ namespace gui
         const float vcOff = VCenterOffset();
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
-        draw->CreateSolidColorBrush(Colors::ToD2DColor(m_color), brush.GetAddressOf());
+        // 禁用态文字用 Fluent 的禁用色，其余状态用控件前景色
+        const Color textColor = IsEnabled() ? m_color : fluent::TextFillColorDisabled;
+        draw->CreateSolidColorBrush(Colors::ToD2DColor(textColor), brush.GetAddressOf());
 
         // 裁剪到内容区，滚动时溢出的文本不会画到内边距上
         draw->PushAxisAlignedClip(D2D1::RectF(ox, oy, ox + cw, oy + ch), D2D1_ANTIALIAS_MODE_ALIASED);
 
-        if (m_text.empty() && m_placeholderLayout && !m_focused)
+        // 占位文本：与 WinUI 一致，文本为空时就显示（聚焦时空光标叠在上面）
+        if (m_text.empty() && m_placeholderLayout)
         {
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> phBrush;
-            draw->CreateSolidColorBrush(Colors::ToD2DColor(m_placeholderColor), phBrush.GetAddressOf());
+            const Color phColor = IsEnabled() ? m_placeholderColor : fluent::TextFillColorDisabled;
+            draw->CreateSolidColorBrush(Colors::ToD2DColor(phColor), phBrush.GetAddressOf());
             draw->DrawTextLayout({ ox, oy + vcOff }, m_placeholderLayout.Get(), phBrush.Get(),
                 D2D1_DRAW_TEXT_OPTIONS_NONE);
         }
@@ -859,10 +931,10 @@ namespace gui
         {
             const float left = cw - ScrollBarW;
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> sbBrush;
-            const Color trackColor = m_hoverScrollBar ? Color{ 0x88, 0x88, 0x88, 0x33 }
-                                                      : Color{ 0x88, 0x88, 0x88, 0x00 };
-            const Color thumbColor = m_hoverScrollBar ? Color{ 0x88, 0x88, 0x88, 0x88 }
-                                                     : Color{ 0x88, 0x88, 0x88, 0x66 };
+            const Color trackColor = m_hoverScrollBar ? fluent::TextBoxScrollBarTrack
+                                                      : fluent::Transparent;
+            const Color thumbColor = m_hoverScrollBar ? fluent::TextBoxScrollBarThumbPointerOver
+                                                     : fluent::TextBoxScrollBarThumb;
             draw->CreateSolidColorBrush(Colors::ToD2DColor(trackColor), sbBrush.GetAddressOf());
             if (m_hoverScrollBar)
             {

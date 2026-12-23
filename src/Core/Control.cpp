@@ -905,7 +905,10 @@ namespace gui
 		{
 			m_contentVisual.Size({DipToPx(m_contentBounds.Width, scale), DipToPx(m_contentBounds.Height, scale)});
 		}
-		if (updateAllVisuals || sizeChanged || borderChanged || contentOriginChanged || contentSizeChanged)
+		// 合成特效（如 Card 的投影 / 毛玻璃）按控件在父容器中的位置摆放，
+		// 因此纯位置变化也必须重新同步，否则控件移动后特效会留在原处。
+		if (updateAllVisuals || sizeChanged || positionChanged || borderChanged ||
+			contentOriginChanged || contentSizeChanged)
 		{
 			SyncVisualEffectsOverride();
 		}

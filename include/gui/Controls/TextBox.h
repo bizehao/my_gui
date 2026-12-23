@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/Core/Control.h"
+#include "gui/Theme/Fluent.h"
 #include "gui/Util/DispatcherTimer.h"
 #include <dwrite_3.h>
 #include <wrl.h>
@@ -75,6 +76,7 @@ namespace gui
         Size MeasureOverride(const MeasureConstraints& constraints) override;
         bool HasIntrinsicSize() const noexcept override { return true; }
         void OnContentSizeChanged(Size contentSize) override;
+        void OnVisualSizeChanged() override;
         void RenderOverride() override;
 
         void OnAttached() override;
@@ -137,8 +139,14 @@ namespace gui
         static constexpr float ScrollEps = 0.5f;
         static constexpr int TabSpaces = 4;
 
+        // ---- 聚焦指示 ----
+        // 底部 2px 强调色线画在内容区之外（内边距 / 边框里），
+        // D2D surface 只覆盖内容区，所以用一层合成视觉来承载。
+        void SyncFocusUnderline();
+
     private:
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
+        winrt::Windows::UI::Composition::SpriteVisual m_underlineVisual{ nullptr };
 
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_placeholderLayout;
@@ -146,13 +154,13 @@ namespace gui
         winrt::event<winrt::delegate<>> m_textChanged;
         std::wstring m_placeholder;
         std::wstring m_fontFamily;
-        float m_fontSize{ 13.0f * 1.25 };
+        float m_fontSize{ fluent::TextBoxFontSize };
         gui::FontWeight m_fontWeight{ gui::FontWeight::Normal };
 
-        Color m_color{ 0xFF, 0x00, 0x00, 0x00 };
-        Color m_caretColor{ 0xFF, 0x00, 0x00, 0x00 };
-        Color m_selectionBgColor{ 0x99, 0xC9, 0xEF, 0x99 };
-        Color m_placeholderColor{ 0xAA, 0xAA, 0xAA, 0xFF };
+        Color m_color{ fluent::TextFillColorPrimary };
+        Color m_caretColor{ fluent::TextFillColorPrimary };
+        Color m_selectionBgColor{ fluent::TextBoxSelectionBackground };
+        Color m_placeholderColor{ fluent::TextBoxPlaceholderForeground };
 
         int m_caretIndex{ 0 };
         int m_selAnchor{ 0 };
