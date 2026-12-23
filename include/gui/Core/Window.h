@@ -83,6 +83,9 @@ namespace gui
 		/// 根面板：所有控件都挂在它下面。Create 之前为 nullptr。
 		Panel* RootPanel() const noexcept { return m_host.RootPanel(); }
 
+		/// 覆盖层（popup / tooltip 的挂载点），与根面板平级。Create 之前为 nullptr。
+		Panel* OverlayPanel() const noexcept { return m_host.OverlayPanel(); }
+
 		//=============== 事件订阅 ===============
 		// 每个事件是一对重载：传回调返回 token，传 token 注销。
 		//   winrt::event_token token = wnd.MouseMove([](POINT p) { /* 客户端坐标 */ });

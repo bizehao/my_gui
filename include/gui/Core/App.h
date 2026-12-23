@@ -3,6 +3,8 @@
 #include <winrt/Windows.System.h>
 
 #include <memory>
+#include <functional>
+#include <utility>
 #include <vector>
 
 namespace gui
@@ -42,6 +44,13 @@ namespace gui
         void HighlightControl(Control* target);
         /// 当前可检视（非调试窗口自身）的顶级窗口根控件；没有则返回 nullptr。
         Control* InspectableRoot() const;
+        /// 调试检视要显示的根控件：窗口的可视树有两层平级的根 —— 内容根
+        /// （RootPanel）与覆盖层（OverlayPanel，popup / tooltip 挂在这里）。
+        /// 传任一层的根，返回同一窗口的 { 内容根, 覆盖层 }，让调试窗口把两棵树都画出来。
+        std::pair<Control *, Control *> ResolveInspectedRoots(Control *root) const;
+        /// 调试检视窗口的「热重载」按钮回调：宿主在这里重新读取界面描述文件并重建界面。
+        /// 传空函数对象可清除。窗口尚未创建时先记下，创建时自动接上。
+        void SetMarkupReloadHandler(std::function<void()> handler);
         /// 进入消息循环，直到所有顶级窗口销毁或显式 Quit。
         /// 返回退出码（PostQuitMessage 的 wParam）。
         int Run();
@@ -66,6 +75,8 @@ namespace gui
         int m_windowCount = 0;
         bool m_debugHighlightEnabled = false;
         std::unique_ptr<DebugWindow> m_debugWindow;
+        /// 热重载回调（调试窗口可能晚于注册创建，所以存在这里）
+        std::function<void()> m_markupReloadHandler;
         /// 当前 Alt+悬浮点亮的控件（weak）；高亮优先级高于树选中
         std::weak_ptr<Control> m_hoverHighlightTarget;
         /// 树节点选中态点亮的控件（weak，控件被释放后自动失效）

@@ -50,6 +50,10 @@ namespace gui
         /// 根面板：所有控件挂在它下面。InitComposition 后才有效。
         Panel *RootPanel() const noexcept;
 
+        /// 覆盖层：popup / tooltip 挂在这里，与根面板平级（内容层之上）。
+        /// 调试检视要把它作为第二棵树根显示出来。
+        Panel *OverlayPanel() const noexcept { return m_overlayPanel.get(); }
+
         /// 设置窗口背景状态（由 Window::Acrylic 调用）：
         ///   acrylic = false       → 恢复不透明底色；
         ///   systemAcrylic = true  → DWM 已提供系统亚克力，本层保持透明；

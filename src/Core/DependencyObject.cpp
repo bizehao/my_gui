@@ -92,7 +92,7 @@ namespace gui
 		// 调试表登记（名字要留给 DebugProperties，先复制再 move）
 		RegisterDebugEntry(index, name, format);
 
-		return DependencyProperty(index, std::move(name), propertyType, ownerType,
+		return DependencyProperty(index, name, propertyType, ownerType,
 								  ownerMatcher, std::move(defaultValue), std::move(changed),
 								  std::move(equal), std::move(format));
 	}

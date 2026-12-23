@@ -38,7 +38,9 @@ namespace gui
 		bool IsValid() const noexcept;
 
 		/// 设置要检视的窗口根控件；切换窗口时会重建树。传 nullptr 清空。
-		void SetInspectedRoot(Control* root);
+		/// overlay 是该窗口的覆盖层（popup / tooltip 挂在上面，与根面板平级），
+		/// 非空时作为第二棵树根一起显示。
+		void SetInspectedRoot(Control* root, Control* overlay = nullptr);
 		/// 选中并展开到指定控件，同时显示其属性（供 Alt+悬浮使用）。
 		void ShowControl(Control* ctl);
 		/// 替换下方详情面板的文本，并把滚动条复位到顶部。仅 UI 线程调用。
@@ -49,6 +51,10 @@ namespace gui
 
 		/// 窗口被用户关闭时的回调（App 用来同步关闭调试开关）。
 		void SetOnClose(std::function<void()> cb) { m_onClose = std::move(cb); }
+
+		/// 热重载回调：工具条的「热重载」按钮点击时调用。
+		/// 宿主在里面重新读取界面描述文件并重建界面树，回调返回后本窗口刷新控件树。
+		void SetOnReload(std::function<void()> cb) { m_onReload = std::move(cb); }
 
 	private:
 		void RebuildTree();
@@ -66,11 +72,14 @@ namespace gui
 		/// 详情面板当前显示的文本（用于判断实时刷新是否需要更新）
 		std::wstring m_contentText;
 		std::function<void()> m_onClose;
+		std::function<void()> m_onReload;
 		winrt::event_token m_destroyToken{};
 		winrt::event_token m_timerToken{};
 		bool m_destroyed = false;
 
 		std::weak_ptr<Control> m_root;
+		/// 覆盖层（popup / tooltip 的挂载面板），作为第二棵树根
+		std::weak_ptr<Control> m_overlayRoot;
 		std::weak_ptr<Control> m_selectedControl;
 		// node → 对应控件（weak，防止控件被释放后悬垂）
 		std::unordered_map<TreeViewNode*, std::weak_ptr<Control>> m_controlByNode;

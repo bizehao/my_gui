@@ -1085,6 +1085,11 @@ namespace gui
 		SetValue(InsetProperty(), value);
 	}
 
+	DimensionThickness Control::Inset() const
+	{
+		return GetValue<DimensionThickness>(InsetProperty());
+	}
+
 	void Control::Inset(gui::Edge edge, DimensionValue value)
 	{
 		DimensionThickness inset = GetValue<DimensionThickness>(InsetProperty());

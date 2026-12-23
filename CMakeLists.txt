@@ -48,6 +48,15 @@ endif()
 # .rct 不是 CMake 认识的资源扩展名，显式标记为 RC 源文件
 set_source_files_properties(res/Resource.rct PROPERTIES LANGUAGE RC)
 
+
+# rttr：反射注册（类 / 属性 / 枚举名字表）与按名查找的底座，见 src/Core/Reflection.cpp。
+# 只保留核心库，示例 / 单测 / 基准 / 安装包一律关掉。
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BUILD_INSTALLER OFF CACHE BOOL "" FORCE)
+add_subdirectory(dep/rttr)
+
 add_library(gui STATIC
     # Core：无依赖的基础类型与控件基类
     src/Core/DependencyObject.cpp
@@ -97,6 +106,11 @@ add_library(gui STATIC
     "src/Core/DebugWindow.cpp"
     "src/Core/Dialog.cpp"
     "src/Core/Window.cpp"
+    # Reflection：rttr 注册（标记语言按名实例化控件）
+    "src/Core/Reflection.cpp"
+    # Markup：运行时标记加载器（WinUI3 XAML 子集）
+    "src/Markup/Markup.cpp"
+    "src/Markup/XmlParser.cpp"
     # Util：工具
     src/Util/Util.cpp)
 
@@ -133,7 +147,7 @@ target_compile_definitions(gui PUBLIC
     _UNICODE)
 
 target_link_libraries(gui PUBLIC
-    windowsapp user32 version dwmapi yoga::yogacore Imm32
+    windowsapp user32 version dwmapi yoga::yogacore Imm32 RTTR::Core_Lib
     PRIVATE d3dcompiler)
 
 #================================ 测试程序
@@ -178,6 +192,22 @@ add_custom_test("TestVisual" WIN32 test/TestVisual.cpp res/Resource.rct)
 add_custom_test("TestPerf" WIN32 test/TestPerf.cpp res/Resource.rct)
 add_custom_test("TestYogaPlayground" WIN32 test/TestYogaPlayground.cpp res/Resource.rct)
 add_custom_test("TestYoga" WIN32 test/TestYoga.cpp res/Resource.rct)
+# 标记语言：控制台断言程序（inflate 不需要宿主窗口）
+add_custom_test("TestMarkup" test/TestMarkup.cpp)
+target_link_options(TestMarkup PRIVATE "/MAP:TestMarkup.map")
+add_test(NAME Markup COMMAND TestMarkup)
+# 界面描述文件：拷到 exe 旁边，测试里用 LoadFile 从磁盘加载。
+# 用独立 target 而不是 POST_BUILD：改 .xml 不触发重链接，POST_BUILD 不会跑。
+add_custom_target(TestMarkupAssets ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/res/MarkupSample.xml"
+            "$<TARGET_FILE_DIR:TestMarkup>/MarkupSample.xml"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/MarkupSample.xml"
+    VERBATIM)
+add_dependencies(TestMarkup TestMarkupAssets)
+
+# rttr 按名访问的回归程序（真实 gui 静态库 + 真实控件类型）
+add_custom_test("TestRttr" test/TestRttr.cpp)
 
 # 依赖属性 / 依赖对象的控制台演示。
 # 独立编译运行：只引入 DP/DO 头文件，不链接 gui 库，

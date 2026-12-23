@@ -25,6 +25,9 @@ namespace gui
     //       宿主窗口失焦时由 UiHost 统一给当前键盘目标发 OnHostBlur。
     class TextBox : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型。
+        RTTR_ENABLE(Control)
+
     public:
         TextBox();
         ~TextBox() override;

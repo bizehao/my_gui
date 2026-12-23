@@ -1,0 +1,123 @@
+/************************************************************************************
+*                                                                                   *
+*   Copyright (c) 2014 - 2018 Axel Menzel <info@rttr.org>                           *
+*                                                                                   *
+*   This file is part of RTTR (Run Time Type Reflection)                            *
+*   License: MIT License                                                            *
+*                                                                                   *
+*   Permission is hereby granted, free of charge, to any person obtaining           *
+*   a copy of this software and associated documentation files (the "Software"),    *
+*   to deal in the Software without restriction, including without limitation       *
+*   the rights to use, copy, modify, merge, publish, distribute, sublicense,        *
+*   and/or sell copies of the Software, and to permit persons to whom the           *
+*   Software is furnished to do so, subject to the following conditions:            *
+*                                                                                   *
+*   The above copyright notice and this permission notice shall be included in      *
+*   all copies or substantial portions of the Software.                             *
+*                                                                                   *
+*   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR      *
+*   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,        *
+*   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE     *
+*   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER          *
+*   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,   *
+*   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE   *
+*   SOFTWARE.                                                                       *
+*                                                                                   *
+*************************************************************************************/
+
+#ifndef RTTR_REGISTRATION_MANAGER_H_
+#define RTTR_REGISTRATION_MANAGER_H_
+
+#include "rttr/detail/base/core_prerequisites.h"
+
+#include "rttr/detail/type/type_register.h"
+
+#include <vector>
+#include <memory>
+
+namespace rttr
+{
+namespace detail
+{
+
+/*!
+ * This class saves the registration of all possible items per module (*.DLL, *.so, ...)
+ * and will undo the registration when the instance is destroyed.
+ */
+class RTTR_LOCAL registration_manager
+{
+    public:
+        RTTR_API registration_manager();
+        RTTR_API ~registration_manager();
+
+        RTTR_API type_data* add_item(std::unique_ptr<type_data> obj);
+        RTTR_API void add_item(std::unique_ptr<constructor_wrapper_base> ctor);
+        RTTR_API void add_item(std::unique_ptr<destructor_wrapper_base> dtor);
+        RTTR_API void add_item(std::unique_ptr<property_wrapper_base> prop);
+        RTTR_API void add_item(std::unique_ptr<method_wrapper_base> meth);
+        RTTR_API void add_item(std::unique_ptr<enumeration_wrapper_base> enum_);
+        RTTR_API void add_item(std::unique_ptr<type_converter_base> conv);
+
+        RTTR_API void add_global_item(std::unique_ptr<property_wrapper_base> prop);
+        RTTR_API void add_global_item(std::unique_ptr<method_wrapper_base> meth);
+        RTTR_API void add_global_item(std::unique_ptr<enumeration_wrapper_base> enum_);
+
+        RTTR_API void add_equal_cmp(std::unique_ptr<type_comparator_base> cmp);
+        RTTR_API void add_less_than_cmp(std::unique_ptr<type_comparator_base> cmp);
+
+        RTTR_API void set_disable_unregister();
+        RTTR_API void unregister();
+
+        registration_manager(const registration_manager&) = delete;
+        registration_manager& operator=(const registration_manager&) = delete;
+
+    private:
+        bool                                                    m_should_unregister = true;
+        std::vector<std::unique_ptr<type_data>>                 m_type_data_list;
+        std::vector<std::unique_ptr<constructor_wrapper_base>>  m_constructors;
+        std::vector<std::unique_ptr<destructor_wrapper_base>>   m_destructors;
+        std::vector<std::unique_ptr<property_wrapper_base>>     m_properties;
+        std::vector<std::unique_ptr<property_wrapper_base>>     m_global_properties;
+        std::vector<std::unique_ptr<method_wrapper_base>>       m_methods;
+        std::vector<std::unique_ptr<method_wrapper_base>>       m_global_methods;
+        std::vector<std::unique_ptr<enumeration_wrapper_base>>  m_enumerations;
+        std::vector<std::unique_ptr<type_converter_base>>       m_type_converters;
+        std::vector<std::unique_ptr<type_comparator_base>>      m_type_equal_cmps;
+        std::vector<std::unique_ptr<type_comparator_base>>      m_type_less_than_cmps;
+};
+
+/////////////////////////////////////////////////////////////////////////////////////////
+
+
+RTTR_LOCAL RTTR_INLINE registration_manager& get_registration_manager() RTTR_NOEXCEPT
+{
+    static registration_manager obj;
+    return obj;
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+
+template<typename T>
+using is_global_item = std::integral_constant<bool, std::is_same_v<T, invalid_type>>;
+
+template<typename T, typename Item>
+RTTR_LOCAL RTTR_FORCE_INLINE void store_item(Item item)
+{
+    if constexpr (is_global_item<T>::value)
+    {
+        auto& obj = get_registration_manager();
+        obj.add_global_item(std::move(item));
+    }
+    else
+    {
+        auto& obj = get_registration_manager();
+        obj.add_item(std::move(item));
+    }
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+
+} // end namespace detail
+} // end namespace rttr
+
+#endif // RTTR_REGISTRATION_MANAGER_H_

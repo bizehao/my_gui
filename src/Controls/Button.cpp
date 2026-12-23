@@ -109,7 +109,7 @@ namespace gui
     // 文案 / 文案样式
     //====================================================================
 
-    void Button::Text(const std::wstring &value) { SetValue(TextProperty(), value); }
+    void Button::Text(std::wstring value) { SetValue(TextProperty(), std::move(value)); }
 
     void Button::FontSize(float value)
     {
@@ -126,9 +126,9 @@ namespace gui
         SetValue(AccentProperty(), value);
     }
 
-    void Button::FontFamily(const std::wstring &value)
+    void Button::FontFamily(std::wstring value)
     {
-        SetValue(FontFamilyProperty(), value);
+        SetValue(FontFamilyProperty(), std::move(value));
     }
 
     void Button::Foreground(Color value)

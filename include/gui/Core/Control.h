@@ -7,6 +7,8 @@
 #include <winrt/Windows.UI.Composition.h>
 #include "UiHost.h"
 
+#include <rttr/rttr_enable.h>
+
 #include <yoga/Yoga.h>
 
 #include <memory>
@@ -36,6 +38,9 @@ namespace gui
 	/// 描述符与元数据在 Control.cpp 末尾注册，变化回调负责触发布局/视觉失效。
 	class Control : public DependencyObject, public std::enable_shared_from_this<Control>
 	{
+		/// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+		RTTR_ENABLE()
+
 	public:
 		using VisitTreeFun = std::function<void(Control&)>;
 		Control();
@@ -191,6 +196,7 @@ namespace gui
 		/// 定位偏移可按四边或单边设置，支持 Auto（默认）、像素和百分比。
 		/// 在 Absolute 下配合 right / bottom 可实现右 / 下对齐。
 		void Inset(DimensionThickness value);
+		DimensionThickness Inset() const;
 		void Inset(gui::Edge edge, DimensionValue value);
 		DimensionValue Inset(gui::Edge edge) const;
 

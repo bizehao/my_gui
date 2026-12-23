@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Markup 加载器测试页：文件加载 / 两级属性解析 / Fluent 资源引用 -->
+<Panel Name="Root" FlexDirection="Column" RowGap="12" ColumnGap="12"
+       Padding="16,12" CornerRadius="12"
+       Background="{ThemeResource ControlFillColorDefault}">
+  <TextBlock Name="Title" FontSize="20" FontWeight="SemiBold"
+             Foreground="{ThemeResource TextFillColorPrimary}">音乐库</TextBlock>
+  <TextBox Name="SearchBox" FontSize="13" Placeholder="搜索歌曲或文件夹  Ctrl+F"
+           CaretColor="#C0ACFF"
+           PlaceholderColor="{ThemeResource TextFillColorSecondary}"/>
+  <Card Name="ResultCard" CornerRadius="10">
+    <Panel Name="ResultList" FlexDirection="Column" RowGap="8">
+      <TextBlock Name="EmptyHint"
+                 Foreground="{ThemeResource TextFillColorTertiary}">暂无内容</TextBlock>
+      <Button Name="Reload" Background="{ThemeResource ControlFillColorSecondary}">重新扫描</Button>
+    </Panel>
+  </Card>
+</Panel>

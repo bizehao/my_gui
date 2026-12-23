@@ -281,7 +281,7 @@ namespace gui
 			.Content(details);
 		m_scroll = detailsScroll.self;
 
-		// 工具条：立即刷新 / 批量展开折叠 / 复制当前属性文本（便于贴给他人排查）
+		// 工具条：立即刷新 / 热重载界面 / 批量展开折叠 / 复制当前属性文本（便于贴给他人排查）
 		auto toolbar = Flex_(gui::FlexDirection::Row, 8)
 			.Height(kToolbarHeight)
 			.Padding(6)
@@ -289,6 +289,12 @@ namespace gui
 			.Background("#FFF3F4F6")
 			.Children({
 				Button_(L"刷新").FontSize(12).OnClick([this]() {
+					RebuildTree();
+					RefreshDetails();
+					}),
+				// 热重载：回调里重新读取界面描述文件并重建界面树，随后刷新这里的控件树
+				Button_(L"热重载").FontSize(12).OnClick([this]() {
+					if (m_onReload) m_onReload();
 					RebuildTree();
 					RefreshDetails();
 					}),
@@ -439,19 +445,21 @@ namespace gui
 		RefreshDetails();
 	}
 
-	void DebugWindow::SetInspectedRoot(Control* root)
+	void DebugWindow::SetInspectedRoot(Control* root, Control* overlay)
 	{
 		if (!m_tree)
 		{
 			return;
 		}
 		auto cur = m_root.lock();
-		const bool sameRoot = (cur.get() == root);
+		auto curOverlay = m_overlayRoot.lock();
+		const bool sameRoot = (cur.get() == root) && (curOverlay.get() == overlay);
 		if (sameRoot && !m_tree->Roots().empty())
 		{
 			return; // 同一窗口且树已构建，结构刷新交给定时器
 		}
 		m_root = root ? root->weak_from_this() : std::weak_ptr<Control>{};
+		m_overlayRoot = overlay ? overlay->weak_from_this() : std::weak_ptr<Control>{};
 		m_controlByNode.clear();
 		m_nodeByControl.clear();
 		RebuildTree();
@@ -463,13 +471,18 @@ namespace gui
 		{
 			return;
 		}
-		// 走到根，必要时切换检视窗口（会重建树并刷新映射）
+		// 走到根，必要时切换检视窗口（会重建树并刷新映射）。
+		// 命中当前两棵树根之一时不动，保留「内容根 + 覆盖层」的组合，
+		// 否则 popup 里的控件会把覆盖层单独顶成唯一根。
 		Control* root = ctl;
 		while (root->Parent())
 		{
 			root = root->Parent();
 		}
-		SetInspectedRoot(root);
+		if (root != m_root.lock().get() && root != m_overlayRoot.lock().get())
+		{
+			SetInspectedRoot(root);
+		}
 		RebuildTree(); // 确保映射是最新的（刚添加的控件也能命中）
 
 		auto it = m_nodeByControl.find(ctl);
@@ -556,7 +569,8 @@ namespace gui
 			return;
 		}
 		auto root = m_root.lock();
-		if (!root)
+		auto overlay = m_overlayRoot.lock();
+		if (!root && !overlay)
 		{
 			if (!m_tree->Roots().empty())
 			{
@@ -569,7 +583,10 @@ namespace gui
 
 		// 结构未变则跳过，保留展开 / 选择 / 滚动状态
 		const auto& curRoots = m_tree->Roots();
-		if (!curRoots.empty() && SyncSubtree(root.get(), curRoots[0].get(), m_controlByNode))
+		const size_t wantRoots = (root ? 1u : 0u) + (overlay ? 1u : 0u);
+		if (curRoots.size() == wantRoots
+			&& (!root || SyncSubtree(root.get(), curRoots[0].get(), m_controlByNode))
+			&& (!overlay || SyncSubtree(overlay.get(), curRoots.back().get(), m_controlByNode)))
 		{
 			return;
 		}
@@ -583,17 +600,23 @@ namespace gui
 		// 首次构建（树为空）时默认展开根，避免一进来只看到一个折叠的根
 		if (curRoots.empty())
 		{
-			expanded.insert(root.get());
+			if (root) expanded.insert(root.get());
+			if (overlay) expanded.insert(overlay.get());
 		}
 		auto selected = m_selectedControl.lock();
 
 		// 构建新树并刷新映射
 		NodeMap newByNode;
 		std::unordered_map<Control*, gui::TreeViewNode*> newByControl;
-		auto newRoot = BuildSubtree(root.get(), newByNode, newByControl);
+		std::vector<std::shared_ptr<gui::TreeViewNode>> newRoots;
+		if (root) newRoots.push_back(BuildSubtree(root.get(), newByNode, newByControl));
+		if (overlay) newRoots.push_back(BuildSubtree(overlay.get(), newByNode, newByControl));
 
 		// 恢复展开状态（按 Control* 身份匹配），并展开到当前选中节点
-		ApplyExpanded(newRoot.get(), newByNode, expanded);
+		for (const auto& newRoot : newRoots)
+		{
+			ApplyExpanded(newRoot.get(), newByNode, expanded);
+		}
 		if (selected)
 		{
 			for (Control* p = selected.get(); p; )
@@ -610,7 +633,7 @@ namespace gui
 
 		m_controlByNode = std::move(newByNode);
 		m_nodeByControl = std::move(newByControl);
-		m_tree->SetRoots({ newRoot });
+		m_tree->SetRoots(std::move(newRoots));
 
 		// 恢复选择
 		if (selected)

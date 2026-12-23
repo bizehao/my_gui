@@ -102,9 +102,20 @@ namespace gui
         if (m_debugWindow->Create())
         {
             m_debugWindow->SetOnClose([this]() { SetDebugHighlightEnabled(false); });
+            m_debugWindow->SetOnReload(m_markupReloadHandler);
             m_debugWindow->SetContent(L"按住 Alt 并将鼠标悬浮到任意控件上，即可查看该控件的属性；左侧为窗口控件树。");
-            // 启动时若已有主窗口，立即把它的控件树画出来
-            m_debugWindow->SetInspectedRoot(InspectableRoot());
+            // 启动时若已有主窗口，立即把它的控件树画出来（内容根 + 覆盖层）
+            const auto roots = ResolveInspectedRoots(InspectableRoot());
+            m_debugWindow->SetInspectedRoot(roots.first, roots.second);
+        }
+    }
+
+    void App::SetMarkupReloadHandler(std::function<void()> handler)
+    {
+        m_markupReloadHandler = std::move(handler);
+        if (m_debugWindow)
+        {
+            m_debugWindow->SetOnReload(m_markupReloadHandler);
         }
     }
 
@@ -144,7 +155,10 @@ namespace gui
 
         if (m_debugWindow && m_debugWindow->IsValid())
         {
-            m_debugWindow->SetInspectedRoot(root);
+            // 内容根 / 覆盖层一起交给调试窗口：悬浮到 popup 内的控件时，
+            // 树里仍能看到完整的窗口结构，而不会被覆盖层顶成唯一根
+            const auto roots = ResolveInspectedRoots(root);
+            m_debugWindow->SetInspectedRoot(roots.first, roots.second);
             m_debugWindow->ShowControl(target);
         }
     }
@@ -236,6 +250,24 @@ namespace gui
             }
         }
         return nullptr;
+    }
+
+    std::pair<Control*, Control*> App::ResolveInspectedRoots(Control* root) const
+    {
+        for (Window* w : m_inspectableWindows)
+        {
+            if (!w)
+            {
+                continue;
+            }
+            Control* content = w->RootPanel();
+            Control* overlay = w->OverlayPanel();
+            if (root && (root == content || root == overlay))
+            {
+                return { content, overlay };
+            }
+        }
+        return { root, nullptr };
     }
 
     void App::InitDispatcherQueueCtrl()

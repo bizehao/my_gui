@@ -10,6 +10,9 @@ namespace gui
 {
     class TextBlock : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型。
+        RTTR_ENABLE(Control)
+
     public:
         TextBlock();
         ~TextBlock() override;

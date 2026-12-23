@@ -18,6 +18,9 @@ namespace gui
     /// 必须在 UI 线程使用。
     class Panel final : public ContentControl
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型。
+        RTTR_ENABLE(ContentControl)
+
     public:
         Panel();
 

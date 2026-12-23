@@ -29,6 +29,9 @@ namespace gui
     /// 背景、边框、圆角和状态切换全部由 ControlStyle 驱动。
     class Button : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型。
+        RTTR_ENABLE(Control)
+
     public:
         static const DependencyProperty& TextProperty();
         static const DependencyProperty& FontSizeProperty();
@@ -44,7 +47,7 @@ namespace gui
 
         //==================== 文案 ====================
 
-        void Text(const std::wstring &value);
+        void Text(std::wstring value);
         std::wstring Text() const { return GetValue<std::wstring>(TextProperty()); }
 
         //==================== 文案样式 ====================
@@ -56,7 +59,7 @@ namespace gui
         void FontWeight(gui::FontWeight value);
         gui::FontWeight FontWeight() const noexcept { return GetValue<gui::FontWeight>(FontWeightProperty()); }
 
-        void FontFamily(const std::wstring &value);
+        void FontFamily(std::wstring value);
         std::wstring FontFamily() const { return GetValue<std::wstring>(FontFamilyProperty()); }
 
         /// 文案颜色

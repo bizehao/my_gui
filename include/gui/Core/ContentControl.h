@@ -16,6 +16,9 @@ namespace gui
     ///   UnlinkChild(child);   // 移出逻辑子树并摘下视觉
     class ContentControl : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(Control)
+
     public:
         ~ContentControl() override;
 
@@ -35,6 +38,7 @@ namespace gui
         /// （后加入的子元素在上层，倒序遍历）。
         /// 需要自定义命中规则的容器（滚动条、分隔条、四叉树等）自行重写。
         Control *HitTest(Point pointInRoot) override;
+
     protected:
 
         /// 遍历子控件渲染：每个子控件自己判断自身 / 子树是否脏，未脏时 Render() 直接返回
