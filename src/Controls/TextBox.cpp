@@ -57,9 +57,14 @@ namespace gui
         if (!m_underlineVisual)
         {
             auto compositor = m_elementVisual.Compositor();
+            m_underlineBrush = compositor.CreateColorBrush(m_focusUnderlineColor);
             m_underlineVisual = compositor.CreateSpriteVisual();
-            m_underlineVisual.Brush(compositor.CreateColorBrush(fluent::AccentFillColorDefault));
+            m_underlineVisual.Brush(m_underlineBrush);
             m_elementVisual.Children().InsertAtTop(m_underlineVisual);
+        }
+        else
+        {
+            m_underlineBrush.Color(m_focusUnderlineColor);
         }
 
         // 合成视觉用物理像素：与 Control::ApplyLayout 对 elementVisual / contentVisual 的换算保持一致
@@ -168,6 +173,15 @@ namespace gui
     void TextBox::SelectionBgColor(Color color) { m_selectionBgColor = color; InvalidateRender(); }
     Color TextBox::SelectionBgColor() const noexcept { return m_selectionBgColor; }
 
+    void TextBox::FocusUnderlineColor(Color color)
+    {
+        m_focusUnderlineColor = color;
+        // 视觉可能还没创建：交给 SyncFocusUnderline 按需刷新
+        SyncFocusUnderline();
+    }
+
+    Color TextBox::FocusUnderlineColor() const noexcept { return m_focusUnderlineColor; }
+
     //====================================================================
     // 挂载 / 卸载
     //====================================================================
@@ -186,6 +200,7 @@ namespace gui
         Blur();
         // 视觉随宿主一并销毁，这里只需丢掉引用
         m_underlineVisual = nullptr;
+        m_underlineBrush = nullptr;
     }
 
     void TextBox::OnPseudoClassChanged(PseudoClass value, bool on)
@@ -279,7 +294,13 @@ namespace gui
 
     float TextBox::VCenterOffset() const
     {
-        return 0.f;   // 默认不做垂直居中（内容按顶对齐），留作后续可选项
+        // 文本没有溢出时垂直居中（单行输入框与 WinUI 观感一致）；
+        // 一旦溢出就退回顶对齐，滚动范围仍从 0 起算。
+        // 取整像素：带小数的偏移会让文字发糊。
+        const float visH = ContentH();
+        const float textH = TextH();
+        if (visH <= 0.f || textH <= 0.f || textH > visH) return 0.f;
+        return std::round((visH - textH) * 0.5f);
     }
 
     void TextBox::BuildLayout()

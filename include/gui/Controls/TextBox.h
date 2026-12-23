@@ -65,6 +65,10 @@ namespace gui
         void SelectionBgColor(Color color);
         Color SelectionBgColor() const noexcept;
 
+        /// 聚焦时底部下划线的颜色，默认 Fluent 强调色（AccentFillColorDefault）
+        void FocusUnderlineColor(Color color);
+        Color FocusUnderlineColor() const noexcept;
+
         void SelectAll();
         bool IsFocused() const noexcept { return m_focused; }
 
@@ -102,7 +106,7 @@ namespace gui
         // 折行宽度：autoSize 时不折行，否则按内容区宽度。布局还没跑过（宽度为 0）时也不折行，
         // 等 layout() 拿到真实宽度再重建。
         float WrapWidth() const;
-        // 垂直居中偏移量。开启且文本未溢出时返回居中偏移，否则 0。
+        // 垂直居中偏移量：文本未溢出时返回居中偏移，溢出后为 0（顶对齐 + 滚动）。
         float VCenterOffset() const;
         // 内容区（padding 以内）的宽高，布局单位。
         float ContentW() const;
@@ -147,6 +151,7 @@ namespace gui
     private:
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
         winrt::Windows::UI::Composition::SpriteVisual m_underlineVisual{ nullptr };
+        winrt::Windows::UI::Composition::CompositionColorBrush m_underlineBrush{ nullptr };
 
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_placeholderLayout;
@@ -161,6 +166,7 @@ namespace gui
         Color m_caretColor{ fluent::TextFillColorPrimary };
         Color m_selectionBgColor{ fluent::TextBoxSelectionBackground };
         Color m_placeholderColor{ fluent::TextBoxPlaceholderForeground };
+        Color m_focusUnderlineColor{ fluent::AccentFillColorDefault };
 
         int m_caretIndex{ 0 };
         int m_selAnchor{ 0 };

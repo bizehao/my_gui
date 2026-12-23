@@ -690,6 +690,16 @@ namespace music
             Grow(*m_search);
             m_search->Height(Dim::Point(38));
             m_search->FontSize(13);
+            // 搜索框嵌在深色圆角条里：不画自己的底色 / 描边 / 圆角，
+            // 只保留聚焦时的一条主题紫下划线（默认 Fluent 外观是浅色填充 + 蓝线）
+            gui::ControlStyle searchStyle;
+            searchStyle.normal.Background(Clear).BorderColor(Clear);
+            searchStyle.pointerOver.Background(Clear).BorderColor(Clear);
+            searchStyle.pressed.Background(Clear).BorderColor(Clear);
+            m_search->Style(std::move(searchStyle));
+            m_search->BorderThickness(0);
+            m_search->CornerRadius(0);
+            m_search->FocusUnderlineColor(Lilac);
             m_search->Padding(Padding(2, 6));
             m_search->Foreground(White);
             m_search->CaretColor(Lilac);
