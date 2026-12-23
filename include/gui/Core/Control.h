@@ -328,6 +328,11 @@ namespace gui
 		void RaisePointerReleased(PointerArgs& args);
 		void RaisePointerWheel(PointerWheelArgs& args);
 
+		/// 指针进入本控件（成为悬停目标）时由宿主触发一次
+		void RaisePointerEntered();
+		/// 指针离开本控件（不再是悬停目标）时由宿主触发一次
+		void RaisePointerExited();
+
 		//==================== 样式解析 ====================
 
 		/// 设置 / 清除一个伪类，自动重新解析样式并请求重绘。
@@ -403,6 +408,12 @@ namespace gui
 		virtual void OnPointerPressed(PointerArgs& args) { (void)args; }
 		/// 默认按本地坐标维护 PointerOver 伪类（容器可覆盖，但建议调用基类实现）
 		virtual void OnPointerMoved(PointerArgs& args);
+		/// 指针进入本控件（本控件成为悬停目标）：只在命中的那个控件上触发一次，
+		/// 不遍历子控件、不向父级冒泡。时序为 进入 → 首次移动。
+		virtual void OnPointerEntered() {}
+		/// 指针离开本控件（不再是悬停目标）：与 OnPointerEntered 成对出现。
+		/// 指针捕获（拖动）期间不触发，避免拖动中误清悬停态。
+		virtual void OnPointerExited() {}
 		virtual void OnPointerReleased(PointerArgs& args) { (void)args; }
 		virtual void OnPointerWheel(PointerWheelArgs& args) { (void)args; }
 

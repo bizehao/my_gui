@@ -393,6 +393,19 @@ namespace gui
 		}
 	}
 
+	void SplitContainer::OnPointerExited()
+	{
+		Control::OnPointerExited();
+
+		// 指针离开（例如移到某一栏内容上）：分隔条悬停态复位，光标随之恢复
+		if (m_hoverSplitter)
+		{
+			m_hoverSplitter = false;
+			UpdateSplitterVisual();
+		}
+	}
+
+
 	void SplitContainer::OnPointerMoved(PointerArgs &args)
 	{
 		Control::OnPointerMoved(args);

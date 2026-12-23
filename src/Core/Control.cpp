@@ -1177,7 +1177,9 @@ namespace gui
 
 	void Control::OnPointerMoved(PointerArgs &args)
 	{
-		// args.Position 已是本控件本地坐标；离开边界时由宿主补发一次 move 来清除悬停态。
+		// args.Position 已是本控件本地坐标。
+		// 悬停态的主来源是宿主推送的 enter / leave（RaisePointerEntered / RaisePointerExited）；
+		// 这里按本地坐标再算一次，覆盖"指针被捕获后拖到界外"这类不经过 enter/leave 的场景。
 		// 右 / 下边界取开区间：相邻兄弟控件共用边界线，两侧都算“在内”会让
 		// 旧控件收到补发的 move 后仍保持 hover，出现两个控件同时高亮
 		const bool inside = args.Position.X >= 0.0f && args.Position.Y >= 0.0f &&
@@ -1225,6 +1227,31 @@ namespace gui
 		local.Position = PointFromRoot(args.PositionInRoot);
 		OnPointerWheel(local);
 		args.Handled = local.Handled;
+	}
+
+	void Control::RaisePointerEntered()
+	{
+		// 进入 / 离开与移动派生事件共用同一套可见性、禁用与命中可见性规则，
+		// 避免隐藏或不可交互的控件收到悬停通知
+		if (Visibility() == gui::Visibility::Collapsed || !IsEnabled() || !IsHitTestVisible())
+		{
+			return;
+		}
+
+		// 悬停态的唯一来源：宿主把本控件设为悬停目标时置 PointerOver
+		SetPseudoClass(PseudoClass::PointerOver, true);
+		OnPointerEntered();
+	}
+
+	void Control::RaisePointerExited()
+	{
+		if (Visibility() == gui::Visibility::Collapsed || !IsEnabled() || !IsHitTestVisible())
+		{
+			return;
+		}
+
+		SetPseudoClass(PseudoClass::PointerOver, false);
+		OnPointerExited();
 	}
 
 	//====================================================================

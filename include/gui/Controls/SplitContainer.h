@@ -72,6 +72,7 @@ namespace gui
 
         void OnPointerPressed(PointerArgs &args) override;
         void OnPointerMoved(PointerArgs &args) override;
+        void OnPointerExited() override;
         void OnPointerReleased(PointerArgs &args) override;
 
     private:

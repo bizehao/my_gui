@@ -90,6 +90,7 @@ namespace gui
         // 鼠标驱动的焦点与拖选
         void OnPointerPressed(PointerArgs &args) override;
         void OnPointerMoved(PointerArgs &args) override;
+        void OnPointerExited() override;
         void OnPointerReleased(PointerArgs &args) override;
         void OnPointerWheel(PointerWheelArgs &args) override;
 

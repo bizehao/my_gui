@@ -839,13 +839,18 @@ namespace gui
 		}
 		UpdateDebugHighlight(hit);
 
-		// 悬停目标变化：旧目标不再被悬停，给它补发一次 move（本地坐标落在界外 → 它会退出 hover 态）。
-		// 若旧目标正是按下捕获目标，则不单独补发——下面统一派发给捕获目标即可，避免重复。
+		// 悬停目标变化：先让旧目标收到 leave（清 PointerOver 与各控件自己的悬停态），
+		// 再让新目标收到 enter。若旧目标正是按下捕获目标，则跳过 leave——
+		// 它仍在接收真实 move，自己会按坐标退出 hover。
 		if (hit != m_hoverTarget)
 		{
 			if (m_hoverTarget && m_hoverTarget != m_pointerTarget)
 			{
-				m_hoverTarget->RaisePointerMoved(args);
+				m_hoverTarget->RaisePointerExited();
+			}
+			if (hit)
+			{
+				hit->RaisePointerEntered();
 			}
 			m_hoverTarget = hit;
 		}
@@ -872,9 +877,7 @@ namespace gui
 		// 拖动（指针捕获）期间不动按下目标，只复位未被按住的悬停目标
 		if (m_hoverTarget && m_hoverTarget != m_pointerTarget)
 		{
-			PointerArgs args{};
-			args.PositionInRoot = Point{ -1.0e6f, -1.0e6f };
-			m_hoverTarget->RaisePointerMoved(args);
+			m_hoverTarget->RaisePointerExited();
 		}
 		m_hoverTarget = nullptr;
 		UpdateDebugHighlight(nullptr);
