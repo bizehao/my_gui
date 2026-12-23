@@ -9,6 +9,58 @@
 
 namespace gui
 {
+    const DependencyProperty& SelectableControl::TextProperty()
+    {
+        static const auto p = DependencyProperty::Register<std::wstring, SelectableControl>(L"Text", L"",
+            [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+                auto& c = static_cast<SelectableControl&>(d);
+                c.m_text = c.GetValue<std::wstring>(TextProperty());
+                c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
+            });
+        return p;
+    }
+    const DependencyProperty& SelectableControl::FontSizeProperty()
+    {
+        static const auto p = DependencyProperty::Register<float, SelectableControl>(L"FontSize", 14.0f,
+            [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+                auto& c = static_cast<SelectableControl&>(d); c.m_fontSize = c.GetValue<float>(FontSizeProperty());
+                if (c.m_textLayout) c.m_textLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
+                c.InvalidateMeasure(); c.InvalidateRender();
+            }); return p;
+    }
+    const DependencyProperty& SelectableControl::FontWeightProperty()
+    {
+        static const auto p = DependencyProperty::Register<gui::FontWeight, SelectableControl>(L"FontWeight", gui::FontWeight::Normal,
+            [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+                auto& c = static_cast<SelectableControl&>(d); c.m_fontWeight = c.GetValue<gui::FontWeight>(FontWeightProperty());
+                if (c.m_textLayout) c.m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
+                c.InvalidateMeasure(); c.InvalidateRender();
+            }); return p;
+    }
+    const DependencyProperty& SelectableControl::FontFamilyProperty()
+    {
+        static const auto p = DependencyProperty::Register<std::wstring, SelectableControl>(L"FontFamily", L"",
+            [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+                auto& c = static_cast<SelectableControl&>(d); c.m_fontFamily = c.GetValue<std::wstring>(FontFamilyProperty());
+                c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
+            }); return p;
+    }
+    const DependencyProperty& SelectableControl::ForegroundProperty()
+    {
+        static const auto p = DependencyProperty::Register<Color, SelectableControl>(L"Foreground", Color{ 0xE4, 0, 0, 0 },
+            [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+                auto& c = static_cast<SelectableControl&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty());
+                c.m_foregroundOverridden = true; c.InvalidateRender();
+            }); return p;
+    }
+    const DependencyProperty& SelectableControl::IsCheckedProperty()
+    {
+        static const auto p = DependencyProperty::Register<bool, SelectableControl>(L"IsChecked", false,
+            [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+                auto& c = static_cast<SelectableControl&>(d);
+                c.CommitChecked(std::any_cast<bool>(e.NewValue), true);
+            }); return p;
+    }
     //====================================================================
     // 构造 / 析构
     //====================================================================
@@ -24,76 +76,31 @@ namespace gui
     // 文案 / 文案样式
     //====================================================================
 
-    void SelectableControl::Text(const std::wstring &value)
-    {
-        if (m_text == value)
-        {
-            return;
-        }
-        m_text = value;
-        MakeTextLayout();
-        InvalidateMeasure();
-        InvalidateRender();
-    }
+    void SelectableControl::Text(const std::wstring &value) { SetValue(TextProperty(), value); }
 
     void SelectableControl::FontSize(float value)
     {
-        if (m_fontSize == value)
-        {
-            return;
-        }
-        m_fontSize = value;
-        if (m_textLayout)
-        {
-            m_textLayout->SetFontSize(m_fontSize, { 0, INT_MAX });
-        }
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontSizeProperty(), value);
     }
 
     void SelectableControl::FontWeight(gui::FontWeight value)
     {
-        if (m_fontWeight == value)
-        {
-            return;
-        }
-        m_fontWeight = value;
-        if (m_textLayout)
-        {
-            m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(value), { 0, INT_MAX });
-        }
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontWeightProperty(), value);
     }
 
     void SelectableControl::FontFamily(const std::wstring &value)
     {
-        if (m_fontFamily == value)
-        {
-            return;
-        }
-        m_fontFamily = value;
-        // 换族名可能意味着换字体集合（图标字体），重建 layout
-        MakeTextLayout();
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontFamilyProperty(), value);
     }
 
     void SelectableControl::Foreground(Color value)
     {
-        m_foreground = value;
-        m_foregroundOverridden = true;
-        InvalidateRender();
+        SetValue(ForegroundProperty(), value);
     }
 
     //====================================================================
     // 选中状态
     //====================================================================
-
-    void SelectableControl::IsChecked(bool value)
-    {
-        CommitChecked(value, true);
-    }
 
     void SelectableControl::CommitChecked(bool value, bool notify)
     {

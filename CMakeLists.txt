@@ -57,6 +57,7 @@ add_library(gui STATIC
     src/Core/CompositionHost.cpp
     # Rendering：渲染设备
     src/Rendering/D2D.cpp
+    src/Rendering/Glass.cpp
     # Animation：附加属性（HoverAnimation 等）
     src/Animation/HoverAnimation.cpp
     # Animation：属性动画（Interpolator / ValueAnimator / ObjectAnimator / AnimatorSet）
@@ -67,8 +68,10 @@ add_library(gui STATIC
     src/Animation/AnimatorSet.cpp
     # Controls：具体控件与容器
     src/Controls/Button.cpp
+    src/Controls/GlassControls.cpp
     src/Controls/Card.cpp
     src/Controls/Slider.cpp
+    src/Controls/Switch.cpp
     src/Controls/Stepper.cpp
     src/Controls/ScrollView.cpp
     src/Controls/SplitContainer.cpp
@@ -91,6 +94,19 @@ add_library(gui STATIC
     "src/Core/Window.cpp"
     # Util：工具
     src/Util/Util.cpp)
+
+# Kit 的两个着色器在构建时编译，控件首次显示时无需动态编译。
+find_program(GUI_FXC fxc HINTS "C:/Program Files (x86)/Windows Kits/10/bin/${GUI_WINDOWS_SDK_VERSION}/x64" REQUIRED)
+foreach(stage IN ITEMS vs ps)
+    string(TOUPPER "${stage}" entry)
+    set(header "${CMAKE_CURRENT_BINARY_DIR}/Kit${entry}.h")
+    add_custom_command(OUTPUT "${header}"
+        COMMAND "${GUI_FXC}" /nologo /T ${stage}_4_0 /E ${entry} /Vn Kit${entry} /Fh "${header}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/Rendering/Kit.hlsl"
+        DEPENDS src/Rendering/Kit.hlsl VERBATIM)
+    target_sources(gui PRIVATE "${header}")
+endforeach()
+target_include_directories(gui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 target_include_directories(gui
     PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -143,6 +159,11 @@ add_custom_test("TestTreeView" WIN32 test/TestTreeView.cpp res/Resource.rct)
 add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
 add_custom_test("TestSplitContainer" WIN32 test/TestSplitContainer.cpp res/Resource.rct)
 add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
+add_test(NAME KitGallery COMMAND TestGlass --verify)
+add_custom_test("TestKit" test/TestKit.cpp test/KitPixels.cpp res/Resource.rct)
+target_include_directories(TestKit PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" src/Rendering)
+add_dependencies(TestKit gui)
+add_test(NAME KitGlass COMMAND TestKit)
 add_custom_test("TestFont" WIN32 test/TestFont.cpp res/Resource.rct)
 add_custom_test("TestVisual" WIN32 test/TestVisual.cpp res/Resource.rct)
 add_custom_test("TestPerf" WIN32 test/TestPerf.cpp res/Resource.rct)

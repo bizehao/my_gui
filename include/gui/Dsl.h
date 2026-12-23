@@ -36,10 +36,12 @@
 #include <winrt/base.h>
 
 #include "gui/Core/Control.h"
+#include "gui/Rendering/Glass.h"
 #include "gui/Core/Panel.h"
 #include "gui/Core/Types.h"
 #include "gui/Animation/HoverAnimation.h"
 #include "gui/Controls/Button.h"
+#include "gui/Controls/GlassControls.h"
 #include "gui/Controls/Card.h"
 #include "gui/Controls/Clock.h"
 #include "gui/Controls/D3DView.h"
@@ -209,6 +211,7 @@ namespace gui::ui
 		D& Border(float t, std::string_view hex) { return Border(t, gui::Colors::FromHex(HexToWide(hex))); }
 
 		D& Corner(float r) { get_self().self->CornerRadius(r); return get_self(); }
+		D& GlassBackdrop(gui::GlassPainter painter) { gui::Glass::SetBackdrop(*get_self().self, std::move(painter)); return get_self(); }
 		D& Opacity(float o) { return UpdateNormalStyle([o](gui::PseudoStyle& s) { s.Opacity(o); }); }
 		D& Opacity(float o, gui::PseudoClass state) { return UpdateStyle(state, [o](gui::PseudoStyle& s) { s.Opacity(o); }); }
 		D& Visible(bool v) { get_self().self->Visibility(v ? gui::Visibility::Visible : gui::Visibility::Collapsed); return get_self(); }
@@ -301,6 +304,21 @@ namespace gui::ui
 		}
 	};
 
+	struct GlassButtonNode : public Node<GlassButtonNode>
+	{
+		std::shared_ptr<gui::GlassButton> self = std::make_shared<gui::GlassButton>();
+		GlassButtonNode& Text(const std::wstring& s) { self->Text(s); return *this; }
+		GlassButtonNode& FontSize(float v) { self->FontSize(v); return *this; }
+		GlassButtonNode& FontWeight(gui::FontWeight v) { self->FontWeight(v); return *this; }
+		GlassButtonNode& FontFamily(const std::wstring& v) { self->FontFamily(v); return *this; }
+		GlassButtonNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		GlassButtonNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		GlassButtonNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+		GlassButtonNode& Accent(bool v = true) { self->Accent(v); return *this; }
+		GlassButtonNode& Material(gui::GlassMaterial v) { self->Material(v); return *this; }
+		GlassButtonNode& OnClick(winrt::delegate<> cb) { self->Click(std::move(cb)); return *this; }
+	};
+
 	struct CheckBoxNode : public Node<CheckBoxNode>
 	{
 		std::shared_ptr<gui::CheckBox> self = std::make_shared<gui::CheckBox>();
@@ -345,6 +363,44 @@ namespace gui::ui
 		}
 	};
 
+	struct SwitchNode : public Node<SwitchNode>
+	{
+		std::shared_ptr<gui::Switch> self = std::make_shared<gui::Switch>();
+		SwitchNode& Text(const std::wstring& value) { self->Text(value); return *this; }
+		SwitchNode& IsChecked(bool v) { self->IsChecked(v); return *this; }
+		SwitchNode& OnCheckedChanged(winrt::delegate<bool> cb) { self->CheckedChanged(std::move(cb)); return *this; }
+		SwitchNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		SwitchNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		SwitchNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+	};
+
+	inline SwitchNode Switch_(const std::wstring& label = {})
+	{
+		SwitchNode node;
+		node.self->Text(label);
+		return node;
+	}
+
+	struct GlassSwitchNode : public Node<GlassSwitchNode>
+	{
+		std::shared_ptr<gui::GlassSwitch> self = std::make_shared<gui::GlassSwitch>();
+		GlassSwitchNode& Text(const std::wstring& value) { self->Text(value); return *this; }
+		GlassSwitchNode& IsChecked(bool v) { self->IsChecked(v); return *this; }
+		GlassSwitchNode& OnCheckedChanged(winrt::delegate<bool> cb) { self->CheckedChanged(std::move(cb)); return *this; }
+		GlassSwitchNode& Foreground(gui::Color c) { self->Foreground(c); return *this; }
+		GlassSwitchNode& Foreground(std::wstring_view hex) { return Foreground(gui::Colors::FromHex(std::wstring(hex))); }
+		GlassSwitchNode& Foreground(std::string_view hex) { return Foreground(gui::Colors::FromHex(HexToWide(hex))); }
+		GlassSwitchNode& Material(gui::GlassMaterial v) { self->Material(v); return *this; }
+	};
+
+	inline GlassSwitchNode GlassSwitch_(const std::wstring& label = {}, gui::GlassMaterial material = {})
+	{
+		GlassSwitchNode node;
+		node.self->Text(label);
+		node.self->Material(material);
+		return node;
+	}
+
 	struct SliderNode : public Node<SliderNode>
 	{
 		std::shared_ptr<gui::Slider> self = std::make_shared<gui::Slider>();
@@ -358,6 +414,17 @@ namespace gui::ui
 		{
 			self->ValueChanged(std::move(cb)); return *this;
 		}
+	};
+
+	struct GlassSliderNode : public Node<GlassSliderNode>
+	{
+		std::shared_ptr<gui::GlassSlider> self = std::make_shared<gui::GlassSlider>();
+		GlassSliderNode& Minimum(double v) { self->Minimum(v); return *this; }
+		GlassSliderNode& Maximum(double v) { self->Maximum(v); return *this; }
+		GlassSliderNode& Value(double v) { self->Value(v); return *this; }
+		GlassSliderNode& StepFrequency(double v) { self->StepFrequency(v); return *this; }
+		GlassSliderNode& Material(gui::GlassMaterial v) { self->Material(v); return *this; }
+		GlassSliderNode& OnValueChanged(winrt::delegate<double> cb) { self->ValueChanged(std::move(cb)); return *this; }
 	};
 
 	struct StepperNode : public Node<StepperNode>
@@ -831,6 +898,42 @@ namespace gui::ui
 		CardNode &ClearBackdropBlur() { self->BackdropBlur(0.0f); return *this; }
 	};
 
+	struct GlassCardNode : public Node<GlassCardNode>
+	{
+		std::shared_ptr<gui::GlassCard> self = std::make_shared<gui::GlassCard>();
+		std::shared_ptr<gui::Panel> content = std::make_shared<gui::Panel>();
+		GlassCardNode(gui::FlexDirection direction = gui::FlexDirection::Row, float rowGap = 0.f, float columnGap = 0.f)
+		{
+			content->FlexDirection(direction);
+			content->RowGap(rowGap);
+			content->ColumnGap(columnGap);
+			self->Content(content);
+		}
+		GlassCardNode& FlexDirection(gui::FlexDirection v) { content->FlexDirection(v); return *this; }
+		GlassCardNode& Wrap(FlexWrap v) { content->Wrap(v); return *this; }
+		GlassCardNode& JustifyContent(FlexJustify v) { content->JustifyContent(v); return *this; }
+		GlassCardNode& AlignItems(FlexAlign v) { content->AlignItems(v); return *this; }
+		GlassCardNode& AlignContent(FlexAlign v) { content->AlignContent(v); return *this; }
+		GlassCardNode& RowGap(float v) { content->RowGap(v); return *this; }
+		GlassCardNode& ColumnGap(float v) { content->ColumnGap(v); return *this; }
+		GlassCardNode& Gap(float v) { content->RowGap(v); content->ColumnGap(v); return *this; }
+		GlassCardNode& Child(const FlexItem& item)
+		{
+			item.Apply();
+			if (item.control) content->AddChild(item.control);
+			return *this;
+		}
+		GlassCardNode& Children(std::initializer_list<FlexItem> items)
+		{
+			for (const auto& item : items) Child(item);
+			return *this;
+		}
+		GlassCardNode& Shadow(float blur, float opacity = .22f, float offsetY = 4.f)
+		{ self->Shadow(blur, opacity, offsetY); return *this; }
+		GlassCardNode& ClearShadow() { self->Shadow(gui::ShadowStyle{}); return *this; }
+		GlassCardNode& Material(gui::GlassMaterial value) { self->Material(value); return *this; }
+	};
+
 	//==================================================================
 	// 工厂函数
 	//==================================================================
@@ -856,6 +959,14 @@ namespace gui::ui
 		return n;
 	}
 
+	inline GlassButtonNode GlassButton_(std::wstring text = L"", gui::GlassMaterial material = {})
+	{
+		GlassButtonNode n;
+		if (!text.empty()) n.self->Text(std::move(text));
+		n.self->Material(material);
+		return n;
+	}
+
 	/// 复选框
 	inline CheckBoxNode CheckBox_(std::wstring text = L"")
 	{
@@ -874,6 +985,12 @@ namespace gui::ui
 
 	/// 滑块
 	inline SliderNode Slider_() { return {}; }
+	inline GlassSliderNode GlassSlider_(gui::GlassMaterial material = {})
+	{
+		GlassSliderNode node;
+		node.self->Material(material);
+		return node;
+	}
 
 	/// 步进器（[-] 数值 [+]）
 	inline StepperNode Stepper_() { return {}; }
@@ -941,6 +1058,22 @@ namespace gui::ui
 	inline CardNode Card_(gui::FlexDirection direction, float rowGap, float columnGap)
 	{
 		return CardNode(direction, rowGap, columnGap);
+	}
+
+	inline GlassCardNode GlassCard_(gui::FlexDirection direction = gui::FlexDirection::Row, float gap = 0.f,
+		gui::GlassMaterial material = {})
+	{
+		GlassCardNode node(direction, gap, gap);
+		node.self->Material(material);
+		return node;
+	}
+
+	inline GlassCardNode GlassCard_(gui::FlexDirection direction, float rowGap, float columnGap,
+		gui::GlassMaterial material = {})
+	{
+		GlassCardNode node(direction, rowGap, columnGap);
+		node.self->Material(material);
+		return node;
 	}
 
 } // namespace gui::ui

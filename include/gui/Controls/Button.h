@@ -30,6 +30,12 @@ namespace gui
     class Button : public Control
     {
     public:
+        static const DependencyProperty& TextProperty();
+        static const DependencyProperty& FontSizeProperty();
+        static const DependencyProperty& FontWeightProperty();
+        static const DependencyProperty& FontFamilyProperty();
+        static const DependencyProperty& ForegroundProperty();
+        static const DependencyProperty& AccentProperty();
         Button();
         ~Button() override;
 
@@ -39,29 +45,29 @@ namespace gui
         //==================== 文案 ====================
 
         void Text(const std::wstring &value);
-        const std::wstring &Text() const noexcept { return m_text; }
+        std::wstring Text() const { return GetValue<std::wstring>(TextProperty()); }
 
         //==================== 文案样式 ====================
 
         void FontSize(float value);
-        float FontSize() const noexcept { return m_fontSize; }
+        float FontSize() const noexcept { return GetValue<float>(FontSizeProperty()); }
 
         /// 字重，默认 Normal
         void FontWeight(gui::FontWeight value);
-        gui::FontWeight FontWeight() const noexcept { return m_fontWeight; }
+        gui::FontWeight FontWeight() const noexcept { return GetValue<gui::FontWeight>(FontWeightProperty()); }
 
         void FontFamily(const std::wstring &value);
-        const std::wstring &FontFamily() const noexcept { return m_fontFamily; }
+        std::wstring FontFamily() const { return GetValue<std::wstring>(FontFamilyProperty()); }
 
         /// 文案颜色
         void Foreground(Color value);
-        Color Foreground() const noexcept { return m_foreground; }
+        Color Foreground() const noexcept { return GetValue<Color>(ForegroundProperty()); }
 
         //==================== 强调样式 ====================
 
         /// 强调样式：切换到系统强调色的四态样式（对应 WinUI 的 AccentButtonStyle）。
         void Accent(bool value);
-        bool IsAccent() const noexcept { return m_accent; }
+        bool IsAccent() const noexcept { return GetValue<bool>(AccentProperty()); }
 
         //==================== Click 事件 ====================
 

@@ -17,6 +17,10 @@ namespace gui
     class Slider : public Control
     {
     public:
+        static const DependencyProperty& MinimumProperty();
+        static const DependencyProperty& MaximumProperty();
+        static const DependencyProperty& ValueProperty();
+        static const DependencyProperty& StepFrequencyProperty();
         Slider();
         ~Slider() override;
 
@@ -26,17 +30,17 @@ namespace gui
         //==================== 数值 ====================
 
         void Minimum(double value);
-        double Minimum() const noexcept { return m_minimum; }
+        double Minimum() const noexcept { return GetValue<double>(MinimumProperty()); }
 
         void Maximum(double value);
-        double Maximum() const noexcept { return m_maximum; }
+        double Maximum() const noexcept { return GetValue<double>(MaximumProperty()); }
 
         void Value(double value);
-        double Value() const noexcept { return m_value; }
+        double Value() const noexcept { return GetValue<double>(ValueProperty()); }
 
         /// 步进频率；<= 0 表示连续取值
         void StepFrequency(double value);
-        double StepFrequency() const noexcept { return m_stepFrequency; }
+        double StepFrequency() const noexcept { return GetValue<double>(StepFrequencyProperty()); }
 
         /// 当前值在 [Minimum, Maximum] 中的比例，[0,1]
         double NormalizedValue() const noexcept;

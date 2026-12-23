@@ -7,22 +7,23 @@
 
 namespace gui
 {
-    RadioButton::RadioButton() = default;
+    const DependencyProperty& RadioButton::GroupNameProperty()
+    {
+        static const auto p = DependencyProperty::Register<std::wstring, RadioButton>(L"GroupName", L"");
+        return p;
+    }
+    RadioButton::RadioButton()
+    {
+        RegisterPropertyChangedCallback(IsCheckedProperty(), [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+            if (!std::any_cast<bool>(e.OldValue) && std::any_cast<bool>(e.NewValue))
+                static_cast<RadioButton&>(d).UncheckSiblingsInGroup();
+        });
+    }
     RadioButton::~RadioButton() = default;
 
     void RadioButton::Activate()
     {
         IsChecked(true);
-    }
-
-    void RadioButton::IsChecked(bool value)
-    {
-        // 单选框只能"被选中"，取消由同组其它项抢占时发生
-        if (value && !IsChecked())
-        {
-            UncheckSiblingsInGroup();
-        }
-        CommitChecked(value, true);
     }
 
     void RadioButton::UncheckSiblingsInGroup()
@@ -41,7 +42,7 @@ namespace gui
             {
                 continue;
             }
-            if (sibling->m_groupName == m_groupName && sibling->IsChecked())
+            if (sibling->GroupName() == GroupName() && sibling->IsChecked())
             {
                 sibling->IsChecked(false);
             }

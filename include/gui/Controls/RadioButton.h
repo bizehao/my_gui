@@ -17,14 +17,10 @@ namespace gui
         RadioButton(const RadioButton &) = delete;
         RadioButton &operator=(const RadioButton &) = delete;
 
-        // 覆盖了带参版本，需要把基类的无参 getter 一并引入，避免名字被隐藏
-        using SelectableControl::IsChecked;
-
-        /// 置为选中时自动取消同组其它单选框
-        void IsChecked(bool value) override;
-
-        void GroupName(const std::wstring &value) { m_groupName = value; }
-        const std::wstring &GroupName() const noexcept { return m_groupName; }
+        static const DependencyProperty& GroupNameProperty();
+        /// 组名是单选按钮的依赖属性。
+        void GroupName(const std::wstring &value) { SetValue(GroupNameProperty(), value); }
+        std::wstring GroupName() const { return GetValue<std::wstring>(GroupNameProperty()); }
 
     protected:
         void DrawGlyph(ID2D1DeviceContext *dc, D2D1_POINT_2F origin, float size) override;
@@ -34,6 +30,5 @@ namespace gui
         /// 取消同一父容器下、同组其它单选框的选中状态
         void UncheckSiblingsInGroup();
 
-        std::wstring m_groupName;
     };
 } // namespace gui
