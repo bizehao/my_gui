@@ -32,7 +32,7 @@ namespace gui
     }
     Switch::Switch()
     {
-        MinHeight(DimensionValue::Point(32.f));
+        MinHeight(DimensionValue::Point(fluent::SwitchMinHeight));
     }
 
     void Switch::Text(const std::wstring& value) { SetValue(TextProperty(), value); }
@@ -49,10 +49,28 @@ namespace gui
     {
         auto layout = D2D::MakeTextLayout(m_text,D2D::Get().GetTextFormat(L""));
         DWRITE_TEXT_METRICS metrics{};
-        if (layout) layout->GetMetrics(&metrics);
-        const float width = 40.f + 10.f + metrics.width;
-        return {constraints.Available.Width > 0 ? std::min(width,float(constraints.Available.Width)) : width,
-            std::min(32.f,constraints.Available.Height > 0 ? float(constraints.Available.Height) : 32.f)};
+        if (layout)
+        {
+            layout->SetFontSize(fluent::SwitchFontSize, { 0, INT_MAX });
+            layout->GetMetrics(&metrics);
+        }
+
+        float width = fluent::SwitchTrackWidth;
+        if (!m_text.empty())
+        {
+            width += fluent::SwitchLabelGap + metrics.width;
+        }
+        float height = std::max(fluent::SwitchMinHeight, metrics.height);
+
+        if (constraints.Available.Width > 0)
+        {
+            width = std::min(width, static_cast<float>(constraints.Available.Width));
+        }
+        if (constraints.Available.Height > 0)
+        {
+            height = std::min(height, static_cast<float>(constraints.Available.Height));
+        }
+        return { width, height };
     }
 
     void Switch::RenderOverride()
@@ -61,27 +79,64 @@ namespace gui
         if (width <= 0 || height <= 0) return;
         D2D::SurfaceDrawScope draw(m_surface,m_contentVisual,width,height,DpiScale());
         if (!draw) return;
-        const float trackWidth = 40.f, trackHeight = 20.f;
-        const float x = 0.f, y = (height-trackHeight)*.5f;
-        const float radius = trackHeight*.5f;
-        Color track = !IsEnabled() ? fluent::SliderTrackFillDisabled :
-            (m_checked ? fluent::AccentFillColorDefault : fluent::ControlStrongStrokeColorDefault);
+
+        // 状态全部走伪类：轨道颜色按 开/关 × 悬停/按下/禁用 取 Fluent 资源
+        const bool enabled = IsEnabled();
+        const bool pressed = HasPseudoClass(PseudoClass::Pressed);
+        const bool hovered = HasPseudoClass(PseudoClass::PointerOver);
+
+        const float trackWidth = std::min(fluent::SwitchTrackWidth, static_cast<float>(width));
+        const float trackHeight = fluent::SwitchTrackHeight;
+        const float x = 0.f;
+        const float y = (height-trackHeight)*.5f;
+
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
-        draw->CreateSolidColorBrush(Colors::ToD2DColor(track),brush.GetAddressOf());
-        draw->FillRoundedRectangle({{x,y,x+trackWidth,y+trackHeight},radius,radius},brush.Get());
-        const float thumbRadius = 7.f;
-        const float thumbX = m_checked ? x+trackWidth-thumbRadius-2.f : x+thumbRadius+2.f;
-        draw->CreateSolidColorBrush(Colors::ToD2DColor(IsEnabled()?fluent::SliderThumbFill:fluent::SliderThumbFillDisabled),brush.ReleaseAndGetAddressOf());
-        draw->FillEllipse({{thumbX,y+radius},thumbRadius,thumbRadius},brush.Get());
-        if (!m_text.empty())
+        draw->CreateSolidColorBrush(
+            Colors::ToD2DColor(fluent::SwitchTrackFill(m_checked, enabled, pressed, hovered)),
+            brush.GetAddressOf());
+
+        const D2D1_ROUNDED_RECT track{
+            { x, y, x + trackWidth, y + trackHeight },
+            fluent::SwitchTrackCornerRadius, fluent::SwitchTrackCornerRadius };
+        draw->FillRoundedRectangle(track, brush.Get());
+
+        // 关态再描一圈中性描边；开态由强调色填充自身勾边，不再加描边
+        if (!m_checked)
         {
-            auto layout = D2D::MakeTextLayout(m_text,D2D::Get().GetTextFormat(L""));
-            if (!layout) return;
-            DWRITE_TEXT_METRICS metrics{};
-            layout->GetMetrics(&metrics);
-            draw->CreateSolidColorBrush(Colors::ToD2DColor(IsEnabled()?m_foreground:fluent::TextFillColorDisabled),brush.ReleaseAndGetAddressOf());
-            draw->DrawTextLayout({trackWidth+10.f,(height-metrics.height)*.5f},layout.Get(),brush.Get());
+            brush->SetColor(Colors::ToD2DColor(fluent::SwitchTrackStroke(false, enabled)));
+            draw->DrawRoundedRectangle(track, brush.Get(), fluent::ControlBorderThickness);
         }
+
+        // 滑块：关态 12 靠左、开态 14 靠右，都贴轨道内侧；
+        // 关态滑块是深灰小圆点（WinUI 3 ToggleSwitch），开态是白色圆点
+        const float thumbDiameter = m_checked ? fluent::SwitchThumbDiameterOn : fluent::SwitchThumbDiameterOff;
+        const float thumbRadius = thumbDiameter * 0.5f;
+        const float thumbX = m_checked
+            ? x + trackWidth - fluent::SwitchThumbInset - thumbRadius
+            : x + fluent::SwitchThumbInset + thumbRadius;
+        const D2D1_ELLIPSE thumb{ { thumbX, y + trackHeight * 0.5f }, thumbRadius, thumbRadius };
+
+        Color thumbFill = m_checked ? fluent::SwitchThumbFill : fluent::SwitchThumbFillOff;
+        if (!enabled)
+        {
+            thumbFill = m_checked ? fluent::SwitchThumbFillDisabled : fluent::SwitchThumbFillOffDisabled;
+        }
+        brush->SetColor(Colors::ToD2DColor(thumbFill));
+        draw->FillEllipse(thumb, brush.Get());
+
+        if (m_text.empty()) return;
+
+        auto layout = D2D::MakeTextLayout(m_text,D2D::Get().GetTextFormat(L""));
+        if (!layout) return;
+        layout->SetFontSize(fluent::SwitchFontSize, { 0, INT_MAX });
+        DWRITE_TEXT_METRICS metrics{};
+        layout->GetMetrics(&metrics);
+
+        // 文案色：用户显式设置优先，禁用时统一降到禁用色
+        const Color textColor = enabled ? m_foreground : fluent::SwitchTextFillDisabled;
+        brush->SetColor(Colors::ToD2DColor(textColor));
+        draw->DrawTextLayout({ x + trackWidth + fluent::SwitchLabelGap,
+            (height-metrics.height)*.5f }, layout.Get(), brush.Get());
     }
 
     bool Switch::IsInBounds(Point local) const

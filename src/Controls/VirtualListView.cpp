@@ -8,7 +8,6 @@
 #include <winrt/Windows.Foundation.Collections.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 namespace gui
@@ -23,11 +22,7 @@ namespace
     constexpr size_t kMaxRecycled = 32;
 
     /// 右侧留给滚动条的宽度
-    constexpr float kScrollBarGutter = 14.0f;
-
-    /// 选中高亮：在行内容之上叠一层半透明强调色
-    constexpr Color kSelectedOverlay{ 0x26, 0x00, 0x78, 0xD4 };
-    constexpr Color kTransparent{ 0x00, 0x00, 0x00, 0x00 };
+    constexpr float kScrollBarGutter = fluent::ScrollBarHitWidth;
 
     /// 纯视觉地改底色：只动样式（合成层画刷），不触发重排 / 重绘
     void SetOverlayColor(Control &control, Color color)
@@ -47,27 +42,71 @@ namespace
         control.Inset(Edge::Bottom, DimensionValue::Point(0.0f));
     }
 
-    /// 行容器：第 0 层是 renderItem 生成的内容，第 1 层是选中高亮覆盖层（不参与命中）。
+    /// 行容器：内容 + 行分隔线 + 悬停高亮层 + 选中胶囊，后三层都不参与命中。
     ///
-    /// 行容器在挂载期间保持稳定：选中变化只改高亮层颜色，不重建内容，
-    /// 因此宿主持有的「按下目标 / 悬停目标」指针不会指向被销毁的控件。
+    /// 行容器在挂载期间保持稳定：悬停 / 选中变化只改这几层的颜色与位置，
+    /// 不重建内容，因此宿主持有的「按下目标 / 悬停目标」指针不会指向被销毁的控件。
     class RowHost final : public ContentControl
     {
     public:
-        RowHost(std::shared_ptr<Control> content, std::shared_ptr<Control> highlight)
-            : m_children{ std::move(content), std::move(highlight) }
+        explicit RowHost(std::shared_ptr<Control> content)
+            : m_content(std::move(content))
         {
-            for (auto &child : m_children)
+            FillParent(*m_content);
+            // 子控件以 Yoga 子列表为准：构造时就建立父子关系（视觉随宿主挂载）
+            LinkChild(*m_content);
+
+            // 行底部的 1px 分隔线
+            m_separator = std::make_shared<Control>();
+            m_separator->IsHitTestVisible(false);
+            m_separator->Position(PositionType::Absolute);
+            m_separator->Inset(Edge::Left, DimensionValue::Point(0.0f));
+            m_separator->Inset(Edge::Right, DimensionValue::Point(0.0f));
+            m_separator->Inset(Edge::Bottom, DimensionValue::Point(0.0f));
+            m_separator->Height(DimensionValue::Point(fluent::VirtualListRowSeparatorThickness));
+            SetOverlayColor(*m_separator, fluent::VirtualListRowSeparatorColor);
+            LinkChild(*m_separator);
+
+            // 悬停底色：整行铺满、圆角 4
+            m_highlight = std::make_shared<Control>();
+            FillParent(*m_highlight);
+            m_highlight->IsHitTestVisible(false);
+            m_highlight->CornerRadius(fluent::VirtualListRowCornerRadius);
+            SetOverlayColor(*m_highlight, fluent::Transparent);
+            LinkChild(*m_highlight);
+
+            // 选中胶囊：3 × 16 的强调色圆角条，垂直居中贴左边
+            m_pill = std::make_shared<Control>();
+            m_pill->IsHitTestVisible(false);
+            m_pill->Position(PositionType::Absolute);
+            m_pill->Inset(Edge::Left, DimensionValue::Point(fluent::VirtualListSelectionPillInsetX));
+            m_pill->Width(DimensionValue::Point(fluent::VirtualListSelectionPillWidth));
+            m_pill->Height(DimensionValue::Point(fluent::VirtualListSelectionPillHeight));
+            m_pill->CornerRadius(fluent::VirtualListSelectionPillCornerRadius);
+            SetOverlayColor(*m_pill, fluent::Transparent);
+            LinkChild(*m_pill);
+        }
+
+        /// 悬停 / 选中：只改高亮层与胶囊的颜色，行内容保持原样
+        void SetState(bool hovered, bool selected, float rowHeight)
+        {
+            SetOverlayColor(*m_highlight, hovered && !selected
+                ? fluent::VirtualListRowFillPointerOver : fluent::Transparent);
+            SetOverlayColor(*m_pill, selected
+                ? fluent::VirtualListSelectionPillFill : fluent::Transparent);
+            if (selected)
             {
-                FillParent(*child);
-                // 子控件以 Yoga 子列表为准：构造时就建立父子关系（视觉随宿主挂载）
-                LinkChild(*child);
+                const float top = std::max(0.0f,
+                    (rowHeight - fluent::VirtualListSelectionPillHeight) * 0.5f);
+                m_pill->Inset(Edge::Top, DimensionValue::Point(top));
             }
-            m_children[1]->IsHitTestVisible(false);
         }
 
     private:
-        std::array<std::shared_ptr<Control>, 2> m_children{};
+        std::shared_ptr<Control> m_content;
+        std::shared_ptr<Control> m_separator;
+        std::shared_ptr<Control> m_highlight;
+        std::shared_ptr<Control> m_pill;
     };
 } // namespace
 
@@ -144,6 +183,10 @@ void VirtualListView::Refresh()
     if (m_selected >= count)
     {
         m_selected = -1; // 选中的项被删掉了
+    }
+    if (m_hoverIndex >= count)
+    {
+        m_hoverIndex = -1;
     }
 
     // 项数 / 项高都可能变了：偏移缓存作废，已挂载项按新内容重建
@@ -321,9 +364,9 @@ void VirtualListView::MountItem(int index)
 {
     const int viewType = ViewTypeAt(index);
     const bool selected = index == m_selected;
+    const float height = ItemHeightAt(index);
 
     std::shared_ptr<Control> content;
-    std::shared_ptr<Control> highlight;
     std::shared_ptr<Control> host;
 
     // 先从回收池里取一套同类型的行：滚回访问过的区域时不再重建控件
@@ -336,7 +379,6 @@ void VirtualListView::MountItem(int index)
                 continue; // 类型不同：结构不一样，不能互相复用
             }
             content = std::move(it->content);
-            highlight = std::move(it->highlight);
             host = std::move(it->host);
             m_recycled.erase(it);
             break;
@@ -361,8 +403,7 @@ void VirtualListView::MountItem(int index)
             }
         }
 
-        highlight = std::make_shared<Control>();
-        host = std::make_shared<RowHost>(content, highlight);
+        host = std::make_shared<RowHost>(content);
     }
 
     // 复用与新建统一走 bind：新建的行同样要把首个数据填进去
@@ -371,15 +412,15 @@ void VirtualListView::MountItem(int index)
         m_bindItem(*content, index, selected);
     }
 
-    // 选中态 / 位置 / 高度每轮都重设：复用来的行高度与选中态都可能和上一份数据不同
-    SetOverlayColor(*highlight, selected ? kSelectedOverlay : kTransparent);
+    // 悬停 / 选中态每轮都重设：复用来的行状态可能与上一份数据不同
+    static_cast<RowHost *>(host.get())->SetState(index == m_hoverIndex, selected, height);
 
     // 按索引插入，保持挂载顺序与数据顺序一致
     const auto pos = std::lower_bound(m_slots.begin(), m_slots.end(), index,
         [](const Slot &slot, int value) { return slot.index < value; });
     const size_t position = static_cast<size_t>(pos - m_slots.begin());
     m_slots.insert(m_slots.begin() + static_cast<ptrdiff_t>(position),
-        Slot{ index, viewType, host, highlight, content });
+        Slot{ index, viewType, host, content });
 
     // Yoga 子列表顺序即 Children() 顺序：插到与数据顺序一致的位置
     LinkChild(*host, position);
@@ -389,7 +430,7 @@ void VirtualListView::MountItem(int index)
     host->Inset(Edge::Left, DimensionValue::Point(0.0f));
     host->Inset(Edge::Right, DimensionValue::Point(kScrollBarGutter));
     host->Inset(Edge::Top, DimensionValue::Point(m_offsets[static_cast<size_t>(index)]));
-    host->Height(DimensionValue::Point(ItemHeightAt(index)));
+    host->Height(DimensionValue::Point(height));
 
     // 新挂载项立即对齐当前滚动位置（布局计算结果出来后会再落一次）
     host->Scroll(Point{ 0.0f, -m_scroll });
@@ -426,7 +467,7 @@ void VirtualListView::RecycleSlot(Slot &&slot)
     }
 
     m_recycled.push_back(Recycled{
-        slot.viewType, std::move(slot.host), std::move(slot.highlight), std::move(slot.content) });
+        slot.viewType, std::move(slot.host), std::move(slot.content) });
 }
 
 void VirtualListView::ResetMounts()
@@ -495,10 +536,33 @@ void VirtualListView::SelectedIndex(int value)
 
 void VirtualListView::ApplySelectionVisual()
 {
-    // 只改高亮层颜色：已挂载的行容器与内容都保持原样
+    // 只改高亮层与胶囊：已挂载的行容器与内容都保持原样
     for (auto &slot : m_slots)
     {
-        SetOverlayColor(*slot.highlight, slot.index == m_selected ? kSelectedOverlay : kTransparent);
+        static_cast<RowHost *>(slot.host.get())->SetState(
+            slot.index == m_hoverIndex, slot.index == m_selected, ItemHeightAt(slot.index));
+    }
+}
+
+void VirtualListView::UpdateHover(int index)
+{
+    if (index == m_hoverIndex)
+    {
+        return;
+    }
+
+    const int previous = m_hoverIndex;
+    m_hoverIndex = index;
+
+    // 只刷新新旧两行的悬停层，不重建内容
+    for (auto &slot : m_slots)
+    {
+        if (slot.index != previous && slot.index != m_hoverIndex)
+        {
+            continue;
+        }
+        static_cast<RowHost *>(slot.host.get())->SetState(
+            slot.index == m_hoverIndex, slot.index == m_selected, ItemHeightAt(slot.index));
     }
 }
 
@@ -611,8 +675,9 @@ void VirtualListView::OnAttached()
     m_scrollThumb = compositor.CreateRoundedRectangleGeometry();
     auto track = compositor.CreateSpriteShape(m_scrollTrack);
     auto thumb = compositor.CreateSpriteShape(m_scrollThumb);
-    track.FillBrush(compositor.CreateColorBrush(Color{ 0x14, 0, 0, 0 }));
-    thumb.FillBrush(compositor.CreateColorBrush(Color{ 0x59, 0, 0, 0 }));
+    // 与 ScrollView 一致：轨道透明，只画 ControlStrongFillColorDefault 的滑块
+    track.FillBrush(compositor.CreateColorBrush(fluent::Transparent));
+    thumb.FillBrush(compositor.CreateColorBrush(fluent::ScrollBarThumbFill));
     m_scrollBarVisual.Shapes().Append(track);
     m_scrollBarVisual.Shapes().Append(thumb);
     m_elementVisual.Children().InsertAtTop(m_scrollBarVisual);
@@ -654,12 +719,12 @@ VirtualListView::ScrollBar VirtualListView::Bar()
     }
 
     bar.visible = true;
-    bar.width = 6.0f;
-    bar.x = static_cast<float>(ContentSize().Width) - 10.0f;
-    bar.trackTop = 4.0f;
-    bar.trackHeight = height - 8.0f;
+    bar.width = fluent::ScrollBarThumbThickness;
+    bar.x = static_cast<float>(ContentSize().Width) - fluent::ScrollBarEdgeMargin - bar.width;
+    bar.trackTop = fluent::ScrollBarEdgeMargin;
+    bar.trackHeight = height - fluent::ScrollBarEdgeMargin * 2.0f;
     bar.thumbHeight = std::clamp(bar.trackHeight * height / contentHeight,
-        std::min(28.0f, bar.trackHeight), bar.trackHeight);
+        std::min(fluent::ScrollBarMinThumbLength, bar.trackHeight), bar.trackHeight);
     const float maxScroll = MaxScroll();
     const float t = maxScroll > 0.0f ? std::clamp(m_scroll / maxScroll, 0.0f, 1.0f) : 0.0f;
     bar.thumbTop = bar.trackTop + (bar.trackHeight - bar.thumbHeight) * t;
@@ -685,10 +750,12 @@ void VirtualListView::UpdateScrollBarVisual()
     m_scrollBarVisual.Size({ DipToPx(m_contentBounds.Width, scale), DipToPx(m_contentBounds.Height, scale) });
     m_scrollTrack.Offset({ bar.x * scale, bar.trackTop * scale });
     m_scrollTrack.Size({ bar.width * scale, bar.trackHeight * scale });
-    m_scrollTrack.CornerRadius({ 3.0f * scale, 3.0f * scale });
+    m_scrollTrack.CornerRadius({ fluent::ScrollBarThumbCornerRadiusThin * scale,
+        fluent::ScrollBarThumbCornerRadiusThin * scale });
     m_scrollThumb.Offset({ bar.x * scale, bar.thumbTop * scale });
     m_scrollThumb.Size({ bar.width * scale, bar.thumbHeight * scale });
-    m_scrollThumb.CornerRadius({ 3.0f * scale, 3.0f * scale });
+    m_scrollThumb.CornerRadius({ fluent::ScrollBarThumbCornerRadiusThin * scale,
+        fluent::ScrollBarThumbCornerRadiusThin * scale });
 }
 
 float VirtualListView::ScrollFromThumbY(float contentY, const ScrollBar &bar) const
@@ -721,7 +788,7 @@ void VirtualListView::RenderOverride()
         return;
     }
 
-    auto layout = D2D::MakeTextLayout(L"暂无内容", 13.0f, content.Width);
+    auto layout = D2D::MakeTextLayout(L"暂无内容", fluent::TextBlockFontSize, content.Width);
     if (layout)
     {
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> hintBrush;
@@ -746,6 +813,7 @@ Control *VirtualListView::HitTest(Point pointInRoot)
     if (local.X < 0.0f || local.Y < 0.0f ||
         local.X > static_cast<float>(ActualWidth()) || local.Y > static_cast<float>(ActualHeight()))
     {
+        UpdateHover(-1);
         return nullptr;
     }
 
@@ -753,8 +821,12 @@ Control *VirtualListView::HitTest(Point pointInRoot)
     const Point content = ContentPoint(local);
     if (Bar().visible && content.X >= static_cast<float>(ContentSize().Width) - kScrollBarGutter)
     {
+        UpdateHover(-1);
         return this;
     }
+
+    // 悬停底色由列表按行统一维护：行内容命中前先记下当前悬停的行
+    UpdateHover(RowAtLocalY(local.Y));
 
     // 行的内容优先命中（项内按钮等可正常点击），按下事件再冒泡回列表选中该行
     for (auto it = m_slots.rbegin(); it != m_slots.rend(); ++it)

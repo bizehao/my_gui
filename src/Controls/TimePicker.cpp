@@ -78,7 +78,7 @@ namespace gui
                 .Background(fluent::PickerFlyoutBackground)
                 .BorderColor(fluent::PickerFlyoutBorderColor);
             Style(style);
-            BorderThickness(1.0f);
+            BorderThickness(fluent::PickerFlyoutBorderThickness);
             CornerRadius(fluent::PickerFlyoutCornerRadius);
         }
 
@@ -183,28 +183,31 @@ namespace gui
 
                     if (isCenter || isPressed || isHovered)
                     {
-                        Color fill = fluent::ControlAltFillColorSecondary;
+                        Color fill = isCenter ? fluent::TimeColumnItemFill : fluent::TimeColumnItemFillPointerOver;
                         if (isPressed)
                         {
-                            fill = fluent::ControlAltFillColorTertiary;
+                            fill = fluent::TimeColumnItemFillPressed;
                         }
                         brush->SetColor(Colors::ToD2DColor(fill));
-                        const D2D1_ROUNDED_RECT band{ ToD2DRect(rowRect), 4.0f, 4.0f };
+                        const D2D1_ROUNDED_RECT band{ ToD2DRect(rowRect),
+                            fluent::TimeColumnItemCornerRadius, fluent::TimeColumnItemCornerRadius };
                         draw->FillRoundedRectangle(band, brush.Get());
                     }
 
-                    Color textColor = fluent::TextFillColorTertiary;
+                    Color textColor = fluent::TimeColumnForegroundTertiary;
                     if (isCenter)
                     {
-                        textColor = enabled ? fluent::TextFillColorPrimary : fluent::TextFillColorDisabled;
+                        textColor = enabled
+                            ? fluent::TimeColumnForeground : fluent::TimeColumnForegroundDisabled;
                     }
                     else if (std::abs(offset) == 1)
                     {
-                        textColor = enabled ? fluent::TextFillColorSecondary : fluent::TextFillColorDisabled;
+                        textColor = enabled
+                            ? fluent::TimeColumnForegroundSecondary : fluent::TimeColumnForegroundDisabled;
                     }
                     else if (!enabled)
                     {
-                        textColor = fluent::TextFillColorDisabled;
+                        textColor = fluent::TimeColumnForegroundDisabled;
                     }
 
                     brush->SetColor(Colors::ToD2DColor(textColor));
@@ -670,7 +673,7 @@ namespace gui
 
         auto popup = std::make_shared<Popup>();
         popup->Placement(PopupPlacement::Bottom);
-        popup->Offset(0.0f, 4.0f);
+        popup->Offset(0.0f, fluent::PickerFlyoutGap);
         popup->Content(columns);
 
         m_columns = std::move(columns);
@@ -739,7 +742,7 @@ namespace gui
         const float chrome = fluent::PickerTextInset * 2.0f
             + fluent::PickerGlyphSize + fluent::PickerGlyphGap;
         float width = std::max(fluent::PickerMinWidth, textWidth + chrome);
-        float height = std::max(fluent::PickerHeight, textHeight + 12.0f);
+        float height = std::max(fluent::PickerHeight, textHeight + fluent::PickerTextPaddingY * 2.0f);
 
         const Size availableSize = constraints.Available;
         if (availableSize.Width > 0.0f && std::isfinite(availableSize.Width))
@@ -788,14 +791,14 @@ namespace gui
             DWRITE_TEXT_METRICS metrics{};
             m_layout->GetMetrics(&metrics);
 
-            Color textColor = fluent::TextFillColorPrimary;
+            Color textColor = fluent::PickerForeground;
             if (!enabled)
             {
-                textColor = fluent::TextFillColorDisabled;
+                textColor = fluent::PickerForegroundDisabled;
             }
             else if (!hasValue)
             {
-                textColor = fluent::TextFillColorSecondary;
+                textColor = fluent::PickerPlaceholderForeground;
             }
 
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> textBrush;
@@ -816,7 +819,8 @@ namespace gui
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glyphBrush;
         draw->CreateSolidColorBrush(Colors::ToD2DColor(enabled
-            ? fluent::TextFillColorSecondary : fluent::TextFillColorDisabled), glyphBrush.GetAddressOf());
+            ? fluent::PickerGlyphForeground : fluent::PickerGlyphForegroundDisabled),
+            glyphBrush.GetAddressOf());
         if (glyphBrush)
         {
             const Rect glyphRect{ content.Width - fluent::PickerTextInset - glyph,

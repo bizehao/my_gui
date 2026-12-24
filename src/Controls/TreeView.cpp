@@ -14,10 +14,6 @@ namespace gui
 {
 namespace
 {
-    // 折叠箭头 / 行几何常量（DIP）
-    constexpr float kExpanderBox = 20.0f; // 箭头可点击区域宽度
-    constexpr float kLeftInset = 4.0f;    // 首层左边距
-    constexpr float kLabelGap = 4.0f;     // 箭头与文字间距
     constexpr uint64_t kDoubleClickMs = 500;
 
     /// 可见区间上下各多挂几行，滚动时不会露出空白
@@ -27,11 +23,7 @@ namespace
     constexpr size_t kMaxRecycled = 32;
 
     /// 右侧留给滚动条的宽度
-    constexpr float kScrollBarGutter = 14.0f;
-
-    /// 选中高亮：在行内容之上叠一层半透明强调色
-    constexpr Color kSelectedOverlay{ 0x26, 0x00, 0x78, 0xD4 };
-    constexpr Color kTransparent{ 0x00, 0x00, 0x00, 0x00 };
+    constexpr float kScrollBarGutter = fluent::ScrollBarHitWidth;
 
     /// 按可用宽度粗略截断，避免 DWrite 把长文本画到行外
     std::wstring Ellipsize(const std::wstring &text, float width, float charWidth)
@@ -48,26 +40,25 @@ namespace
         return text.substr(0, static_cast<size_t>(std::max(1, maxChars - 1))) + L"\u2026";
     }
 
-    D2D1_COLOR_F WithAlpha(Color color, uint8_t alpha)
-    {
-        return D2D1_COLOR_F{ color.R / 255.0f, color.G / 255.0f, color.B / 255.0f, alpha / 255.0f };
-    }
-
     /// 画 WinUI 风格的折叠箭头（两条线段组成的 ">" 或 "v"），cx/cy 为中心
     void DrawChevron(ID2D1DeviceContext *dc, float cx, float cy, bool expanded, ID2D1Brush *brush)
     {
-        const float w = 4.0f;
+        const float half = fluent::TreeViewChevronSize * 0.5f;
         if (expanded)
         {
             // "v"
-            dc->DrawLine(D2D1::Point2F(cx - w, cy - 1.0f), D2D1::Point2F(cx, cy + 3.0f), brush, 1.5f);
-            dc->DrawLine(D2D1::Point2F(cx, cy + 3.0f), D2D1::Point2F(cx + w, cy - 1.0f), brush, 1.5f);
+            dc->DrawLine(D2D1::Point2F(cx - half, cy - half * 0.25f),
+                D2D1::Point2F(cx, cy + half * 0.75f), brush, fluent::TreeViewChevronStroke);
+            dc->DrawLine(D2D1::Point2F(cx, cy + half * 0.75f),
+                D2D1::Point2F(cx + half, cy - half * 0.25f), brush, fluent::TreeViewChevronStroke);
         }
         else
         {
             // ">"
-            dc->DrawLine(D2D1::Point2F(cx - 2.0f, cy - w), D2D1::Point2F(cx + 2.0f, cy), brush, 1.5f);
-            dc->DrawLine(D2D1::Point2F(cx + 2.0f, cy), D2D1::Point2F(cx - 2.0f, cy + w), brush, 1.5f);
+            dc->DrawLine(D2D1::Point2F(cx - half * 0.5f, cy - half),
+                D2D1::Point2F(cx + half * 0.5f, cy), brush, fluent::TreeViewChevronStroke);
+            dc->DrawLine(D2D1::Point2F(cx + half * 0.5f, cy),
+                D2D1::Point2F(cx - half * 0.5f, cy + half), brush, fluent::TreeViewChevronStroke);
         }
     }
 
@@ -77,6 +68,16 @@ namespace
         ControlStyle style;
         style.normal.Background(color);
         control.Style(std::move(style));
+    }
+
+    /// 行高亮层颜色：选中用三级轻量填充，悬停用二级轻量填充，其余透明
+    Color RowHighlightColor(bool selected, bool hovered)
+    {
+        if (selected)
+        {
+            return fluent::TreeViewRowFillSelected;
+        }
+        return hovered ? fluent::TreeViewRowFillPointerOver : fluent::Transparent;
     }
 
     /// 铺满父内容区的绝对定位（left / top / right / bottom 全 0）
@@ -112,18 +113,19 @@ namespace
         std::array<std::shared_ptr<Control>, 2> m_children{};
     };
 
-    /// 默认行：缩进 + 折叠箭头 + 文本，样式与旧版自绘实现保持一致。
+    /// 默认行：缩进 + 折叠箭头 + 文本，样式与 WinUI 3 TreeViewItem 一致。
     /// 悬停底色交给伪类样式（合成层画刷），不进入重绘路径。
     class DefaultNodeRow final : public Control
     {
     public:
         DefaultNodeRow()
         {
+            // 悬停底色由 TreeView 的高亮层统一绘制（虚拟化列表也走同一套），
+            // 行自身保持透明，避免两层叠加出更深的底色
             ControlStyle style;
-            style.normal.Background(kTransparent);
-            style.pointerOver.Background(Color{ 0x0A, 0x00, 0x00, 0x00 });
+            style.normal.Background(fluent::Transparent);
             Style(std::move(style));
-            CornerRadius(4.0f);
+            CornerRadius(fluent::TreeViewRowCornerRadius);
         }
 
         void Update(const std::wstring &text, int depth, bool expanded, bool hasChildren, float indent)
@@ -156,28 +158,40 @@ namespace
                 return;
             }
 
+            const bool enabled = IsEnabled();
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> textBrush;
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> chevronBrush;
-            draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::TextFillColorPrimary), textBrush.GetAddressOf());
-            draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::TextFillColorSecondary), chevronBrush.GetAddressOf());
+            draw->CreateSolidColorBrush(Colors::ToD2DColor(enabled
+                ? fluent::TreeViewForeground : fluent::TreeViewForegroundDisabled), textBrush.GetAddressOf());
+            draw->CreateSolidColorBrush(Colors::ToD2DColor(enabled
+                ? fluent::TreeViewChevronForeground : fluent::TreeViewChevronForegroundDisabled),
+                chevronBrush.GetAddressOf());
 
-            const float boxX = kLeftInset + static_cast<float>(m_depth) * m_indent;
+            const float boxX = fluent::TreeViewLeftInset + static_cast<float>(m_depth) * m_indent;
             const float cy = height * 0.5f;
             if (m_hasChildren)
             {
-                DrawChevron(draw.Context(), boxX + kExpanderBox * 0.5f, cy, m_expanded, chevronBrush.Get());
+                DrawChevron(draw.Context(), boxX + fluent::TreeViewExpanderBox * 0.5f, cy, m_expanded,
+                    chevronBrush.Get());
             }
 
-            const float textX = boxX + kExpanderBox + kLabelGap;
-            const float textWidth = std::max(24.0f, width - textX - 16.0f);
-            const float textY = (height - 17.0f) * 0.5f;
+            const float textX = boxX + fluent::TreeViewExpanderBox + fluent::TreeViewLabelGap;
+            const float textWidth = std::max(24.0f, width - textX - fluent::TreeViewTextRightInset);
+            const float textY = (height - fluent::TreeViewFontSize * 1.25f) * 0.5f;
 
-            auto layout = D2D::MakeTextLayout(Ellipsize(m_text, textWidth, 7.2f), 13.0f, textWidth);
+            auto layout = D2D::MakeTextLayout(Ellipsize(m_text, textWidth, 7.2f),
+                fluent::TreeViewFontSize, textWidth);
             if (layout)
             {
                 layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
                 draw->DrawTextLayout(D2D1_POINT_2F{ textX, textY }, layout.Get(), textBrush.Get());
             }
+        }
+
+        void OnPseudoClassChanged(PseudoClass, bool) override
+        {
+            // 禁用态要换文字 / 箭头颜色，自绘内容必须重画
+            InvalidateRender();
         }
 
     private:
@@ -305,6 +319,8 @@ void TreeViewNode::NotifyChanged()
 
 TreeView::TreeView()
 {
+    m_rowHeight = fluent::TreeViewRowHeight;
+    m_indent = fluent::TreeViewIndent;
     MinHeight(DimensionValue::Point(100.0f));
     ClipToBounds(true);
     ControlStyle style;
@@ -324,6 +340,20 @@ TreeView::~TreeView()
 void TreeView::OnNodeChanged(TreeViewNode *)
 {
     Refresh();
+}
+
+void TreeView::OnPseudoClassChanged(PseudoClass value, bool)
+{
+    if (value != PseudoClass::Disabled)
+    {
+        return;
+    }
+    // 行内容不是本控件的子样式表，禁用态要显式下发给已挂载的行
+    const bool enabled = IsEnabled();
+    for (auto &slot : m_slots)
+    {
+        slot.content->IsEnabled(enabled);
+    }
 }
 
 //---------------- 数据 ----------------
@@ -369,6 +399,7 @@ void TreeView::Clear()
 void TreeView::Refresh()
 {
     m_visibleDirty = true;
+    m_hoverRow = -1; // 行号可能整体变化，悬停状态随之作废
     ResetMounts();
     ClampScroll();
     SyncWindow();
@@ -481,7 +512,31 @@ void TreeView::ApplySelectionVisual()
     const TreeViewNode *selected = m_selected.lock().get();
     for (auto &slot : m_slots)
     {
-        SetOverlayColor(*slot.highlight, slot.node == selected ? kSelectedOverlay : kTransparent);
+        SetOverlayColor(*slot.highlight, RowHighlightColor(slot.node == selected, slot.row == m_hoverRow));
+    }
+}
+
+//---------------- 行悬停 ----------------
+
+void TreeView::UpdateHover(int row)
+{
+    if (row == m_hoverRow)
+    {
+        return;
+    }
+
+    const int previous = m_hoverRow;
+    m_hoverRow = row;
+
+    // 只刷新新旧两行的高亮层，不重建内容
+    const TreeViewNode *selected = m_selected.lock().get();
+    for (auto &slot : m_slots)
+    {
+        if (slot.row != previous && slot.row != m_hoverRow)
+        {
+            continue;
+        }
+        SetOverlayColor(*slot.highlight, RowHighlightColor(slot.node == selected, slot.row == m_hoverRow));
     }
 }
 
@@ -832,7 +887,7 @@ void TreeView::MountRow(int row)
         }
 
         highlight = std::make_shared<Control>();
-        highlight->CornerRadius(4.0f);
+        highlight->CornerRadius(fluent::TreeViewRowCornerRadius);
         highlight->Margin(DimensionThickness{
             DimensionValue::Point(4.0f), DimensionValue::Point(2.0f),
             DimensionValue::Point(4.0f), DimensionValue::Point(2.0f) });
@@ -842,8 +897,11 @@ void TreeView::MountRow(int row)
     // 复用与新建统一走 bind：新建的行同样要把首个数据填进去
     BindRow(*content, *node, depth, selected);
 
-    // 选中态 / 位置每轮都重设
-    SetOverlayColor(*highlight, selected ? kSelectedOverlay : kTransparent);
+    // 整棵树禁用时，行内容也跟着变成禁用态（文字 / 箭头换成 Disabled 色）
+    content->IsEnabled(IsEnabled());
+
+    // 选中态 / 悬停态 / 位置每轮都重设
+    SetOverlayColor(*highlight, RowHighlightColor(selected, row == m_hoverRow));
 
     // 按行号插入，保持挂载顺序与数据顺序一致
     const auto pos = std::lower_bound(m_slots.begin(), m_slots.end(), row,
@@ -940,8 +998,9 @@ bool TreeView::IsOnExpander(float contentX, int row) const
     {
         return false;
     }
-    const float box = kLeftInset + static_cast<float>(m_visibleDepth[static_cast<size_t>(row)]) * m_indent;
-    return contentX >= box && contentX <= box + kExpanderBox;
+    const float box = fluent::TreeViewLeftInset
+        + static_cast<float>(m_visibleDepth[static_cast<size_t>(row)]) * m_indent;
+    return contentX >= box && contentX <= box + fluent::TreeViewExpanderBox;
 }
 
 TreeView::ScrollBar TreeView::Bar() const
@@ -1012,7 +1071,7 @@ void TreeView::RenderOverride()
 
     if (count == 0)
     {
-        auto layout = D2D::MakeTextLayout(L"暂无内容", 13.0f, content.Width);
+        auto layout = D2D::MakeTextLayout(L"暂无内容", fluent::TreeViewFontSize, content.Width);
         if (layout)
         {
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> hintBrush;
@@ -1025,14 +1084,16 @@ void TreeView::RenderOverride()
 
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> barBrush;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumbBrush;
-    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x14), barBrush.GetAddressOf());
-    draw->CreateSolidColorBrush(WithAlpha(Color{ 0xFF, 0x00, 0x00, 0x00 }, 0x59), thumbBrush.GetAddressOf());
+    // 与 ScrollView 统一：轨道透明，只画 ControlStrongFillColorDefault 的滑块
+    draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::Transparent), barBrush.GetAddressOf());
+    draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::ScrollBarThumbFill), thumbBrush.GetAddressOf());
 
+    const float radius = fluent::ScrollBarThumbCornerRadiusThin;
     const D2D1_RECT_F track{ bar.x, bar.trackTop, bar.x + bar.width, bar.trackTop + bar.trackHeight };
-    draw->FillRoundedRectangle(D2D1_ROUNDED_RECT{ track, 3.0f, 3.0f }, barBrush.Get());
+    draw->FillRoundedRectangle(D2D1_ROUNDED_RECT{ track, radius, radius }, barBrush.Get());
 
     const D2D1_RECT_F thumb{ bar.x, bar.thumbTop, bar.x + bar.width, bar.thumbTop + bar.thumbHeight };
-    draw->FillRoundedRectangle(D2D1_ROUNDED_RECT{ thumb, 3.0f, 3.0f }, thumbBrush.Get());
+    draw->FillRoundedRectangle(D2D1_ROUNDED_RECT{ thumb, radius, radius }, thumbBrush.Get());
 }
 
 //---------------- 命中测试与指针 ----------------
@@ -1048,13 +1109,18 @@ Control *TreeView::HitTest(Point pointInRoot)
     if (local.X < 0.0f || local.Y < 0.0f ||
         local.X > static_cast<float>(ActualWidth()) || local.Y > static_cast<float>(ActualHeight()))
     {
+        UpdateHover(-1);
         return nullptr;
     }
+
+    // 行悬停底色由树统一维护：命中行内容之前先记下当前悬停的行
+    UpdateHover(RowAtLocalY(local.Y));
 
     // 滚动条在最上层：命中树自己，才能拖动滑块
     const Point content = ContentPoint(local);
     if (Bar().visible && content.X >= ContentSize().Width - kScrollBarGutter)
     {
+        UpdateHover(-1);
         return this;
     }
 

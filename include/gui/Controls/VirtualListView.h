@@ -141,13 +141,12 @@ namespace gui
 
         //---------------- 行与回收池 ----------------
 
-        /// 挂载中的一项：行容器（稳定身份）+ 覆盖在内容之上的选中高亮层
+        /// 挂载中的一项：行容器（稳定身份，内含分隔线 / 悬停层 / 选中胶囊）
         struct Slot
         {
             int index = -1;
             int viewType = 0;                   ///< 创建该行时的视图类型
             std::shared_ptr<Control> host;      ///< 行容器（绝对定位，铺满内容区宽）
-            std::shared_ptr<Control> highlight; ///< 覆盖在内容之上的选中高亮层
             std::shared_ptr<Control> content;   ///< create 建出来的行内容控件
         };
 
@@ -156,7 +155,6 @@ namespace gui
         {
             int viewType = 0;
             std::shared_ptr<Control> host;
-            std::shared_ptr<Control> highlight;
             std::shared_ptr<Control> content;
         };
         std::vector<Recycled> m_recycled;
@@ -174,8 +172,10 @@ namespace gui
         /// 已挂载项按 m_scroll 平移视觉；不触发布局
         void ApplyScrollToItems();
         void SelectRow(int index);
-        /// 选中的行容器同步高亮层颜色（不重建内容）
+        /// 选中的行容器同步高亮层 / 选中胶囊（不重建内容）
         void ApplySelectionVisual();
+        /// 悬停行变化时只刷新新旧两行的悬停层
+        void UpdateHover(int index);
 
         /// 滚动条几何（内容区坐标）
         struct ScrollBar
@@ -208,6 +208,7 @@ namespace gui
         float m_scrollTarget = 0.0f;
         DispatcherTimer m_scrollTimer;
         int m_selected = -1;
+        int m_hoverIndex = -1;
         bool m_draggingThumb = false;
         bool m_syncing = false;
 

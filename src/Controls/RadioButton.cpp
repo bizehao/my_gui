@@ -58,8 +58,11 @@ namespace gui
 
         const float r = size * 0.5f;
         const D2D1_POINT_2F center{ origin.x + r, origin.y + r };
-        const D2D1_ELLIPSE ring{ center, r - 1.0f, r - 1.0f };
-        const float dotRadius = size * 0.225f; // 20px 设计下约 4.5px
+        // 外圈以描边内缩半个线宽，避免描边被裁掉
+        const float ringRadius = r - fluent::CheckGlyphStrokeThickness * 0.5f;
+        const D2D1_ELLIPSE ring{ center, ringRadius, ringRadius };
+        // 选中时中心实心圆直径 10（20px 设计尺寸下等比缩放）
+        const float dotRadius = fluent::RadioGlyphDotSize * 0.5f * (size / fluent::CheckGlyphSize);
         const D2D1_ELLIPSE dot{ center, dotRadius, dotRadius };
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> ringBrush;
@@ -71,14 +74,14 @@ namespace gui
                 ringBrush.GetAddressOf());
             if (checked)
             {
-                dc->DrawEllipse(ring, ringBrush.Get(), 1.5f);
+                dc->DrawEllipse(ring, ringBrush.Get(), fluent::CheckGlyphStrokeThickness);
                 dc->CreateSolidColorBrush(Colors::ToD2DColor(fluent::AccentFillColorDisabled),
                     fillBrush.GetAddressOf());
                 dc->FillEllipse(dot, fillBrush.Get());
             }
             else
             {
-                dc->DrawEllipse(ring, ringBrush.Get(), 1.0f);
+                dc->DrawEllipse(ring, ringBrush.Get(), fluent::CheckGlyphStrokeThickness);
             }
             return;
         }
@@ -89,19 +92,20 @@ namespace gui
                 : hovered ? fluent::AccentFillColorSecondary
                 : fluent::AccentFillColorDefault;
             dc->CreateSolidColorBrush(Colors::ToD2DColor(accent), ringBrush.GetAddressOf());
-            dc->DrawEllipse(ring, ringBrush.Get(), 1.5f);
+            dc->DrawEllipse(ring, ringBrush.Get(), fluent::CheckGlyphStrokeThickness);
             dc->FillEllipse(dot, ringBrush.Get());
             return;
         }
 
-        const Color fill = pressed ? fluent::ControlAltFillColorQuarternary
-            : hovered ? fluent::ControlAltFillColorTertiary
-            : fluent::ControlAltFillColorSecondary;
+        const Color fill = pressed ? fluent::ControlFillColorTertiary
+            : hovered ? fluent::ControlFillColorSecondary
+            : fluent::ControlFillColorDefault;
+        const Color stroke = hovered || pressed ? fluent::ControlStrokeColorSecondary
+            : fluent::ControlStrongStrokeColorDefault;
         dc->CreateSolidColorBrush(Colors::ToD2DColor(fill), fillBrush.GetAddressOf());
-        dc->CreateSolidColorBrush(Colors::ToD2DColor(fluent::ControlStrongStrokeColorDefault),
-            ringBrush.GetAddressOf());
+        dc->CreateSolidColorBrush(Colors::ToD2DColor(stroke), ringBrush.GetAddressOf());
         dc->FillEllipse(ring, fillBrush.Get());
-        dc->DrawEllipse(ring, ringBrush.Get(), 1.0f);
+        dc->DrawEllipse(ring, ringBrush.Get(), fluent::CheckGlyphStrokeThickness);
     }
 
 } // namespace gui

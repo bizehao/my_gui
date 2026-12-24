@@ -68,8 +68,6 @@ namespace gui
         double ValueFromPosition(float localX) const;
         /// 设置值并触发事件；snap 表示按步进吸附
         void ApplyValue(double value, bool snap, bool notify);
-        /// 当前是否处于悬停 / 拖动视觉状态
-        bool IsActiveVisual() const noexcept;
 
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
 

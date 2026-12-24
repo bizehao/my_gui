@@ -16,6 +16,8 @@
 #include <array>
 #include <fstream>
 #include <sstream>
+#include <typeinfo>
+#include <vector>
 
 #include <rttr/enumeration.h>
 #include <rttr/property.h>
@@ -387,12 +389,12 @@ namespace gui::markup
 										 std::unordered_map<std::wstring, Control *> &names,
 										 const std::wstring &source)
 		{
-			const ControlEntry *entry = FindControl(node.name);
-			if (!entry)
+			const rttr::type elementType = FindElementType(node.name);
+			if (!elementType.is_valid())
 			{
 				throw MarkupError(Where(source, node.line) + L"未知元素 '" + node.name + L"'");
 			}
-			std::shared_ptr<Control> control = entry->factory();
+			std::shared_ptr<Control> control = CreateElement(node.name);
 			if (!control)
 			{
 				throw MarkupError(Where(source, node.line) + L"元素 '" + node.name + L"' 实例化失败");
@@ -409,7 +411,7 @@ namespace gui::markup
 					names[attrValue] = control.get();
 					continue;
 				}
-				ApplyAttribute(*control, entry->type, attrName, attrValue,
+				ApplyAttribute(*control, elementType, attrName, attrValue,
 							   resources, source, node.line);
 			}
 
@@ -417,7 +419,7 @@ namespace gui::markup
 			const std::wstring text = Trim(node.text);
 			if (!text.empty())
 			{
-				ApplyAttribute(*control, entry->type, L"Text", text,
+				ApplyAttribute(*control, elementType, L"Text", text,
 							   resources, source, node.line);
 			}
 
@@ -448,6 +450,415 @@ namespace gui::markup
 			}
 
 			return control;
+		}
+
+		//================================================================
+		// 热重载：把新解析的 XML 就地刷到已有控件上
+		//================================================================
+
+		// 定义在文件末尾的读取函数：这里先声明，ReloadOne 要用
+		std::wstring ReadTextFile(const std::wstring &path);
+
+		/// 登记表项：文档根控件（弱引用）+ 来源文件 + 加载时的额外资源
+		/// + 上一次解析出的节点树（用来只刷新文件里真正改动过的属性，
+		///   这样运行时写进控件的文案 / 状态不会被冲掉）
+		struct Tracked
+		{
+			std::wstring path;
+			ResourceMap resources;
+			std::weak_ptr<Control> root;
+			XmlNode previous;
+			bool hasBaseline = false;
+		};
+
+		std::vector<Tracked> &TrackedDocuments()
+		{
+			static std::vector<Tracked> tracked;
+			return tracked;
+		}
+
+		void PruneExpired()
+		{
+			auto &tracked = TrackedDocuments();
+			std::erase_if(tracked, [](const Tracked &entry) { return entry.root.expired(); });
+		}
+
+		/// 元素名对应的控件动态类型：用来把已有控件与 XML 元素对上。
+		/// 元素名对应的控件动态类型（用于把已有控件与 XML 元素对上，typeid 比较）。
+		/// 类型必须一致才敢写属性 —— rttr 的 set_value 会按属性声明类转换实例指针。
+		const std::type_info &ElementTypeInfo(const std::wstring &name)
+		{
+			static std::unordered_map<std::wstring, const std::type_info *> cache;
+			if (const auto it = cache.find(name); it != cache.end())
+			{
+				return *it->second;
+			}
+			const std::shared_ptr<Control> probe = CreateElement(name);
+			if (!probe)
+			{
+				return typeid(void);
+			}
+			const std::type_info *info = &typeid(*probe);
+			cache[name] = info;
+			return *info;
+		}
+
+		/// 在已有子控件里找出与 XML 子元素对应的那个：
+		///   1) 元素带 Name → 按名字找，且动态类型一致；
+		///   2) 不带 Name → 同下标 + 同类型（代码插入的自绘控件类型不同，不会被误配）。
+		/// live 必须是快照：Children() 返回的视图缓存会被 AddChild 重建，span 会悬垂。
+		Control *FindMatchingChild(const std::vector<Control *> &live, const XmlNode &node, size_t index)
+		{
+			for (const auto &[attrName, attrValue] : node.attrs)
+			{
+				if (attrName != L"Name") continue;
+				for (Control *child : live)
+				{
+					if (child && child->Name() == attrValue && typeid(*child) == ElementTypeInfo(node.name))
+					{
+						return child;
+					}
+				}
+				return nullptr;
+			}
+			if (index < live.size() && live[index] && typeid(*live[index]) == ElementTypeInfo(node.name))
+			{
+				return live[index];
+			}
+			return nullptr;
+		}
+
+		/// 按 Name 在整棵子树里找（含代码把标记元素挪到别的父级的情况，
+		/// 例如示例把 Stage / Queue 摘进自建的分栏容器）。找不到返回 nullptr。
+		Control *FindByNameDeep(Control &parent, const std::wstring &name,
+								const std::type_info &type)
+		{
+			auto *cc = dynamic_cast<ContentControl *>(&parent);
+			if (!cc)
+			{
+				return nullptr;
+			}
+			for (Control *child : cc->Children())
+			{
+				if (!child)
+				{
+					continue;
+				}
+				if (child->Name() == name && typeid(*child) == type)
+				{
+					return child;
+				}
+				if (Control *found = FindByNameDeep(*child, name, type))
+				{
+					return found;
+				}
+			}
+			return nullptr;
+		}
+
+		/// 在上一版节点树里找与本节点对应的那个（属性对比用）：
+		/// 有 Name 按名字，没有则按同下标 + 同元素名。找不到返回 nullptr（= 全新节点）
+		const XmlNode *FindPreviousNode(const XmlNode &previous, const XmlNode &node, size_t index)
+		{
+			const auto nameOf = [](const XmlNode &n) -> const std::wstring *
+			{
+				for (const auto &[attrName, attrValue] : n.attrs)
+				{
+					if (attrName == L"Name") return &attrValue;
+				}
+				return nullptr;
+			};
+			if (const std::wstring *name = nameOf(node))
+			{
+				for (const XmlNode &candidate : previous.children)
+				{
+					if (const std::wstring *other = nameOf(candidate);
+						other && *other == *name && candidate.name == node.name)
+					{
+						return &candidate;
+					}
+				}
+				return nullptr;
+			}
+			if (index < previous.children.size()
+				&& previous.children[index].name == node.name)
+			{
+				return &previous.children[index];
+			}
+			return nullptr;
+		}
+
+		/// 该属性在上一版里是否原样存在（= 文件没改，不刷新，保住运行时写入的值）
+		bool AttributeUnchanged(const XmlNode *previous, const std::wstring &name,
+								const std::wstring &value)
+		{
+			if (!previous) return false;
+			for (const auto &[attrName, attrValue] : previous->attrs)
+			{
+				if (attrName == name)
+				{
+					return attrValue == value;
+				}
+			}
+			return false;
+		}
+
+		/// 文件里删掉的属性：恢复默认值（默认值从同类型的新控件上读，标记语言不另维护一份）
+		void ResetAttribute(Control &live, const std::wstring &elementName, const rttr::type &elementType,
+							const std::wstring &name, ReloadReport &report)
+		{
+			if (const rttr::property prop = elementType.get_property(ToUtf8(name)); prop.is_valid())
+			{
+				const std::shared_ptr<Control> probe = CreateElement(elementName);
+				if (!probe)
+				{
+					return;
+				}
+				Control *instance = &live;
+				if (!prop.set_value(instance, prop.get_value(rttr::instance(*probe))))
+				{
+					if (report.error.empty())
+					{
+						report.error = L"属性 '" + name + L"' 恢复默认值失败";
+					}
+				}
+				return;
+			}
+			// 样式三件套不是属性：清掉 normal 态上的覆盖，回到控件默认外观
+			if (name == L"Background" || name == L"BorderColor" || name == L"Opacity")
+			{
+				auto style = live.Style();
+				if (name == L"Opacity")
+				{
+					style.normal.opacity.reset();
+				}
+				else if (name == L"BorderColor")
+				{
+					style.normal.borderColor.reset();
+				}
+				else
+				{
+					style.normal.background.reset();
+				}
+				live.Style(std::move(style));
+			}
+		}
+
+		/// 校验节点树：元素名与属性名必须认识（热重载不补建元素，写错的地方要报出来，
+		/// 不能静默忽略）。只查名字，值转换由实际写入时报错。
+		void ValidateNode(const XmlNode &node, const std::wstring &source)
+		{
+			const rttr::type elementType = FindElementType(node.name);
+			if (!elementType.is_valid())
+			{
+				throw MarkupError(Where(source, node.line) + L"未知元素 '" + node.name + L"'");
+			}
+			for (const auto &[attrName, attrValue] : node.attrs)
+			{
+				if (attrName == L"Name")
+				{
+					continue;
+				}
+				const bool known = elementType.get_property(ToUtf8(attrName)).is_valid()
+					|| attrName == L"Background" || attrName == L"BorderColor"
+					|| attrName == L"Opacity";
+				if (!known)
+				{
+					throw MarkupError(Where(source, node.line) + L"元素不支持属性 '" + attrName + L"'");
+				}
+			}
+			for (const XmlNode &child : node.children)
+			{
+				ValidateNode(child, source);
+			}
+		}
+
+		/// 递归对账：刷新控件属性 / 文本，并按 Name 把子元素一一对上。
+		/// previous 是同一节点在上一版文件里的样子：改值 / 新增属性写回，删掉的属性恢复
+		/// 默认值 —— 运行时写进控件、文件里没碰的值不会被冲掉。previous 为 nullptr
+		/// 表示没有基线，此时刷新元素里写到的全部内容。
+		/// 文件里新增的元素不补建（只计数），根元素类型对不上时返回 false。
+		bool Reconcile(Control &live, const XmlNode &node, const XmlNode *previous,
+					   const ResourceMap &resources, const std::wstring &source,
+					   ReloadReport &report)
+		{
+			const rttr::type elementType = FindElementType(node.name);
+			if (!elementType.is_valid() || typeid(live) != ElementTypeInfo(node.name))
+			{
+				return false;
+			}
+
+			try
+			{
+				for (const auto &[attrName, attrValue] : node.attrs)
+				{
+					// Name 同时写进 Control::Name（调试窗口与后续对账都靠它）
+					if (attrName == L"Name")
+					{
+						live.Name(attrValue);
+						continue;
+					}
+					if (AttributeUnchanged(previous, attrName, attrValue))
+					{
+						continue;
+					}
+					ApplyAttribute(live, elementType, attrName, attrValue, resources, source, node.line);
+				}
+				// 文件里删掉的属性：恢复默认值 —— 属性怎么改（改值 / 新增 / 删除）都算数
+				if (previous)
+				{
+					for (const auto &[prevName, prevValue] : previous->attrs)
+					{
+						bool stillInFile = false;
+						for (const auto &[attrName, attrValue] : node.attrs)
+						{
+							if (attrName == prevName)
+							{
+								stillInFile = true;
+								break;
+							}
+						}
+						if (!stillInFile)
+						{
+							ResetAttribute(live, node.name, elementType, prevName, report);
+						}
+					}
+				}
+				// 文本：文件里改了才刷新（改空表示清空）；没有基线时只写非空文本，
+				// 避免把代码在运行时改写的文案清掉
+				const std::wstring text = Trim(node.text);
+				const bool textChanged = previous ? Trim(previous->text) != text : !text.empty();
+				if (textChanged)
+				{
+					ApplyAttribute(live, elementType, L"Text", text, resources, source, node.line);
+				}
+			}
+			catch (const MarkupError &e)
+			{
+				if (report.error.empty())
+				{
+					report.error = e.Message();
+				}
+			}
+			++report.updated;
+
+			if (node.children.empty())
+			{
+				return true;
+			}
+
+			try
+			{
+				if (auto *panel = dynamic_cast<Panel *>(&live))
+				{
+					for (size_t i = 0; i < node.children.size(); ++i)
+					{
+						const XmlNode &childNode = node.children[i];
+						const XmlNode *prevChild =
+							previous ? FindPreviousNode(*previous, childNode, i) : nullptr;
+						// 每轮重新取快照：AddChild 会重建 Children() 的视图缓存，
+						// 之前拿到的 span 随之失效（后面按下标读会读到悬垂指针）
+						const auto liveChildren = panel->Children();
+						const std::vector<Control *> snapshot(liveChildren.begin(), liveChildren.end());
+						Control *matched = FindMatchingChild(snapshot, childNode, i);
+						if (!matched)
+						{
+							// 直接子节点里没有：按 Name 递归找（元素可能被代码挪到了别的父级）
+							for (const auto &[attrName, attrValue] : childNode.attrs)
+							{
+								if (attrName == L"Name")
+								{
+									matched = FindByNameDeep(live, attrValue, ElementTypeInfo(childNode.name));
+									break;
+								}
+							}
+						}
+						if (matched)
+						{
+							Reconcile(*matched, childNode, prevChild, resources, source, report);
+							continue;
+						}
+						// 新元素不补建：控件与事件绑定都在代码里，凭空插一份只会有画面没有行为
+						++report.skipped;
+					}
+				}
+				else if (auto *card = dynamic_cast<Card *>(&live))
+				{
+					if (node.children.size() == 1)
+					{
+						const XmlNode *prevChild =
+							previous ? FindPreviousNode(*previous, node.children.front(), 0) : nullptr;
+						if (Control *content = card->Content())
+						{
+							Reconcile(*content, node.children.front(), prevChild, resources, source, report);
+						}
+						else
+						{
+							++report.skipped;
+						}
+					}
+					else
+					{
+						throw MarkupError(Where(source, node.line) + L"Card 只允许一个内容子元素");
+					}
+				}
+			}
+			catch (const MarkupError &e)
+			{
+				if (report.error.empty())
+				{
+					report.error = e.Message();
+				}
+			}
+			return true;
+		}
+
+		/// 重载一份登记：重新读文件 → 解析 → 对账，并把这次解析结果存成新基线
+		void ReloadOne(Tracked &tracked, ReloadReport &report)
+		{
+			auto root = tracked.root.lock();
+			if (!root)
+			{
+				return;
+			}
+
+			ResourceMap resources = FluentResources();
+			for (const auto &[name, value] : tracked.resources)
+			{
+				resources[name] = value;
+			}
+
+			XmlNode node;
+			try
+			{
+				node = ParseXml(ReadTextFile(tracked.path));
+				// 先整棵校验：写错元素 / 属性时直接报错，不半途改动已存在的界面
+				ValidateNode(node, tracked.path);
+			}
+			catch (const ParseError &e)
+			{
+				if (report.error.empty()) report.error = tracked.path + L"：" + e.Message();
+				return;
+			}
+			catch (const MarkupError &e)
+			{
+				if (report.error.empty()) report.error = e.Message();
+				return;
+			}
+
+			const XmlNode *previous = tracked.hasBaseline ? &tracked.previous : nullptr;
+			if (!Reconcile(*root, node, previous, resources, tracked.path, report))
+			{
+				if (report.error.empty())
+				{
+					report.error = tracked.path + L"：根元素 '" + node.name + L"' 与现有控件类型不符";
+				}
+				return;
+			}
+			// 解析成功才更新基线：解析失败时旧基线保留，下次仍然能对比出改动
+			tracked.previous = std::move(node);
+			tracked.hasBaseline = true;
+			++report.documents;
 		}
 
 		//================================================================
@@ -500,6 +911,65 @@ namespace gui::markup
 								  static_cast<int>(size - offset), text.data(), len);
 			return text;
 		}
+
+		/// 解析 + 实例化。parsed 带回解析出的节点树，供热重载记录基线用
+		Document LoadInternal(const std::wstring &xml, const std::wstring &sourceName,
+							  const ResourceMap &extraResources, XmlNode &parsed)
+		{
+			// 默认资源表 = Fluent 令牌，再并入调用方覆盖
+			ResourceMap resources = FluentResources();
+			for (const auto &[name, value] : extraResources)
+			{
+				resources[name] = value;
+			}
+
+			try
+			{
+				parsed = ParseXml(xml);
+			}
+			catch (const ParseError &e)
+			{
+				throw MarkupError(sourceName + L"：" + e.Message());
+			}
+
+			std::unordered_map<std::wstring, Control *> names;
+			Document document;
+			document.root = Inflate(parsed, resources, names, sourceName);
+			document.names = std::move(names);
+			return document;
+		}
+
+		/// 登记（内部）：parsed 非空时同时作为热重载的对比基线
+		void TrackInternal(const std::shared_ptr<Control> &root, std::wstring path,
+						   ResourceMap extraResources, XmlNode parsed, bool hasBaseline)
+		{
+			if (!root || path.empty())
+			{
+				return;
+			}
+			PruneExpired();
+			auto &tracked = TrackedDocuments();
+			for (Tracked &entry : tracked)
+			{
+				if (entry.root.lock().get() == root.get() && entry.path == path)
+				{
+					entry.resources = std::move(extraResources);
+					if (hasBaseline)
+					{
+						entry.previous = std::move(parsed);
+						entry.hasBaseline = true;
+					}
+					return;
+				}
+			}
+			Tracked entry;
+			entry.path = std::move(path);
+			entry.resources = std::move(extraResources);
+			entry.root = root;
+			entry.previous = std::move(parsed);
+			entry.hasBaseline = hasBaseline;
+			tracked.push_back(std::move(entry));
+		}
 	} // namespace
 
 	//====================================================================
@@ -524,33 +994,56 @@ namespace gui::markup
 	Document Load(const std::wstring &xml, const std::wstring &sourceName,
 				  const ResourceMap &extraResources)
 	{
-		// 默认资源表 = Fluent 令牌，再并入调用方覆盖
-		ResourceMap resources = FluentResources();
-		for (const auto &[name, value] : extraResources)
-		{
-			resources[name] = value;
-		}
-
-		XmlNode root;
-		try
-		{
-			root = ParseXml(xml);
-		}
-		catch (const ParseError &e)
-		{
-			throw MarkupError(sourceName + L"：" + e.Message());
-		}
-
-		std::unordered_map<std::wstring, Control *> names;
-		Document document;
-		document.root = Inflate(root, resources, names, sourceName);
-		document.names = std::move(names);
-		return document;
+		XmlNode parsed;
+		return LoadInternal(xml, sourceName, extraResources, parsed);
 	}
 
 	Document LoadFile(const std::wstring &path, const ResourceMap &extraResources)
 	{
 		const std::wstring xml = ReadTextFile(path);
-		return Load(xml, path, extraResources);
+		XmlNode parsed;
+		Document document = LoadInternal(xml, path, extraResources, parsed);
+		// 自动登记：所有用 LoadFile 搭界面的程序都能直接用调试窗口的热重载按钮。
+		// 同时把这一版节点树存成基线，热重载时只刷新文件里真正改过的属性。
+		TrackInternal(document.root, path, extraResources, std::move(parsed), /*hasBaseline*/ true);
+		return document;
+	}
+
+	void Track(const std::shared_ptr<Control> &root, std::wstring path,
+			   ResourceMap extraResources)
+	{
+		// 手动登记没有基线：热重载时刷新元素里写到的全部内容
+		TrackInternal(root, std::move(path), std::move(extraResources), XmlNode{}, false);
+	}
+
+	ReloadReport ReloadAll()
+	{
+		ReloadReport report;
+		PruneExpired();
+		auto &tracked = TrackedDocuments();
+		// 按规则重载，不拷贝：ReloadOne 要把新解析的树写回基线。
+		// 控件回调里若再登记文档，只会追加到表尾，索引依然有效。
+		for (size_t i = 0; i < tracked.size(); ++i)
+		{
+			ReloadOne(tracked[i], report);
+		}
+		return report;
+	}
+
+	ReloadReport Reload(Control *root)
+	{
+		ReloadReport report;
+		PruneExpired();
+		auto &tracked = TrackedDocuments();
+		for (size_t i = 0; i < tracked.size(); ++i)
+		{
+			if (tracked[i].root.lock().get() == root)
+			{
+				ReloadOne(tracked[i], report);
+				return report;
+			}
+		}
+		report.error = L"该控件树不是由标记文件加载的（未登记来源）";
+		return report;
 	}
 } // namespace gui::markup

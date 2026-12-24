@@ -2,11 +2,12 @@
 // 反射注册（集中式）。结构说明见 include/gui/Core/Reflection.h。
 //
 // 注册内容：
-//   * 元素类型（Control / ContentControl / Panel / Card / Button /
-//     TextBlock / TextBox）以及它们的全部可写属性 —— 依赖属性也在这里
-//     注册成 rttr property，标记语言只需要一次按名查找；
+//   * 元素类型（Panel / Card / Button / TextBlock / TextBox）以及它们的
+//     全部可写属性 —— 依赖属性也在这里注册成 rttr property，标记语言
+//     只需要一次按名查找；
+//   * 元素工厂（"element_factory" 元数据）：控件不可拷贝，rttr 的
+//     type::create() 用不了，工厂只能挂在类元数据上；
 //   * 枚举名字表（标记属性值 ↔ 枚举）。
-// 元素工厂表留在 C++ 侧（控件不可拷贝，rttr 的 type::create() 用不了）。
 //
 // 为什么集中一个文件：不动任何控件源文件；注册名（标记语言里的
 // 元素名 / 属性名 / 枚举名）一处管完，随时可审查。
@@ -25,7 +26,7 @@
 
 #include <memory>
 #include <string>
-#include <unordered_map>
+#include <string_view>
 
 namespace
 {
@@ -120,6 +121,11 @@ namespace
 	constexpr Accessor<TextBox, gui::Color> kTextBoxCaretColor{ &TextBox::CaretColor, &TextBox::CaretColor };
 	constexpr Accessor<TextBox, gui::Color> kTextBoxSelectionBgColor{ &TextBox::SelectionBgColor, &TextBox::SelectionBgColor };
 	constexpr Accessor<TextBox, gui::Color> kTextBoxFocusUnderlineColor{ &TextBox::FocusUnderlineColor, &TextBox::FocusUnderlineColor };
+
+	/// 元素工厂不需要额外代码：元素类型登记默认构造时用
+	/// policy::ctor::as_raw_ptr —— type::create() 直接 new 出裸指针，
+	/// variant 不持所有权，调用方立刻交给 shared_ptr 接管。
+	/// （控件不可拷贝 / 不可移动，默认的按值构造用不了。）
 } // namespace
 
 RTTR_REGISTRATION
@@ -133,6 +139,7 @@ RTTR_REGISTRATION
 	// 那些属性（Width / Padding / Visibility ...）。
 	//================================================================
 	registration::class_<Control>("Control")
+		.constructor<>()(policy::ctor::as_raw_ptr)
 		.property("Width", kWidth.get, kWidth.set)
 		.property("Height", kHeight.get, kHeight.set)
 		.property("MinWidth", kMinWidth.get, kMinWidth.set)
@@ -161,6 +168,7 @@ RTTR_REGISTRATION
 		.property("ClipToBounds", kClipToBounds.get, kClipToBounds.set);
 
 	registration::class_<Panel>("Panel")
+		.constructor<>()(policy::ctor::as_raw_ptr)
 		.property("Overflow", kOverflow.get, kOverflow.set)
 		.property("FlexDirection", kFlexDirection.get, kFlexDirection.set)
 		.property("Wrap", kWrap.get, kWrap.set)
@@ -170,9 +178,11 @@ RTTR_REGISTRATION
 		.property("RowGap", kRowGap.get, kRowGap.set)
 		.property("ColumnGap", kColumnGap.get, kColumnGap.set);
 
-	registration::class_<Card>("Card");
+	registration::class_<Card>("Card")
+		.constructor<>()(policy::ctor::as_raw_ptr);
 
 	registration::class_<Button>("Button")
+		.constructor<>()(policy::ctor::as_raw_ptr)
 		.property("Text", kButtonText.get, kButtonText.set)
 		.property("FontSize", kButtonFontSize.get, kButtonFontSize.set)
 		.property("FontWeight", kButtonFontWeight.get, kButtonFontWeight.set)
@@ -181,6 +191,7 @@ RTTR_REGISTRATION
 		.property("Accent", kButtonAccent.get, kButtonAccent.set);
 
 	registration::class_<TextBlock>("TextBlock")
+		.constructor<>()(policy::ctor::as_raw_ptr)
 		.property("Text", kTextBlockText.get, kTextBlockText.set)
 		.property("FontSize", kTextBlockFontSize.get, kTextBlockFontSize.set)
 		.property("FontWeight", kTextBlockFontWeight.get, kTextBlockFontWeight.set)
@@ -188,6 +199,7 @@ RTTR_REGISTRATION
 		.property("Foreground", kTextBlockForeground.get, kTextBlockForeground.set);
 
 	registration::class_<TextBox>("TextBox")
+		.constructor<>()(policy::ctor::as_raw_ptr)
 		.property("Text", kTextBoxText.get, kTextBoxText.set)
 		.property("FontSize", kTextBoxFontSize.get, kTextBoxFontSize.set)
 		.property("FontWeight", kTextBoxFontWeight.get, kTextBoxFontWeight.set)
@@ -271,35 +283,56 @@ namespace gui
 {
 	namespace
 	{
-		/// 登记一条元素：元素名 → 工厂 + rttr 类型
-		template <typename T>
-		void AddControl(std::unordered_map<std::wstring, ControlEntry> &table, const wchar_t *name)
+		/// 元素名就是 rttr 类名；名字是 ASCII，直接窄化即可
+		rttr::type TypeByName(const std::wstring &name)
 		{
-			table.emplace(name, ControlEntry{ name,
-				[]() -> std::shared_ptr<Control> { return std::make_shared<T>(); },
-				rttr::type::get<T>() });
+			return rttr::type::get_by_name(std::string(name.begin(), name.end()));
 		}
 
-		const std::unordered_map<std::wstring, ControlEntry> &Controls()
+		/// 元素 = 已注册成 Control 派生类、且登记了默认构造的类。
+		/// 基类（Control 自己、ContentControl）没有默认构造登记，不算元素。
+		bool IsElementType(const rttr::type &type)
 		{
-			static const std::unordered_map<std::wstring, ControlEntry> table = []()
+			return type.is_valid()
+				&& (type.is_derived_from(rttr::type::get<Control>()) || type == rttr::type::get<Control>())
+				&& type.get_constructor().is_valid();
+		}
+
+		/// 用 rttr 的默认构造造控件。
+		/// 元素类型登记构造时用了 policy::ctor::as_raw_ptr：type.create() 返回的是
+		/// new 出来的裸指针，variant 不持所有权 —— 这里经 rttr::instance 做正规的
+		/// 基类转换拿到 Control*，再立刻交给 shared_ptr 接管（~Control 是虚的，
+		/// delete 走得到具体类型；shared_ptr 同时把 enable_shared_from_this 接上）。
+		std::shared_ptr<Control> MakeFrom(const rttr::type &type)
+		{
+			if (!IsElementType(type))
 			{
-				std::unordered_map<std::wstring, ControlEntry> entries;
-				AddControl<gui::Panel>(entries, L"Panel");
-				AddControl<gui::Button>(entries, L"Button");
-				AddControl<gui::Card>(entries, L"Card");
-				AddControl<gui::TextBlock>(entries, L"TextBlock");
-				AddControl<gui::TextBox>(entries, L"TextBox");
-				return entries;
-			}();
-			return table;
+				return nullptr;
+			}
+			const rttr::variant created = type.create();
+			if (!created.is_valid())
+			{
+				return nullptr;
+			}
+			bool success = false;
+			Control *raw = created.convert<Control*>(&success);
+			if (!success)
+			{
+				return nullptr;
+			}
+			return std::shared_ptr<Control>(raw);
 		}
 	} // namespace
 
-	const ControlEntry *FindControl(const std::wstring &name)
+	std::shared_ptr<Control> CreateElement(const std::wstring &name)
 	{
-		const auto &table = Controls();
-		const auto it = table.find(name);
-		return it == table.end() ? nullptr : &it->second;
+		return MakeFrom(TypeByName(name));
+	}
+
+	rttr::type FindElementType(const std::wstring &name)
+	{
+		const rttr::type type = TypeByName(name);
+		// 空名字查出来就是无效类型
+		return IsElementType(type) ? type : rttr::detail::get_invalid_type();
 	}
 } // namespace gui

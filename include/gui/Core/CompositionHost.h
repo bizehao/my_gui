@@ -223,6 +223,8 @@ namespace gui
 
         /// popup 栈：下标越大越靠上，全部挂在 m_overlayPanel 上
         std::vector<std::shared_ptr<Popup>> m_popups;
+        /// 当前打开的右键菜单（也挂在 popup 栈里，这里额外持有一份便于替换 / 清理）
+        std::shared_ptr<Popup> m_contextMenu;
         /// 点击外部关闭 popup 后，随后的抬起要吞掉，不能传给下面的控件
         bool m_swallowClickUp = false;
         /// 窗口正在销毁：拒绝新的 popup 打开

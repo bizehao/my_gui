@@ -177,6 +177,11 @@ namespace gui
         void OnPointerReleased(PointerArgs &args) override;
         void OnPointerWheel(PointerWheelArgs &args) override;
 
+        void OnPseudoClassChanged(PseudoClass value, bool on) override;
+
+        /// 悬停行变化时只刷新新旧两行的高亮层
+        void UpdateHover(int row);
+
         void OnLayoutApplied() override;
         void OnAttached() override;
         void OnDetached() override;
@@ -271,14 +276,16 @@ namespace gui
         NodeRenderer m_renderNode;
         NodeBinder m_bindNode;
 
-        float m_rowHeight = 32.0f;
-        float m_indent = 24.0f;
+        float m_rowHeight = 32.0f; ///< 行高（构造时取 fluent::TreeViewRowHeight）
+        float m_indent = 16.0f;    ///< 每层缩进（构造时取 fluent::TreeViewIndent）
         float m_scroll = 0.0f;
         float m_scrollTarget = 0.0f;
         DispatcherTimer m_scrollTimer;
         bool m_draggingThumb = false;
         bool m_syncing = false;
         std::weak_ptr<TreeViewNode> m_selected;
+        /// 当前鼠标悬停的可见行号（-1 表示无）
+        int m_hoverRow = -1;
         // 双击检测：记录上一次点击的节点与时刻
         std::weak_ptr<TreeViewNode> m_lastClickNode;
         uint64_t m_lastClickTick = 0;

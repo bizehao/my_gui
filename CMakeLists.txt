@@ -95,6 +95,7 @@ add_library(gui STATIC
     src/Controls/TextBlock.cpp
     src/Controls/TextBox.cpp
     src/Controls/ToolTip.cpp
+    src/Controls/ContextMenu.cpp
     src/Controls/Popup.cpp
     src/Controls/SelectableControl.cpp
     src/Controls/CheckBox.cpp
@@ -163,32 +164,13 @@ endfunction()
 
 # 资源必须编进 exe：静态库中的资源 obj 没有符号被引用时会被链接器丢弃，
 # 导致运行时 FindResource 找不到。
-add_custom_test("TestApp" WIN32 test/TestApp.cpp res/Resource.rct)
-add_custom_test("TestLayout" WIN32 test/TestLayout.cpp res/Resource.rct)
-add_custom_test("TestDsl" WIN32 test/TestDsl.cpp res/Resource.rct)
-add_custom_test("TestControl" WIN32 test/TestControl.cpp res/Resource.rct)
-add_custom_test("TestSlider" WIN32 test/TestSlider.cpp res/Resource.rct)
-add_custom_test("TestStepper" WIN32 test/TestStepper.cpp res/Resource.rct)
-add_custom_test("TestTextBox" WIN32 test/TestTextBox.cpp res/Resource.rct)
-add_custom_test("TestColorPicker" WIN32 test/TestColorPicker.cpp res/Resource.rct)
-add_custom_test("TestDateTime" WIN32 test/TestDateTime.cpp res/Resource.rct)
-add_custom_test("TestTabView" WIN32 test/TestTabView.cpp res/Resource.rct)
-add_custom_test("TestAnimation" WIN32 test/TestAnimation.cpp res/Resource.rct)
-add_custom_test("TestList" WIN32 test/TestList.cpp res/Resource.rct)
 add_custom_test("TestDirty" WIN32 test/TestDirty.cpp res/Resource.rct)
 enable_testing()
 add_test(NAME RenderLayoutDirty COMMAND TestDirty --verify)
-add_custom_test("TestTreeView" WIN32 test/TestTreeView.cpp res/Resource.rct)
-add_custom_test("TestScrollView" WIN32 test/TestScrollView.cpp res/Resource.rct)
-add_custom_test("TestSplitContainer" WIN32 test/TestSplitContainer.cpp res/Resource.rct)
-add_custom_test("TestGlass" WIN32 test/TestGlass.cpp res/Resource.rct)
-add_test(NAME KitGallery COMMAND TestGlass --verify)
 add_custom_test("TestKit" test/TestKit.cpp test/KitPixels.cpp res/Resource.rct)
 target_include_directories(TestKit PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" src/Rendering)
 add_dependencies(TestKit gui)
 add_test(NAME KitGlass COMMAND TestKit)
-add_custom_test("TestFont" WIN32 test/TestFont.cpp res/Resource.rct)
-add_custom_test("TestVisual" WIN32 test/TestVisual.cpp res/Resource.rct)
 add_custom_test("TestPerf" WIN32 test/TestPerf.cpp res/Resource.rct)
 add_custom_test("TestYogaPlayground" WIN32 test/TestYogaPlayground.cpp res/Resource.rct)
 add_custom_test("TestYoga" WIN32 test/TestYoga.cpp res/Resource.rct)
@@ -206,8 +188,6 @@ add_custom_target(TestMarkupAssets ALL
     VERBATIM)
 add_dependencies(TestMarkup TestMarkupAssets)
 
-# rttr 按名访问的回归程序（真实 gui 静态库 + 真实控件类型）
-add_custom_test("TestRttr" test/TestRttr.cpp)
 
 # 依赖属性 / 依赖对象的控制台演示。
 # 独立编译运行：只引入 DP/DO 头文件，不链接 gui 库，

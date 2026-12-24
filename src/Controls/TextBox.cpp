@@ -380,7 +380,20 @@ namespace gui
 
     void TextBox::ResetCaretPos(int textIndex)
     {
-        if (!m_textLayout) return;
+        // 文本为空时没有 textLayout（只有占位符布局），光标固定在起点，
+        // 行高取占位符的文本度量，保证空输入框聚焦后也能看到插入符
+        if (!m_textLayout)
+        {
+            m_caretPos = { 0.f, 0.f };
+            m_caretHeight = 0.f;
+            DWRITE_TEXT_METRICS metrics{};
+            if (m_placeholderLayout && SUCCEEDED(m_placeholderLayout->GetMetrics(&metrics)))
+            {
+                m_caretHeight = metrics.height;
+            }
+            m_caretVisible = true;
+            return;
+        }
         FLOAT cx{ 0.f }, cy{ 0.f };
         DWRITE_HIT_TEST_METRICS hm{};
         // isTrailingHit 传 FALSE，取字符的前导边
@@ -944,16 +957,18 @@ namespace gui
 
             draw->DrawTextLayout({ ox, oy + vcOff - m_scrollY }, m_textLayout.Get(), brush.Get(),
                 D2D1_DRAW_TEXT_OPTIONS_NONE);
+        }
 
-            // 光标
-            if (m_focused && m_caretVisible)
-            {
-                Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> caretBrush;
-                draw->CreateSolidColorBrush(Colors::ToD2DColor(m_caretColor), caretBrush.GetAddressOf());
-                const float cx = ox + std::max(m_caretPos.x, CaretW * 0.5f);
-                const float cy = oy + vcOff + m_caretPos.y - m_scrollY;
-                draw->DrawLine({ cx, cy }, { cx, cy + m_caretHeight }, caretBrush.Get(), CaretW);
-            }
+        // 光标：文本为空、只画占位符时也必须画，否则点进空输入框看不到插入符
+        if (m_focused && m_caretVisible)
+        {
+            Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> caretBrush;
+            draw->CreateSolidColorBrush(Colors::ToD2DColor(m_caretColor), caretBrush.GetAddressOf());
+            // 空文本取不到行高时按字号估算，避免画出零长度线段
+            const float caretHeight = m_caretHeight > 0.0f ? m_caretHeight : m_fontSize * 1.4f;
+            const float cx = ox + std::max(m_caretPos.x, CaretW * 0.5f);
+            const float cy = oy + vcOff + m_caretPos.y - m_scrollY;
+            draw->DrawLine({ cx, cy }, { cx, cy + caretHeight }, caretBrush.Get(), CaretW);
         }
 
         draw->PopAxisAlignedClip();

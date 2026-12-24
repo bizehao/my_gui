@@ -16,7 +16,7 @@ namespace gui
     ///   * 全局只有这一种布局模型（flex）。
     ///
     /// 必须在 UI 线程使用。
-    class Panel final : public ContentControl
+    class Panel : public ContentControl
     {
         /// rttr 反射支持：属性按名写入前需要运行期知道具体类型。
         RTTR_ENABLE(ContentControl)

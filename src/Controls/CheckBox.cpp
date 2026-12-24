@@ -26,7 +26,7 @@ namespace gui
         Color stroke{};
         if (!enabled)
         {
-            fill = checked ? fluent::AccentFillColorDisabled : fluent::ControlAltFillColorSecondary;
+            fill = checked ? fluent::AccentFillColorDisabled : fluent::ControlFillColorDisabled;
             stroke = fluent::ControlStrongStrokeColorDisabled;
         }
         else if (checked)
@@ -38,10 +38,11 @@ namespace gui
         }
         else
         {
-            fill = pressed ? fluent::ControlAltFillColorQuarternary
-                : hovered ? fluent::ControlAltFillColorTertiary
-                : fluent::ControlAltFillColorSecondary;
-            stroke = fluent::ControlStrongStrokeColorDefault;
+            fill = pressed ? fluent::ControlFillColorTertiary
+                : hovered ? fluent::ControlFillColorSecondary
+                : fluent::ControlFillColorDefault;
+            stroke = hovered || pressed ? fluent::ControlStrokeColorSecondary
+                : fluent::ControlStrongStrokeColorDefault;
         }
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> fillBrush;
@@ -52,7 +53,7 @@ namespace gui
         const D2D1_RECT_F rect{ origin.x, origin.y, origin.x + size, origin.y + size };
         const D2D1_ROUNDED_RECT rounded{ rect, fluent::CheckGlyphCornerRadius, fluent::CheckGlyphCornerRadius };
         dc->FillRoundedRectangle(rounded, fillBrush.Get());
-        dc->DrawRoundedRectangle(rounded, strokeBrush.Get(), fluent::ControlBorderThickness);
+        dc->DrawRoundedRectangle(rounded, strokeBrush.Get(), fluent::CheckGlyphStrokeThickness);
 
         if (!checked)
         {
@@ -80,7 +81,7 @@ namespace gui
 
         const Color checkColor = enabled
             ? fluent::TextOnAccentFillColorPrimary
-            : Colors::FromArgb(0x72, 0xFF, 0xFF, 0xFF);
+            : fluent::TextOnAccentFillColorDisabled;
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> checkBrush;
         dc->CreateSolidColorBrush(Colors::ToD2DColor(checkColor), checkBrush.GetAddressOf());

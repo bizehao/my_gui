@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <functional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -49,8 +50,13 @@ namespace gui
         /// 传任一层的根，返回同一窗口的 { 内容根, 覆盖层 }，让调试窗口把两棵树都画出来。
         std::pair<Control *, Control *> ResolveInspectedRoots(Control *root) const;
         /// 调试检视窗口的「热重载」按钮回调：宿主在这里重新读取界面描述文件并重建界面。
-        /// 传空函数对象可清除。窗口尚未创建时先记下，创建时自动接上。
+        /// 传空函数对象可清除，清除后回落到 ReloadMarkup() 的默认行为。
+        /// 窗口尚未创建时先记下，创建时自动接上。
         void SetMarkupReloadHandler(std::function<void()> handler);
+        /// 默认热重载：重新解析所有用 gui::markup::LoadFile 加载的界面文件，
+        /// 就地把属性刷到现有控件上（控件身份不变，事件与代码自建的子控件都保留）。
+        /// 返回首个失败信息，空 = 全部成功。
+        static std::wstring ReloadMarkup();
         /// 进入消息循环，直到所有顶级窗口销毁或显式 Quit。
         /// 返回退出码（PostQuitMessage 的 wParam）。
         int Run();

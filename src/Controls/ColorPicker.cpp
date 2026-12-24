@@ -154,7 +154,7 @@ namespace gui
         MinWidth(DimensionValue::Point(fluent::ColorPickerMinWidth));
         MinHeight(DimensionValue::Point(fluent::ColorPickerMinHeight));
         BorderThickness(fluent::ControlBorderThickness);
-        CornerRadius(fluent::ControlCornerRadius);
+        CornerRadius(fluent::ColorPickerCornerRadius);
         Padding(gui::LengthThickness::All(gui::LengthValue::Point(fluent::ColorPickerPadding)));
         Style(fluent::ColorPickerStyle());
         SyncHsvFromColor();
@@ -379,10 +379,11 @@ namespace gui
             return;
         }
 
-        const float radius = fluent::ColorPickerCornerRadius;
-        const D2D1_ROUNDED_RECT spectrumRect{ ToD2DRect(layout.spectrum), radius, radius };
-        const D2D1_ROUNDED_RECT hueRect{ ToD2DRect(layout.hue), radius, radius };
-        const D2D1_ROUNDED_RECT alphaRect{ ToD2DRect(layout.alpha), radius, radius };
+        const float spectrumRadius = fluent::ColorPickerSpectrumCornerRadius;
+        const float barRadius = fluent::ColorPickerBarCornerRadius;
+        const D2D1_ROUNDED_RECT spectrumRect{ ToD2DRect(layout.spectrum), spectrumRadius, spectrumRadius };
+        const D2D1_ROUNDED_RECT hueRect{ ToD2DRect(layout.hue), barRadius, barRadius };
+        const D2D1_ROUNDED_RECT alphaRect{ ToD2DRect(layout.alpha), barRadius, barRadius };
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> borderBrush;
         draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::ColorPickerBorderColor),
@@ -509,9 +510,15 @@ namespace gui
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> whiteBrush;
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> outlineBrush;
+        Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> barFillBrush;
+        Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> barBorderBrush;
         draw->CreateSolidColorBrush(Colors::ToD2DColor(Colors::White()), whiteBrush.GetAddressOf());
         draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::ColorPickerThumbOutline),
             outlineBrush.GetAddressOf());
+        draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::ColorPickerBarThumbFill),
+            barFillBrush.GetAddressOf());
+        draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::ColorPickerBarThumbBorder),
+            barBorderBrush.GetAddressOf());
 
         // 色域：白色内圈 + 深色外圈，任何底色下都能看清
         // 中心按半径内缩，拖到边缘时标记也完整显示，不会被绘制表面裁掉
@@ -530,7 +537,7 @@ namespace gui
         draw->DrawEllipse(outer, outlineBrush.Get(), 1.5f);
         draw->DrawEllipse(inner, whiteBrush.Get(), 2.0f);
 
-        // 滑条：横向胶囊标记，两端内缩避免描边被裁掉
+        // 滑条：横向胶囊标记（白底 + 1px 中性描边），两端内缩避免描边被裁掉
         const float halfThickness = fluent::ColorPickerBarThumbThickness * 0.5f;
         const auto drawBarThumb = [&](const Rect &bar, float t)
         {
@@ -541,8 +548,9 @@ namespace gui
                 D2D1::RectF(bar.X - 2.0f, centerY - halfThickness,
                     bar.X + bar.Width + 2.0f, centerY + halfThickness),
                 halfThickness, halfThickness };
-            draw->FillRoundedRectangle(thumb, whiteBrush.Get());
-            draw->DrawRoundedRectangle(thumb, outlineBrush.Get(), 1.0f);
+            draw->FillRoundedRectangle(thumb, barFillBrush.Get());
+            draw->DrawRoundedRectangle(thumb, barBorderBrush.Get(),
+                fluent::ColorPickerBarThumbBorderThickness);
         };
 
         drawBarThumb(layout.hue, m_hue / 360.0f);
@@ -555,8 +563,7 @@ namespace gui
         if (!IsEnabled())
         {
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> disabledBrush;
-            draw->CreateSolidColorBrush(
-                Colors::ToD2DColor(Colors::FromArgb(0x66, 0xFF, 0xFF, 0xFF)),
+            draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::ColorPickerDisabledOverlay),
                 disabledBrush.GetAddressOf());
             draw->FillRectangle(D2D1::RectF(0.0f, 0.0f, content.Width, content.Height),
                 disabledBrush.Get());

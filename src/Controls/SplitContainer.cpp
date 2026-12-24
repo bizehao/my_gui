@@ -6,6 +6,7 @@
 #include <winrt/Windows.UI.Composition.h>
 
 #include "gui/Util/Colors.h"
+#include "gui/Theme/Fluent.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,23 +15,24 @@ namespace gui
 {
 	namespace
 	{
-		// 分隔条外观：静止是一条细线，悬停 / 拖动时加粗变深
-		constexpr float kRestThickness = 1.0f;
-		constexpr float kActiveThickness = 4.0f;
-		/// 命中容差（DIP）：即使静止时只有 1px，也留出足够的抓取区域
-		constexpr float kHitSlop = 4.0f;
+		/// 分隔条粗细：常态 1px 细线，悬停 / 拖动加粗到 2px（见 Fluent.h）
+		float SplitterThickness(bool dragging, bool hovered)
+		{
+			if (dragging)
+			{
+				return fluent::SplitterThicknessPressed;
+			}
+			return hovered ? fluent::SplitterThicknessPointerOver : fluent::SplitterThickness;
+		}
 
+		/// 分隔条配色：常态描边色，悬停较强描边色，拖动使用强调色
 		Color SplitterColor(bool dragging, bool hovered)
 		{
 			if (dragging)
 			{
-				return Color{ 0x59, 0x00, 0x00, 0x00 };
+				return fluent::SplitterFillPressed;
 			}
-			if (hovered)
-			{
-				return Color{ 0x33, 0x00, 0x00, 0x00 };
-			}
-			return Color{ 0x14, 0x00, 0x00, 0x00 };
+			return hovered ? fluent::SplitterFillPointerOver : fluent::SplitterFill;
 		}
 	} // namespace
 
@@ -297,7 +299,7 @@ namespace gui
 		const Size content = ContentSize();
 		const float originX = DipToPx(m_contentBounds.X, scale);
 		const float originY = DipToPx(m_contentBounds.Y, scale);
-		const float thickness = (m_dragging || m_hoverSplitter) ? kActiveThickness : kRestThickness;
+		const float thickness = SplitterThickness(m_dragging, m_hoverSplitter);
 
 		m_splitterBrush.Color(SplitterColor(m_dragging, m_hoverSplitter));
 		m_splitterVisual.Size({ static_cast<float>(ActualWidth()) * scale,
@@ -327,7 +329,7 @@ namespace gui
 	{
 		const float main = IsHorizontal() ? local.X : local.Y;
 		const float center = ContentOriginMain() + m_splitOffset;
-		const float half = std::max(m_splitterWidth * 0.5f, kHitSlop);
+		const float half = std::max(m_splitterWidth * 0.5f, fluent::SplitterHitSize * 0.5f);
 		return std::abs(main - center) <= half;
 	}
 

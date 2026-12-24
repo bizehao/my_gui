@@ -23,7 +23,7 @@ namespace gui
         int durationMs = 5000;          ///< 自动隐藏时间；0 表示一直显示
         float offsetX = 12.0f;          ///< 相对指针的横向偏移（DIP）
         float offsetY = 20.0f;          ///< 相对指针的纵向偏移（DIP）
-        float maxWidth = 320.0f;        ///< 最大宽度（DIP），超出后折行
+        float maxWidth = fluent::ToolTipMaxWidth; ///< 最大宽度（DIP），超出后折行
     };
 
     /// 控件 tooltip 附加属性（侧表实现）。

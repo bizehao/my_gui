@@ -1,6 +1,6 @@
 # Kit 玻璃控件
 
-运行 `TestGlass` 可以切换晨光和暮色背景、调整卡片的折射与磨砂强度，并试用输入框、复选框、单选框和步进器的玻璃外观。构建沿用工程的 MSVC 与 Windows SDK，CMake 调用 SDK 的 `fxc` 将着色器编入静态库。部署时无需携带 HLSL 源文件。
+用 `TestKit` 可以验证玻璃控件的离屏绘制与交互。构建沿用工程的 MSVC 与 Windows SDK，CMake 调用 SDK 的 `fxc` 将着色器编入静态库。部署时无需携带 HLSL 源文件。
 
 玻璃版控件使用独立类型。`GlassButton`、`GlassCard`、`GlassSlider`、`GlassSwitch`、`GlassCheckBox`、`GlassRadioButton`、`GlassTextBox` 和 `GlassStepper` 复用常规控件的布局与输入逻辑，玻璃材质和合成资源由 Kit 管理器维护。背景由玻璃层替换，控件自身的文案、标记与数值仍按原逻辑绘制在玻璃之上。
 
@@ -56,8 +56,8 @@ auto material = GlassMaterial().Blur(6).Refraction(.85f)
 在已配置的 VS 开发环境中运行以下命令。
 
 ```powershell
-cmake --build out/build/x64-debug --target TestKit TestGlass
+cmake --build out/build/x64-debug --target TestKit
 ctest --test-dir out/build/x64-debug -R Kit --output-on-failure
 ```
 
-`KitGlass` 检查 GPU 离屏像素、交互、DPI 和重新挂载。`KitGallery` 在隐藏窗口里加载示例并验证材质更新。
+`KitGlass` 检查 GPU 离屏像素、交互、DPI 和重新挂载。

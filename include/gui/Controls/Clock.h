@@ -59,10 +59,12 @@ namespace gui
         void StopTimer();
 
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
-        Color m_dialColor{ 0xFF, 0xFC, 0xFC, 0xFC };
-        Color m_tickColor{ 0xFF, 0x44, 0x44, 0x44 };
-        Color m_handColor{ 0xFF, 0x22, 0x22, 0x22 };
-        Color m_secondHandColor{ 0xFF, 0xE5, 0x39, 0x35 };
+        /// 默认配色取自 Fluent（Card / TextFillColorPrimary / Accent），构造时写入
+        Color m_dialColor{};
+        Color m_dialStrokeColor{};
+        Color m_tickColor{};
+        Color m_handColor{};
+        Color m_secondHandColor{};
         bool m_showSecondHand{ true };
         uint32_t m_intervalMs{ 200 };
         DispatcherTimer m_timer;

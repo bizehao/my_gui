@@ -1,6 +1,7 @@
 #include "gui/Controls/Clock.h"
 
 #include "gui/Rendering/D2D.h"
+#include "gui/Theme/Fluent.h"
 #include "gui/Util/Colors.h"
 
 #include <windows.h>
@@ -22,9 +23,16 @@ namespace gui
 
     Clock::Clock()
     {
+        // 默认取 Fluent 的卡片 / 正文色 / 强调色；调用方 setter 会整体覆盖
+        m_dialColor = fluent::ClockDialFill;
+        m_dialStrokeColor = fluent::ClockDialStroke;
+        m_tickColor = fluent::ClockTickFill;
+        m_handColor = fluent::ClockHandFill;
+        m_secondHandColor = fluent::ClockSecondHandFill;
+
         // 默认 180x180 的正方形表盘；调用方可用 Size/Width/Height 覆盖
-        Width(DimensionValue::Point(180.0f));
-        Height(DimensionValue::Point(180.0f));
+        Width(DimensionValue::Point(fluent::ClockDefaultSize));
+        Height(DimensionValue::Point(fluent::ClockDefaultSize));
     }
 
     Clock::~Clock()
@@ -130,7 +138,7 @@ namespace gui
         float side = std::min(availableSize.Width, availableSize.Height);
         if (!std::isfinite(side) || !(side > 0.0f))
         {
-            side = 180.0f;  // 约束未知时给默认尺寸
+            side = fluent::ClockDefaultSize; // 约束未知时给默认尺寸
         }
         return Size{ side, side };
     }
@@ -157,7 +165,8 @@ namespace gui
 
         const float cx = widthDip * 0.5f;
         const float cy = heightDip * 0.5f;
-        const float r = std::min(cx, cy) - 2.0f;  // 留 2px 给外圈
+        // 留出外圈描边的空间，避免被绘制表面裁掉
+        const float r = std::min(cx, cy) - fluent::ClockDialInset;
         if (r <= 0.0f)
         {
             return;
@@ -166,13 +175,14 @@ namespace gui
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
         ctx->CreateSolidColorBrush(Colors::ToD2DColor(m_dialColor), brush.GetAddressOf());
 
-        // 表盘 + 外圈
+        // 表盘 + 外圈（1px 卡片描边）
         const D2D1_ELLIPSE dial = D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r);
         ctx->FillEllipse(dial, brush.Get());
-        brush->SetColor(Colors::ToD2DColor(m_tickColor));
-        ctx->DrawEllipse(dial, brush.Get(), std::max(2.0f, r * 0.03f));
+        brush->SetColor(Colors::ToD2DColor(m_dialStrokeColor));
+        ctx->DrawEllipse(dial, brush.Get(), fluent::ClockDialStrokeThickness);
 
         // 刻度：60 根，整点 5 根加长加粗
+        brush->SetColor(Colors::ToD2DColor(m_tickColor));
         for (int i = 0; i < 60; ++i)
         {
             const float angle = static_cast<float>(i) * 6.0f * kPi / 180.0f;

@@ -251,7 +251,7 @@ namespace gui
         switch (m_placement)
         {
         case PopupPlacement::Bottom:
-            x = anchor.X + (anchor.Width - width) * 0.5f;
+            x = anchor.X + (anchor.Width - width) * 0.5f + m_offset.X;
             y = anchor.Y + anchor.Height + m_offset.Y;
             // 下方放不下翻到上方
             if (y + height > clientSize.Height - margin)
@@ -261,7 +261,7 @@ namespace gui
             break;
 
         case PopupPlacement::Top:
-            x = anchor.X + (anchor.Width - width) * 0.5f;
+            x = anchor.X + (anchor.Width - width) * 0.5f + m_offset.X;
             y = anchor.Y - m_offset.Y - height;
             if (y < margin)
             {
@@ -276,6 +276,9 @@ namespace gui
             {
                 x = anchor.X - m_offset.X - width;
             }
+            // 垂直方向只夹取不翻转：菜单类内容比可用高度还高时翻上去同样放不下，
+            // 贴住上下边界更稳，也避免子菜单跑出窗口
+            y = std::clamp(y, margin, std::max(margin, clientSize.Height - height - margin));
             break;
 
         case PopupPlacement::Left:
@@ -285,6 +288,7 @@ namespace gui
             {
                 x = anchor.X + anchor.Width + m_offset.X;
             }
+            y = std::clamp(y, margin, std::max(margin, clientSize.Height - height - margin));
             break;
 
         case PopupPlacement::Center:

@@ -62,7 +62,8 @@ namespace gui
             gui::LengthValue::Point(fluent::ButtonPadding.Bottom) });
         BorderThickness(fluent::ControlBorderThickness);
         CornerRadius(fluent::ControlCornerRadius);
-        MinWidth(DimensionValue::Point(fluent::ControlMinWidth));
+        // WinUI 的 Button 默认 MinWidth 为 0：宽度完全由内边距 + 文案决定
+        MinWidth(DimensionValue::Auto());
         MinHeight(DimensionValue::Point(fluent::ControlMinHeight));
         ApplyFluentStyle();
     }
@@ -101,6 +102,13 @@ namespace gui
         {
             InvalidateRender();
         }
+    }
+
+    HCURSOR Button::CursorOverride(Point pointInRoot) const
+    {
+        (void)pointInRoot;
+        // WinUI 的按钮悬停即显示手型光标；禁用时不指定，交回系统默认
+        return IsEnabled() ? ::LoadCursorW(nullptr, IDC_HAND) : nullptr;
     }
 
     Button::~Button() = default;

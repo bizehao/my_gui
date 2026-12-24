@@ -67,7 +67,8 @@ namespace gui
 
     SelectableControl::SelectableControl()
     {
-        MinHeight(DimensionValue::Point(fluent::CheckGlyphSize));
+        // 整行最小高度 32：标记 20 居中，文案 14
+        MinHeight(DimensionValue::Point(fluent::CheckControlMinHeight));
     }
 
     SelectableControl::~SelectableControl() = default;

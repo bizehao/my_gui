@@ -399,8 +399,10 @@ namespace music
             window.Timer([this](UINT id) { if (id == TickTimer) Tick(); });
             ::SetTimer(window.Handle(), TickTimer, 33, nullptr);
 
-            // 调试检视窗口工具条的「热重载」按钮：宿主重新读界面描述文件并重建界面。
-            // App 会把回调转发给调试窗口，窗口晚于这里创建也能接上。
+            // 调试检视窗口工具条的「热重载」按钮：本示例需要整树重建（分栏容器
+            // 要重新接管 Stage / Queue，自绘控件要重新挂进占位容器），所以注册
+            // 自己的回调覆盖 gui::markup 的默认实现。普通 XML 界面不用注册，
+            // 库会按属性对账就地刷新（见 gui::markup::ReloadAll）。
             gui::App::Get().SetMarkupReloadHandler([this] { Reload(); });
         }
 

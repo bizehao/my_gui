@@ -60,7 +60,7 @@ namespace gui
         }
         if (options.maxWidth <= 0.0f)
         {
-            options.maxWidth = 320.0f;
+            options.maxWidth = fluent::ToolTipMaxWidth;
         }
 
         PruneExpired();

@@ -84,6 +84,9 @@ namespace gui
         bool HasIntrinsicSize() const noexcept override { return true; }
         void RenderOverride() override;
 
+        /// 悬停时显示手型光标（与 WinUI 的 Button 一致）
+        HCURSOR CursorOverride(Point pointInRoot) const override;
+
         void OnPseudoClassChanged(PseudoClass value, bool on) override;
 
         void OnPointerPressed(PointerArgs &args) override;

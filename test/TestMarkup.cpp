@@ -17,6 +17,7 @@
 
 #include <cstdio>
 #include <crtdbg.h>
+#include <fstream>
 #include <string>
 
 namespace
@@ -324,7 +325,61 @@ int main()
 		}
 	}
 
-	stage("t6 ok, done");
+	//============================================================
+	// 7. 热重载：重新解析文件，属性就地刷新（控件身份不变）
+	//============================================================
+	stage("t6 ok, t7 begin");
+	{
+		const std::wstring path = ExeDir() + L"\\ReloadSample.xml";
+		const auto writeFile = [&path](const std::wstring &xml)
+		{
+			std::ofstream out(path, std::ios::binary | std::ios::trunc);
+			const std::string bytes = Narrow(xml);
+			out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+		};
+
+		writeFile(L"<Panel Name=\"Hot\" RowGap=\"4\">"
+				  L"<TextBlock Name=\"T\" FontSize=\"12\">第一版</TextBlock>"
+				  L"<Button Name=\"B\">确定</Button>"
+				  L"</Panel>");
+		auto doc = mu::LoadFile(path); // LoadFile 自动登记来源，之后可直接 ReloadAll
+		auto *panel = static_cast<Panel *>(doc.root.get());
+		Control *title = doc.Find(L"T");
+		Check(panel && panel->RowGap() == 4.f, "reload: initial RowGap");
+		Check(panel && panel->Children().size() == 2, "reload: initial children");
+
+		// 改文件：改值 + 改文本 + 新加属性 + 去掉 FontSize（属性删除要恢复默认）+ 新增一个元素
+		writeFile(L"<Panel Name=\"Hot\" RowGap=\"9\" CornerRadius=\"6\">"
+				  L"<TextBlock Name=\"T\">第二版</TextBlock>"
+				  L"<Button Name=\"B\">确定</Button>"
+				  L"<TextBlock Name=\"Extra\">新增</TextBlock>"
+				  L"</Panel>");
+		const auto report = mu::ReloadAll();
+		Check(report.error.empty(), "reload: no error");
+		Check(report.documents == 1, "reload: one document reloaded");
+		Check(report.skipped == 1, "reload: new element skipped");
+		Check(doc.Find(L"T") == title, "reload: control identity kept");
+		if (auto *block = dynamic_cast<TextBlock *>(title))
+		{
+			Check(block->Text() == L"第二版", "reload: text refreshed");
+			Check(block->FontSize() == 14.f, "reload: removed attribute back to default");
+		}
+		Check(panel && panel->RowGap() == 9.f, "reload: RowGap refreshed");
+		Check(panel && panel->CornerRadius() == 6.f, "reload: new attribute applied");
+		Check(panel && panel->Children().size() == 2, "reload: no element appended");
+
+		// 写坏文件：报错，但现有界面保持原样
+		writeFile(L"<Panel><Foo/></Panel>");
+		const auto failed = mu::ReloadAll();
+		Check(!failed.error.empty(), "reload: unknown element reported");
+		Check(panel && panel->RowGap() == 9.f && panel->Children().size() == 2,
+			  "reload: live tree untouched on error");
+		Check(!mu::Reload(nullptr).error.empty(), "reload: unregistered root reported");
+
+		::DeleteFileW(path.c_str());
+	}
+
+	stage("t7 ok, done");
 	std::printf("TestMarkup: %d/%d passed\n", g_total - g_failed, g_total);
 	std::fflush(stdout);
 	return g_failed == 0 ? 0 : 1;

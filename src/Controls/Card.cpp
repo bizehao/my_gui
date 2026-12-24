@@ -1,5 +1,7 @@
 #include "gui/Controls/Card.h"
 
+#include "gui/Theme/Fluent.h"
+
 // IVector<T>::Append 的定义在 Collections.h 里；Composition 头只带了声明。
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.Numerics.h>
@@ -19,6 +21,13 @@ namespace gui
     {
         YGNodeStyleSetFlexDirection(YogaNode(), YGFlexDirectionRow);
         YGNodeStyleSetAlignItems(YogaNode(), YGAlignStretch);
+
+        // 默认外观取自 Fluent 的卡片资源（gui/Theme/Fluent.h）：
+        // 半透明白底 + 1px 细描边 + 8 圆角；内边距按内容自适应，不做默认设定。
+        // 调用方显式设置的样式 / 圆角 / 描边会整体覆盖这里的默认值。
+        Style(fluent::CardStyle());
+        BorderThickness(fluent::CardBorderThickness);
+        CornerRadius(fluent::CardCornerRadius);
     }
 
     Card::~Card()

@@ -4,6 +4,7 @@
 #include "gui/Core/App.h"
 #include "gui/Core/Panel.h"
 #include "gui/Controls/Popup.h"
+#include "gui/Controls/ContextMenu.h"
 #include "gui/Controls/ToolTip.h"
 #include <windows.ui.composition.interop.h>
 #include "gui/Rendering/D2D.h"
@@ -110,6 +111,7 @@ namespace gui
 
 		// 浮层里的 tooltip 由 overlay Panel 持有，先断开引用再释放根面板
 		m_toolTipView.reset();
+		m_contextMenu.reset();
 		m_overlayPanel = nullptr;
 		m_panel = nullptr;
 	}
@@ -159,7 +161,7 @@ namespace gui
 
 		m_rootVisual = m_compositor.CreateSpriteVisual();
 		m_rootVisual.RelativeSizeAdjustment({ 1.0f, 1.0f });
-		m_rootVisual.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0xFF, 0xFF, 0xFF, 0xFF }));
+		m_rootVisual.Brush(m_compositor.CreateColorBrush(winrt::Windows::UI::Color{ 0x00, 0xFF, 0xFF, 0xFF }));
 		m_winTarget.Root(m_rootVisual);
 
 		// 背景层：默认铺不透明白，垫在根 Panel 之下（无 Acrylic 时的窗口底色）。
@@ -311,6 +313,9 @@ namespace gui
 		{
 			HideToolTip();
 		}
+
+		// 右键菜单注册项同样存的是裸指针：被摘子树里的条目一并清掉
+		ContextMenu::Forget(control);
 
 		// popup 的锚点被摘下：定位依赖锚点，必须立即关闭（先收集再关，避免遍历中改容器）
 		if (!m_popups.empty())
@@ -702,6 +707,8 @@ namespace gui
 		m_toolTipTarget = nullptr;
 		m_toolTipHoverTarget = nullptr;
 		m_toolTipVisible = false;
+		// 右键菜单已随 CloseAllPopups 关闭，这里只释放宿主持有的那份引用
+		m_contextMenu.reset();
 
 		if (m_panel)
 		{
@@ -994,6 +1001,49 @@ namespace gui
 				}
 			}
 			// DismissMode 不允许关闭（例如常驻面板）：按普通点击继续往下走
+		}
+
+		// 右键：命中控件（或祖先）注册了右键菜单时，就地打开浮层菜单并吞掉这次按下
+		// —— 控件不该同时收到右键按下（不设按下目标、不抓捕获、不派发）
+		if (right && mainHit)
+		{
+			if (const std::vector<ContextMenuItem> *items = ContextMenu::Find(*mainHit))
+			{
+				// 关掉上一次打开的右键菜单
+				if (m_contextMenu)
+				{
+					const std::shared_ptr<Popup> previous = std::move(m_contextMenu);
+					m_contextMenu.reset();
+					previous->Close();
+				}
+
+				auto popup = std::make_shared<Popup>();
+				// 弱引用：菜单内容持有 onClose，直接捕获 popup 会形成 shared_ptr 环
+				std::weak_ptr<Popup> weakPopup = popup;
+				auto menu = std::make_shared<ContextMenuView>(*items, [weakPopup]
+				{
+					if (const auto owner = weakPopup.lock())
+					{
+						owner->Close();
+					}
+				});
+				// 菜单宽度由视图按最长一项算好；Bottom 是水平居中对齐锚点矩形，
+				// 锚点又是零宽矩形，所以右移半个菜单宽，让菜单左上角正好落在光标处
+				const DimensionValue menuWidth = menu->Width();
+				const float anchorShift =
+					(menuWidth.IsAuto() || menuWidth.IsPercent()) ? 0.0f : menuWidth.Value() * 0.5f;
+				popup->Content(menu);
+				popup->Placement(PopupPlacement::Bottom);
+				popup->Offset(anchorShift, 0.0f);
+				popup->DismissMode(PopupDismissMode::Default);
+				// 以点击点为锚（零尺寸矩形）：Bottom + 零偏移 → 菜单贴着点击点下方展开
+				if (popup->OpenAt(*mainHit,
+					Rect{ args.PositionInRoot.X, args.PositionInRoot.Y, 0.0f, 0.0f }))
+				{
+					m_contextMenu = popup;
+				}
+				return;
+			}
 		}
 
 		DispatchPointerDown(mainHit, args);

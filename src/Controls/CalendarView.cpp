@@ -412,7 +412,7 @@ namespace gui
             wchar_t buffer[32]{};
             swprintf_s(buffer, L"%d年%d月", m_year, m_month);
             brush->SetColor(Colors::ToD2DColor(enabled
-                ? fluent::TextFillColorPrimary : fluent::TextFillColorDisabled));
+                ? fluent::CalendarHeaderForeground : fluent::CalendarHeaderForegroundDisabled));
             DrawTextIn(draw.Context(), titleFormat.Get(), buffer, layout.title, brush.Get());
         }
 
@@ -420,7 +420,7 @@ namespace gui
 
         auto weekdayFormat = MakeTextFormat(fluent::CalendarFontSize,
             DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        brush->SetColor(Colors::ToD2DColor(fluent::TextFillColorSecondary));
+        brush->SetColor(Colors::ToD2DColor(fluent::CalendarWeekdayForeground));
         for (int column = 0; column < 7; ++column)
         {
             const int label = (m_firstDayOfWeek + column) % 7;
@@ -432,7 +432,6 @@ namespace gui
 
         //==================== 左右翻月按钮 ====================
 
-        const float navStroke = 1.4f;
         const auto drawNav = [&](const Rect& rect, bool pointLeft, bool interactive)
         {
             const Part part = pointLeft ? Part::PrevMonth : Part::NextMonth;
@@ -442,18 +441,18 @@ namespace gui
 
             if (interactive && m_pressedPart == part)
             {
-                brush->SetColor(Colors::ToD2DColor(fluent::ControlAltFillColorTertiary));
+                brush->SetColor(Colors::ToD2DColor(fluent::CalendarNavFillPressed));
                 draw->FillEllipse(circle, brush.Get());
             }
             else if (interactive && m_hoverPart == part)
             {
-                brush->SetColor(Colors::ToD2DColor(fluent::ControlAltFillColorSecondary));
+                brush->SetColor(Colors::ToD2DColor(fluent::CalendarNavFillPointerOver));
                 draw->FillEllipse(circle, brush.Get());
             }
 
-            brush->SetColor(Colors::ToD2DColor(interactive && enabled
-                ? fluent::TextFillColorPrimary : fluent::TextFillColorDisabled));
-            DrawChevron(draw.Context(), rect, pointLeft, brush.Get(), navStroke);
+            brush->SetColor(Colors::ToD2DColor(interactive
+                ? fluent::CalendarNavForeground : fluent::CalendarNavForegroundDisabled));
+            DrawChevron(draw.Context(), rect, pointLeft, brush.Get(), fluent::CalendarNavGlyphStroke);
         };
 
         const bool prevEnabled = enabled && (!m_minDate.has_value()
@@ -472,72 +471,103 @@ namespace gui
         const Date today = Date::Today();
         const int daysInMonth = Date{ m_year, m_month, 1 }.DaysInMonth();
         const int leading = LeadingBlanks();
+        // 相邻月份的补位日期只做展示（灰字、不可选），与 WinUI 的月历一致
+        const int daysInPrevMonth = Date{ m_year, m_month, 1 }.AddMonths(-1).DaysInMonth();
+        const int daysInNextMonth = Date{ m_year, m_month, 1 }.AddMonths(1).DaysInMonth();
+        const float circleRadius = fluent::CalendarDayCircleDiameter * 0.5f;
 
         for (int row = 0; row < 6; ++row)
         {
             for (int column = 0; column < 7; ++column)
             {
                 const int day = row * 7 + column - leading + 1;
-                if (day < 1 || day > daysInMonth)
+                int label = 0;
+                bool currentMonth = false;
+                if (day >= 1 && day <= daysInMonth)
                 {
-                    continue;
+                    label = day;
+                    currentMonth = true;
+                }
+                else if (day < 1)
+                {
+                    label = daysInPrevMonth + day; // 上月补位
+                    if (label < 1)
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    label = day - daysInMonth; // 下月补位
+                    if (label > daysInNextMonth)
+                    {
+                        continue;
+                    }
                 }
 
                 const Rect cell{ layout.gridX + column * layout.cellWidth,
                     layout.gridY + row * layout.cellHeight,
                     layout.cellWidth, layout.cellHeight };
-                const float radius = std::min(cell.Width, cell.Height) * 0.5f - 2.0f;
-                if (radius <= 0.0f)
+                if (cell.Width <= 0.0f || cell.Height <= 0.0f)
                 {
                     continue;
                 }
 
+                const D2D1_ROUNDED_RECT cellFill{ ToD2DRect(cell),
+                    fluent::CalendarDayCornerRadius, fluent::CalendarDayCornerRadius };
                 const D2D1_ELLIPSE circle{ D2D1::Point2F(
-                    cell.X + cell.Width * 0.5f, cell.Y + cell.Height * 0.5f), radius, radius };
+                    cell.X + cell.Width * 0.5f, cell.Y + cell.Height * 0.5f), circleRadius, circleRadius };
 
-                const bool isSelected = selected.has_value()
+                const bool isSelected = currentMonth && selected.has_value()
                     && selected->Year == m_year && selected->Month == m_month && selected->Day == day;
-                const bool isToday = today.Year == m_year && today.Month == m_month && today.Day == day;
-                const bool isHovered = enabled && m_hoverPart == Part::Day && m_hoverDay == day;
-                const bool isPressed = enabled && m_pressedPart == Part::Day && m_pressedDay == day;
-                const bool selectable = enabled && IsDaySelectable(day);
+                const bool isToday = currentMonth && today.Year == m_year && today.Month == m_month
+                    && today.Day == day;
+                const bool isHovered = currentMonth && enabled && m_hoverPart == Part::Day && m_hoverDay == day;
+                const bool isPressed = currentMonth && enabled && m_pressedPart == Part::Day && m_pressedDay == day;
+                const bool selectable = currentMonth && enabled && IsDaySelectable(day);
+
+                // 悬停 / 按下的整格圆角底，选中态改用强调色圆形
+                if (isPressed && selectable)
+                {
+                    brush->SetColor(Colors::ToD2DColor(fluent::CalendarDayFillPressed));
+                    draw->FillRoundedRectangle(cellFill, brush.Get());
+                }
+                else if (isHovered && selectable)
+                {
+                    brush->SetColor(Colors::ToD2DColor(fluent::CalendarDayFillPointerOver));
+                    draw->FillRoundedRectangle(cellFill, brush.Get());
+                }
 
                 if (isSelected)
                 {
                     brush->SetColor(Colors::ToD2DColor(enabled
-                        ? fluent::AccentFillColorDefault : fluent::AccentFillColorDisabled));
-                    draw->FillEllipse(circle, brush.Get());
-                }
-                else if (isPressed)
-                {
-                    brush->SetColor(Colors::ToD2DColor(fluent::ControlAltFillColorTertiary));
-                    draw->FillEllipse(circle, brush.Get());
-                }
-                else if (isHovered)
-                {
-                    brush->SetColor(Colors::ToD2DColor(fluent::ControlAltFillColorSecondary));
+                        ? fluent::CalendarDayFillSelected : fluent::CalendarDayFillSelectedDisabled));
                     draw->FillEllipse(circle, brush.Get());
                 }
                 else if (isToday)
                 {
-                    // 今天：未选中时用强调色细圈标出
+                    // 今天：未选中时用 1px 强调色圆圈标出
                     brush->SetColor(Colors::ToD2DColor(enabled
-                        ? fluent::AccentFillColorDefault : fluent::AccentFillColorDisabled));
-                    draw->DrawEllipse(circle, brush.Get(), 1.0f);
+                        ? fluent::CalendarTodayStroke : fluent::CalendarTodayStrokeDisabled));
+                    draw->DrawEllipse(circle, brush.Get(), fluent::CalendarTodayStrokeThickness);
                 }
 
-                Color textColor = fluent::TextFillColorPrimary;
-                if (isSelected)
+                Color textColor = fluent::CalendarDayForeground;
+                if (!currentMonth)
+                {
+                    textColor = fluent::CalendarDayForegroundOutside;
+                }
+                else if (isSelected)
                 {
                     textColor = enabled
-                        ? fluent::TextOnAccentFillColorPrimary : fluent::TextFillColorDisabled;
+                        ? fluent::CalendarDayForegroundSelected : fluent::CalendarDayForegroundDisabled;
                 }
                 else if (!selectable)
                 {
-                    textColor = fluent::TextFillColorDisabled;
+                    textColor = fluent::CalendarDayForegroundDisabled;
                 }
                 brush->SetColor(Colors::ToD2DColor(textColor));
-                DrawTextIn(draw.Context(), dayFormat.Get(), std::to_wstring(day), cell, brush.Get());
+                DrawTextIn(draw.Context(), dayFormat.Get(), std::to_wstring(label), cell, brush.Get());
             }
         }
     }

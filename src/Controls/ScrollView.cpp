@@ -1,5 +1,7 @@
 #include "gui/Controls/ScrollView.h"
 
+#include "gui/Theme/Fluent.h"
+
 // ShapeVisual.Shapes() 是 IVector，Append 需要集合头
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.Numerics.h>
@@ -20,12 +22,13 @@ namespace gui
 {
 	namespace
 	{
-		constexpr float kBarThicknessRest = 2.0f;  ///< 静止时的细线宽度（WinUI3 为 2px）
-		constexpr float kBarThicknessHover = 6.0f; ///< 悬停 / 拖动时的宽度
-		constexpr float kBarMargin = 3.0f;         ///< 滚动条与视口边缘的距离
-		constexpr float kBarHitWidth = 14.0f;      ///< 滚动条的可点击宽度（比视觉更宽，方便操作）
-		constexpr float kMinThumb = 24.0f;         ///< 滑块最小长度
-		constexpr float kWheelStep = 48.0f;        ///< 一格滚轮滚动的像素
+		/// 滚动条圆角：常态细条用半径 1，悬停 / 拖动（6px）用半径 4（见 Fluent.h）
+		float BarCornerRadius(float thickness) noexcept
+		{
+			return thickness > fluent::ScrollBarThumbThickness
+				? fluent::ScrollBarThumbCornerRadius
+				: fluent::ScrollBarThumbCornerRadiusThin;
+		}
 
 		/// 应用滚动条图元的几何；animate 时把粗细 / 位置 / 圆角做 120ms 的缓出过渡
 		void ApplyBarGeometry(const Compositor& compositor,
@@ -389,12 +392,12 @@ namespace gui
 
 		// 滚动条区域优先由自身接收：否则按下事件会被下面的内容子控件抢走
 		if (VerticalBarMetrics().visible &&
-			local.X >= static_cast<float>(m_bounds.Width) - kBarHitWidth)
+			local.X >= static_cast<float>(m_bounds.Width) - fluent::ScrollBarHitWidth)
 		{
 			return this;
 		}
 		if (HorizontalBarMetrics().visible &&
-			local.Y >= static_cast<float>(m_bounds.Height) - kBarHitWidth)
+			local.Y >= static_cast<float>(m_bounds.Height) - fluent::ScrollBarHitWidth)
 		{
 			return this;
 		}
@@ -420,7 +423,7 @@ namespace gui
 		const Point p = args.Position;
 
 		const BarMetrics v = VerticalBarMetrics();
-		if (v.visible && p.X >= m_viewport.Width - kBarHitWidth)
+		if (v.visible && p.X >= m_viewport.Width - fluent::ScrollBarHitWidth)
 		{
 			ShowBars();
 			StopScrollAnimation();
@@ -445,7 +448,7 @@ namespace gui
 		}
 
 		const BarMetrics h = HorizontalBarMetrics();
-		if (h.visible && p.Y >= m_viewport.Height - kBarHitWidth)
+		if (h.visible && p.Y >= m_viewport.Height - fluent::ScrollBarHitWidth)
 		{
 			ShowBars();
 			StopScrollAnimation();
@@ -536,9 +539,9 @@ namespace gui
 
 		const bool hovered = insideViewport &&
 			((VerticalBarMetrics().visible &&
-				position.X >= m_viewport.Width - kBarHitWidth) ||
+				position.X >= m_viewport.Width - fluent::ScrollBarHitWidth) ||
 				(HorizontalBarMetrics().visible &&
-					position.Y >= m_viewport.Height - kBarHitWidth));
+					position.Y >= m_viewport.Height - fluent::ScrollBarHitWidth));
 
 		if (hovered == m_barHovered)
 		{
@@ -568,11 +571,11 @@ namespace gui
 		// 只有横向能滚时，滚轮直接控制横向；否则走竖向
 		if (CanScrollX() && !CanScrollY())
 		{
-			m_scrollTarget.X += notches * kWheelStep;
+			m_scrollTarget.X += notches * fluent::ScrollViewWheelStep;
 		}
 		else if (CanScrollY())
 		{
-			m_scrollTarget.Y += notches * kWheelStep;
+			m_scrollTarget.Y += notches * fluent::ScrollViewWheelStep;
 		}
 		else
 		{
@@ -626,19 +629,20 @@ namespace gui
 		}
 
 		metrics.visible = true;
-		metrics.trackStart = kBarMargin;
-		metrics.trackLength = std::max(0.0f, m_viewport.Height - kBarMargin * 2.0f);
+		metrics.trackStart = fluent::ScrollBarEdgeMargin;
+		metrics.trackLength = std::max(0.0f, m_viewport.Height - fluent::ScrollBarEdgeMargin * 2.0f);
 
 		// 横向滚动条可见时，给右下角让出空间
 		if (IsBarVisible(false))
 		{
 			metrics.trackLength =
-				std::max(0.0f, metrics.trackLength - (kBarThicknessHover + kBarMargin));
+				std::max(0.0f, metrics.trackLength -
+					(fluent::ScrollBarThumbThicknessPointerOver + fluent::ScrollBarEdgeMargin));
 		}
 
 		const float ratio = m_extent.Height > 0.0f ? m_viewport.Height / m_extent.Height : 1.0f;
 		metrics.thumbLength = std::clamp(metrics.trackLength * ratio,
-			std::min(kMinThumb, metrics.trackLength),
+			std::min(fluent::ScrollBarMinThumbLength, metrics.trackLength),
 			metrics.trackLength);
 
 		const float maxScroll = MaxScrollY();
@@ -657,18 +661,19 @@ namespace gui
 		}
 
 		metrics.visible = true;
-		metrics.trackStart = kBarMargin;
-		metrics.trackLength = std::max(0.0f, m_viewport.Width - kBarMargin * 2.0f);
+		metrics.trackStart = fluent::ScrollBarEdgeMargin;
+		metrics.trackLength = std::max(0.0f, m_viewport.Width - fluent::ScrollBarEdgeMargin * 2.0f);
 
 		if (IsBarVisible(true))
 		{
 			metrics.trackLength =
-				std::max(0.0f, metrics.trackLength - (kBarThicknessHover + kBarMargin));
+				std::max(0.0f, metrics.trackLength -
+					(fluent::ScrollBarThumbThicknessPointerOver + fluent::ScrollBarEdgeMargin));
 		}
 
 		const float ratio = m_extent.Width > 0.0f ? m_viewport.Width / m_extent.Width : 1.0f;
 		metrics.thumbLength = std::clamp(metrics.trackLength * ratio,
-			std::min(kMinThumb, metrics.trackLength),
+			std::min(fluent::ScrollBarMinThumbLength, metrics.trackLength),
 			metrics.trackLength);
 
 		const float maxScroll = MaxScrollX();
@@ -686,8 +691,8 @@ namespace gui
 		}
 
 		auto compositor = m_elementVisual.Compositor();
-		// WinUI3 亮色主题：半透明黑滑块，静止细线、悬停变粗变深
-		const Color thumbColor{ 0x73, 0x00, 0x00, 0x00 };
+		// WinUI 3 亮色主题：ControlStrongFillColorDefault 的中性滑块，静止细线、悬停变粗
+		const Color thumbColor = fluent::ScrollBarThumbFill;
 
 		m_vBarVisual = compositor.CreateShapeVisual();
 		m_vBarGeometry = compositor.CreateRoundedRectangleGeometry();
@@ -721,8 +726,8 @@ namespace gui
 	float ScrollView::BarThickness() const noexcept
 	{
 		// WinUI3：静止时是一条细线，悬停 / 拖动时变粗
-		return (m_barHovered || m_drag != DragTarget::None) ? kBarThicknessHover
-			: kBarThicknessRest;
+		return (m_barHovered || m_drag != DragTarget::None) ? fluent::ScrollBarThumbThicknessPointerOver
+			: fluent::ScrollBarThumbThickness;
 	}
 
 	void ScrollView::UpdateBars()
@@ -739,10 +744,8 @@ namespace gui
 		m_hBarVisual.Size(size);
 
 		const float thickness = BarThickness();
-		const Color color = (m_drag != DragTarget::None)
-			? Color{ 0xB3, 0x00, 0x00, 0x00 }
-			: (m_barHovered ? Color{ 0x8C, 0x00, 0x00, 0x00 }
-		: Color{ 0x73, 0x00, 0x00, 0x00 });
+		// 滑块各状态同色（ControlStrongFillColorDefault），只有粗细 / 圆角变化
+		const Color color = fluent::ScrollBarThumbFill;
 		if (m_vBarBrush)
 		{
 			m_vBarBrush.Color(color);
@@ -763,14 +766,14 @@ namespace gui
 		m_vBarVisual.IsVisible(v.visible);
 		if (v.visible)
 		{
-			const float toX = (m_viewport.Width - kBarMargin - thickness) * scale;
-			const float fromX = (m_viewport.Width - kBarMargin - fromThickness) * scale;
+			const float toX = (m_viewport.Width - fluent::ScrollBarEdgeMargin - thickness) * scale;
+			const float fromX = (m_viewport.Width - fluent::ScrollBarEdgeMargin - fromThickness) * scale;
 			ApplyBarGeometry(compositor, m_vBarGeometry,
 				float2{ fromThickness * scale, v.thumbLength * scale },
 				float2{ thickness * scale, v.thumbLength * scale },
 				float2{ fromX, v.thumbStart * scale },
 				float2{ toX, v.thumbStart * scale },
-				fromThickness * 0.5f * scale, thickness * 0.5f * scale,
+				BarCornerRadius(fromThickness) * scale, BarCornerRadius(thickness) * scale,
 				animate);
 		}
 
@@ -778,14 +781,14 @@ namespace gui
 		m_hBarVisual.IsVisible(h.visible);
 		if (h.visible)
 		{
-			const float toY = (m_viewport.Height - kBarMargin - thickness) * scale;
-			const float fromY = (m_viewport.Height - kBarMargin - fromThickness) * scale;
+			const float toY = (m_viewport.Height - fluent::ScrollBarEdgeMargin - thickness) * scale;
+			const float fromY = (m_viewport.Height - fluent::ScrollBarEdgeMargin - fromThickness) * scale;
 			ApplyBarGeometry(compositor, m_hBarGeometry,
 				float2{ h.thumbLength * scale, fromThickness * scale },
 				float2{ h.thumbLength * scale, thickness * scale },
 				float2{ h.thumbStart * scale, fromY },
 				float2{ h.thumbStart * scale, toY },
-				fromThickness * 0.5f * scale, thickness * 0.5f * scale,
+				BarCornerRadius(fromThickness) * scale, BarCornerRadius(thickness) * scale,
 				animate);
 		}
 	}

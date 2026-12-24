@@ -176,13 +176,13 @@ namespace gui
         }
 
         auto calendar = std::make_shared<CalendarView>();
-        // 浮层默认不带装饰：白底 + 细描边由月历自己提供
+        // 浮层外观沿用 Flyout 通用资源：浅色底 + 1px 浮层描边 + 8 圆角
         gui::ControlStyle style;
         style.normal
             .Background(fluent::PickerFlyoutBackground)
             .BorderColor(fluent::PickerFlyoutBorderColor);
         calendar->Style(style);
-        calendar->BorderThickness(1.0f);
+        calendar->BorderThickness(fluent::PickerFlyoutBorderThickness);
         calendar->CornerRadius(fluent::CalendarFlyoutCornerRadius);
         calendar->MinDate(m_minDate);
         calendar->MaxDate(m_maxDate);
@@ -201,7 +201,7 @@ namespace gui
 
         auto popup = std::make_shared<Popup>();
         popup->Placement(PopupPlacement::Bottom);
-        popup->Offset(0.0f, 4.0f);
+        popup->Offset(0.0f, fluent::PickerFlyoutGap);
         popup->Content(calendar);
 
         m_calendar = std::move(calendar);
@@ -274,7 +274,7 @@ namespace gui
         const float chrome = fluent::PickerTextInset * 2.0f
             + fluent::PickerGlyphSize + fluent::PickerGlyphGap;
         float width = std::max(fluent::PickerMinWidth, textWidth + chrome);
-        float height = std::max(fluent::PickerHeight, textHeight + 12.0f);
+        float height = std::max(fluent::PickerHeight, textHeight + fluent::PickerTextPaddingY * 2.0f);
 
         const Size availableSize = constraints.Available;
         if (availableSize.Width > 0.0f && std::isfinite(availableSize.Width))
@@ -323,14 +323,14 @@ namespace gui
             DWRITE_TEXT_METRICS metrics{};
             m_layout->GetMetrics(&metrics);
 
-            Color textColor = fluent::TextFillColorPrimary;
+            Color textColor = fluent::PickerForeground;
             if (!enabled)
             {
-                textColor = fluent::TextFillColorDisabled;
+                textColor = fluent::PickerForegroundDisabled;
             }
             else if (!hasValue)
             {
-                textColor = fluent::TextFillColorSecondary;
+                textColor = fluent::PickerPlaceholderForeground;
             }
 
             Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> textBrush;
@@ -351,7 +351,8 @@ namespace gui
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glyphBrush;
         draw->CreateSolidColorBrush(Colors::ToD2DColor(enabled
-            ? fluent::TextFillColorSecondary : fluent::TextFillColorDisabled), glyphBrush.GetAddressOf());
+            ? fluent::PickerGlyphForeground : fluent::PickerGlyphForegroundDisabled),
+            glyphBrush.GetAddressOf());
         if (glyphBrush)
         {
             const Rect glyphRect{ content.Width - fluent::PickerTextInset - glyph,

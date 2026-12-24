@@ -292,9 +292,22 @@ namespace gui
 					RebuildTree();
 					RefreshDetails();
 					}),
-				// 热重载：回调里重新读取界面描述文件并重建界面树，随后刷新这里的控件树
+				// 热重载：宿主注册了回调就用宿主的（整树重建），
+				// 否则走库的默认实现：重新解析标记文件、就地把属性刷到现有控件上
+				// （控件身份不变，事件与代码自建的子控件都保留）
 				Button_(L"热重载").FontSize(12).OnClick([this]() {
-					if (m_onReload) m_onReload();
+					if (m_onReload)
+					{
+						m_onReload();
+					}
+					else
+					{
+						if (const std::wstring error = App::ReloadMarkup(); !error.empty())
+						{
+							SetContent(L"热重载失败：" + error);
+							return; // 保留原树，便于对着错误定位
+						}
+					}
 					RebuildTree();
 					RefreshDetails();
 					}),

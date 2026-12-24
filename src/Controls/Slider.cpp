@@ -136,17 +136,12 @@ namespace gui
     double Slider::ValueFromPosition(float localX) const
     {
         const float contentWidth = ContentSize().Width;
-        const float inset = fluent::SliderThumbRadiusActive + 1.0f;
+        const float inset = fluent::SliderThumbRadius + fluent::SliderThumbBorderThickness;
         const float usable = std::max(1.0f, contentWidth - inset * 2.0f);
 
         const float x = localX - m_contentBounds.X - inset;
         const double t = std::clamp(static_cast<double>(x) / static_cast<double>(usable), 0.0, 1.0);
         return m_minimum + t * (m_maximum - m_minimum);
-    }
-
-    bool Slider::IsActiveVisual() const noexcept
-    {
-        return HasPseudoClass(PseudoClass::Pressed) || HasPseudoClass(PseudoClass::PointerOver);
     }
 
     //====================================================================
@@ -190,13 +185,13 @@ namespace gui
         }
 
         const bool enabled = IsEnabled();
-        const bool active = IsActiveVisual();
+        const bool pressed = HasPseudoClass(PseudoClass::Pressed);
 
-        const float inset = fluent::SliderThumbRadiusActive + 1.0f;
+        const float inset = fluent::SliderThumbRadius + fluent::SliderThumbBorderThickness;
         const float left = inset;
         const float right = std::max(left + 1.0f, contentW - inset);
         const float midY = contentH * 0.5f;
-        const float trackRadius = fluent::SliderTrackThickness * 0.5f;
+        const float trackRadius = fluent::SliderTrackCornerRadius;
 
         const float t = static_cast<float>(NormalizedValue());
         const float thumbX = left + (right - left) * t;
@@ -213,6 +208,7 @@ namespace gui
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumbBrush;
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumbBorderBrush;
 
+        // 未填充轨道用较强中性填充，已填充部分用强调色
         const Color trackColor = enabled ? fluent::SliderTrackFill : fluent::SliderTrackFillDisabled;
         const Color valueColor = enabled ? fluent::AccentFillColorDefault : fluent::SliderTrackFillDisabled;
 
@@ -222,31 +218,18 @@ namespace gui
         fillTrack(trackBrush.Get(), left, right, trackRadius);
         fillTrack(valueBrush.Get(), left, thumbX, trackRadius);
 
-        Color thumbColor = fluent::SliderThumbFillDisabled;
-        if (enabled)
-        {
-            if (HasPseudoClass(PseudoClass::Pressed))
-            {
-                thumbColor = fluent::AccentFillColorTertiary;
-            }
-            else if (HasPseudoClass(PseudoClass::PointerOver))
-            {
-                thumbColor = fluent::AccentFillColorSecondary;
-            }
-            else
-            {
-                thumbColor = fluent::AccentFillColorDefault;
-            }
-        }
-
+        const Color thumbColor = enabled ? fluent::SliderThumbFill : fluent::SliderThumbFillDisabled;
         const Color borderColor = enabled ? fluent::SliderThumbBorder : fluent::SliderThumbBorderDisabled;
         draw->CreateSolidColorBrush(Colors::ToD2DColor(thumbColor), thumbBrush.GetAddressOf());
         draw->CreateSolidColorBrush(Colors::ToD2DColor(borderColor), thumbBorderBrush.GetAddressOf());
 
-        const float thumbRadius = (enabled && active) ? fluent::SliderThumbRadiusActive : fluent::SliderThumbRadius;
+        // 滑块常态直径 20，按下时缩到 0.9 倍
+        const float thumbRadius = pressed
+            ? fluent::SliderThumbRadius * fluent::SliderThumbPressedScale
+            : fluent::SliderThumbRadius;
         const D2D1_ELLIPSE thumb{ D2D1_POINT_2F{ thumbX, midY }, thumbRadius, thumbRadius };
         draw->FillEllipse(thumb, thumbBrush.Get());
-        draw->DrawEllipse(thumb, thumbBorderBrush.Get(), 2.0f);
+        draw->DrawEllipse(thumb, thumbBorderBrush.Get(), fluent::SliderThumbBorderThickness);
     }
 
     void Slider::OnPseudoClassChanged(PseudoClass, bool)

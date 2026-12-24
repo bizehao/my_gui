@@ -346,8 +346,8 @@ namespace gui
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> fillBrush;
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glyphBrush;
-        draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::ControlAltFillColorSecondary), fillBrush.GetAddressOf());
-        draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::TextFillColorPrimary), glyphBrush.GetAddressOf());
+        draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::StepperButtonFillPointerOver), fillBrush.GetAddressOf());
+        draw->CreateSolidColorBrush(Colors::ToD2DColor(fluent::StepperGlyphFill), glyphBrush.GetAddressOf());
 
         auto fillPart = [&](Part part, Color color)
         {
@@ -363,13 +363,14 @@ namespace gui
             FillButtonPart(draw.Context(), rect, radius, left, !left, fillBrush.Get());
         };
 
-        if (hover != Part::None)
-        {
-            fillPart(hover, fluent::ControlAltFillColorSecondary);
-        }
+        // 悬停与按下只叠加一次底色：按下优先，避免两种半透明填充叠在一起
         if (pressed != Part::None)
         {
-            fillPart(pressed, fluent::ControlAltFillColorTertiary);
+            fillPart(pressed, fluent::StepperButtonFillPressed);
+        }
+        else if (hover != Part::None)
+        {
+            fillPart(hover, fluent::StepperButtonFillPointerOver);
         }
 
         // 加减号
@@ -378,20 +379,13 @@ namespace gui
         const float minusX = bw * 0.5f;
         const float plusX = contentW - bw * 0.5f;
 
-        auto glyphColor = [&](Part part)
-        {
-            if (!enabled)
-            {
-                return fluent::TextFillColorDisabled;
-            }
-            return pressed == part ? fluent::TextFillColorSecondary : fluent::TextFillColorPrimary;
-        };
+        // 加减号统一用次要文字色（按下时由按钮底色提供反馈）
+        const Color glyphColor = enabled ? fluent::StepperGlyphFill : fluent::StepperGlyphFillDisabled;
 
-        glyphBrush->SetColor(Colors::ToD2DColor(glyphColor(Part::Decrease)));
+        glyphBrush->SetColor(Colors::ToD2DColor(glyphColor));
         draw->DrawLine(D2D1::Point2F(minusX - half, midY), D2D1::Point2F(minusX + half, midY),
             glyphBrush.Get(), fluent::StepperGlyphStroke);
 
-        glyphBrush->SetColor(Colors::ToD2DColor(glyphColor(Part::Increase)));
         draw->DrawLine(D2D1::Point2F(plusX - half, midY), D2D1::Point2F(plusX + half, midY),
             glyphBrush.Get(), fluent::StepperGlyphStroke);
         draw->DrawLine(D2D1::Point2F(plusX, midY - half), D2D1::Point2F(plusX, midY + half),

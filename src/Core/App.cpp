@@ -2,6 +2,7 @@
 #include "gui/Core/Control.h"
 #include "gui/Core/DebugWindow.h"
 #include "gui/Core/Window.h"
+#include "gui/Markup/Markup.h"
 #include <winrt/Windows.System.h>
 #include <DispatcherQueue.h>
 #include "gui/Rendering/D2D.h"
@@ -117,6 +118,13 @@ namespace gui
         {
             m_debugWindow->SetOnReload(m_markupReloadHandler);
         }
+    }
+
+    std::wstring App::ReloadMarkup()
+    {
+        // 库级默认热重载：所有用 gui::markup::LoadFile 加载的界面都会重新解析，
+        // 属性 / 文本就地刷到现有控件上（控件身份不变）。
+        return markup::ReloadAll().error;
     }
 
     void App::UpdateDebugHighlightTarget(Control* target)
