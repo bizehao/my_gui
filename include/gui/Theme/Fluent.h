@@ -23,12 +23,13 @@
 namespace gui::fluent
 {
     //==================== 通用度量 ====================
-    inline constexpr float ControlCornerRadius = 4.0f;
-    inline constexpr float ControlBorderThickness = 1.0f;
-    inline constexpr float ControlMinWidth = 32.0f;
-    inline constexpr float ControlMinHeight = 32.0f;
+    // 公共度量是可变变量：XML（res/Theme/Fluent.xml）可以覆盖，详见 FluentMetricTable。
+    inline float ControlCornerRadius = 4.0f;
+    inline float ControlBorderThickness = 1.0f;
+    inline float ControlMinWidth = 32.0f;
+    inline float ControlMinHeight = 32.0f;
     /// WinUI 默认按钮内边距（ButtonPadding）
-    inline constexpr Thickness ButtonPadding{ 11.0f, 5.0f, 11.0f, 6.0f };
+    inline Thickness ButtonPadding{ 11.0f, 5.0f, 11.0f, 6.0f };
 
     //==================== 颜色令牌表 ====================
     // 全部颜色令牌只在这里登记一次：X(名字, A, R, G, B)，数值是 Fluent 浅色主题的初值。
@@ -217,21 +218,21 @@ namespace gui::fluent
     }
 
     //==================== 浮层通用度量 ====================
-    inline constexpr float FlyoutBorderThickness = ControlBorderThickness;
-    inline constexpr float FlyoutCornerRadius = 8.0f;
+    inline float FlyoutBorderThickness = ControlBorderThickness;
+    inline float FlyoutCornerRadius = 8.0f;
 
     //==================== ToolTip 度量 ====================
-    inline constexpr float ToolTipBorderThickness = FlyoutBorderThickness;
-    inline constexpr float ToolTipCornerRadius = 4.0f;
-    inline constexpr float ToolTipFontSize = 12.0f;
+    inline float ToolTipBorderThickness = FlyoutBorderThickness;
+    inline float ToolTipCornerRadius = 4.0f;
+    inline float ToolTipFontSize = 12.0f;
     /// 内边距比上多留一点：给折行文本留出下沿空间
-    inline constexpr Thickness ToolTipPadding{ 9.0f, 5.0f, 9.0f, 8.0f };
+    inline Thickness ToolTipPadding{ 9.0f, 5.0f, 9.0f, 8.0f };
     /// 最大宽度（DIP），超出后折行
-    inline constexpr float ToolTipMaxWidth = 320.0f;
+    inline float ToolTipMaxWidth = 320.0f;
 
     //==================== Card ====================
-    inline constexpr float CardCornerRadius = 8.0f;
-    inline constexpr float CardBorderThickness = ControlBorderThickness;
+    inline float CardCornerRadius = 8.0f;
+    inline float CardBorderThickness = ControlBorderThickness;
 
     /// 卡片默认外观：半透明白底 + 1px 细描边，内边距留给内容自行决定
     inline ControlStyle CardStyle()
@@ -277,8 +278,8 @@ namespace gui::fluent
     inline constexpr float ContextMenuMinWidth = 160.0f;
     inline constexpr float ContextMenuDefaultMinWidth = 180.0f;
     inline constexpr float ContextMenuMaxWidth = 320.0f;
-    inline constexpr float ContextMenuCornerRadius = FlyoutCornerRadius;
-    inline constexpr float ContextMenuBorderThickness = FlyoutBorderThickness;
+    inline float ContextMenuCornerRadius = FlyoutCornerRadius;
+    inline float ContextMenuBorderThickness = FlyoutBorderThickness;
 
     //==================== Slider ====================
     inline constexpr float SliderTrackThickness = 4.0f;
@@ -294,7 +295,7 @@ namespace gui::fluent
     inline constexpr float SliderHeight = 32.0f;
 
     //==================== TextBlock ====================
-    inline constexpr float TextBlockFontSize = 14.0f;
+    inline float TextBlockFontSize = 14.0f;
 
     //==================== Stepper ====================
     inline constexpr float StepperHeight = 32.0f;
@@ -341,8 +342,8 @@ namespace gui::fluent
     /// 色域与滑条、滑条与滑条之间的间距
     inline constexpr float ColorPickerBarGap = 10.0f;
     /// 容器圆角（浮层卡片风格）与色域 / 滑条圆角
-    inline constexpr float ColorPickerCornerRadius = FlyoutCornerRadius;
-    inline constexpr float ColorPickerSpectrumCornerRadius = ControlCornerRadius;
+    inline float ColorPickerCornerRadius = FlyoutCornerRadius;
+    inline float ColorPickerSpectrumCornerRadius = ControlCornerRadius;
     inline constexpr float ColorPickerBarCornerRadius = 2.0f;
     inline constexpr float ColorPickerPadding = 8.0f;
     inline constexpr float ColorPickerMinWidth = 120.0f;
@@ -351,7 +352,7 @@ namespace gui::fluent
     inline constexpr float ColorPickerThumbRadius = 7.0f;
     /// 滑条上横向标记的高度与描边线宽
     inline constexpr float ColorPickerBarThumbThickness = 4.0f;
-    inline constexpr float ColorPickerBarThumbBorderThickness = ControlBorderThickness;
+    inline float ColorPickerBarThumbBorderThickness = ControlBorderThickness;
     /// 透明度滑条棋盘格边长
     inline constexpr float ColorPickerCheckerSize = 6.0f;
 
@@ -375,13 +376,13 @@ namespace gui::fluent
     /// 默认表盘直径与表盘到控件边界留给外圈的间距
     inline constexpr float ClockDefaultSize = 180.0f;
     inline constexpr float ClockDialInset = 2.0f;
-    inline constexpr float ClockDialStrokeThickness = ControlBorderThickness;
+    inline float ClockDialStrokeThickness = ControlBorderThickness;
 
     //==================== CalendarView ====================
     /// 日期格尺寸（7 列 × 6 行）与悬停 / 按下的整格圆角
     inline constexpr float CalendarCellWidth = 40.0f;
     inline constexpr float CalendarCellHeight = 40.0f;
-    inline constexpr float CalendarDayCornerRadius = ControlCornerRadius;
+    inline float CalendarDayCornerRadius = ControlCornerRadius;
     /// 今日描边圆 / 选中实心圆的直径
     inline constexpr float CalendarDayCircleDiameter = 24.0f;
     inline constexpr float CalendarTodayStrokeThickness = 1.0f;
@@ -396,24 +397,24 @@ namespace gui::fluent
     inline constexpr float CalendarNavGlyphStroke = 1.4f;
     inline constexpr float CalendarFontSize = 12.0f;
     inline constexpr float CalendarHeaderFontSize = 14.0f;
-    inline constexpr float CalendarFlyoutCornerRadius = FlyoutCornerRadius;
+    inline float CalendarFlyoutCornerRadius = FlyoutCornerRadius;
 
     //==================== DatePicker / TimePicker ====================
-    inline constexpr float PickerHeight = 32.0f;
-    inline constexpr float PickerMinWidth = 150.0f;
-    inline constexpr float PickerFontSize = 14.0f;
+    inline float PickerHeight = 32.0f;
+    inline float PickerMinWidth = 150.0f;
+    inline float PickerFontSize = 14.0f;
     /// 文本左内缩
-    inline constexpr float PickerTextInset = 11.0f;
+    inline float PickerTextInset = 11.0f;
     /// 文字上下留白：高度 = max(PickerHeight, 文本高 + 2 × 该值)
-    inline constexpr float PickerTextPaddingY = 6.0f;
+    inline float PickerTextPaddingY = 6.0f;
     /// 右侧图标尺寸与图标与文本之间的最小间距
-    inline constexpr float PickerGlyphSize = 16.0f;
-    inline constexpr float PickerGlyphGap = 8.0f;
+    inline float PickerGlyphSize = 16.0f;
+    inline float PickerGlyphGap = 8.0f;
     /// 浮层与锚点之间的距离
-    inline constexpr float PickerFlyoutGap = 4.0f;
+    inline float PickerFlyoutGap = 4.0f;
     /// 浮层圆角与配色：沿用 Flyout 通用资源
-    inline constexpr float PickerFlyoutCornerRadius = FlyoutCornerRadius;
-    inline constexpr float PickerFlyoutBorderThickness = FlyoutBorderThickness;
+    inline float PickerFlyoutCornerRadius = FlyoutCornerRadius;
+    inline float PickerFlyoutBorderThickness = FlyoutBorderThickness;
 
     /// DatePicker / TimePicker 输入框：沿用输入类控件的浅色填充 + 细描边，悬停 / 按下时加深
     inline ControlStyle PickerStyle()
@@ -447,7 +448,7 @@ namespace gui::fluent
     inline constexpr float TimeColumnItemHeight = 32.0f;
     inline constexpr int TimeColumnVisibleItems = 5;
     /// 当前值 / 悬停 / 按下的行底色与圆角
-    inline constexpr float TimeColumnItemCornerRadius = ControlCornerRadius;
+    inline float TimeColumnItemCornerRadius = ControlCornerRadius;
 
     //==================== TabView ====================
     /// 标签条高度
@@ -468,7 +469,7 @@ namespace gui::fluent
     inline constexpr float TreeViewRowHeight = 32.0f;
     inline constexpr float TreeViewIndent = 16.0f;
     /// 行悬停底色的圆角（整行）
-    inline constexpr float TreeViewRowCornerRadius = ControlCornerRadius;
+    inline float TreeViewRowCornerRadius = ControlCornerRadius;
     inline constexpr float TreeViewFontSize = 14.0f;
     /// 折叠箭头：可点击区域宽度、与文字之间的间距、箭头外接尺寸与线宽
     inline constexpr float TreeViewExpanderBox = 20.0f;
@@ -480,14 +481,14 @@ namespace gui::fluent
     inline constexpr float TreeViewTextRightInset = 16.0f;
 
     //==================== VirtualListView ====================
-    inline constexpr float VirtualListRowCornerRadius = ControlCornerRadius;
+    inline float VirtualListRowCornerRadius = ControlCornerRadius;
     /// 选中行左侧的强调色胶囊（3 × 16、圆角 2，垂直居中贴左边）
     inline constexpr float VirtualListSelectionPillWidth = 3.0f;
     inline constexpr float VirtualListSelectionPillHeight = 16.0f;
     inline constexpr float VirtualListSelectionPillCornerRadius = 2.0f;
     inline constexpr float VirtualListSelectionPillInsetX = 0.0f;
     /// 行之间的 1px 分隔线
-    inline constexpr float VirtualListRowSeparatorThickness = ControlBorderThickness;
+    inline float VirtualListRowSeparatorThickness = ControlBorderThickness;
 
     //==================== SplitContainer ====================
     /// 分隔条常态 1px 细线；悬停 / 拖动加粗到 2px
@@ -720,6 +721,57 @@ namespace gui::fluent
         case TextStyle::Display:     return { 68.0f, FontWeight::SemiBold };
         }
         return { 14.0f, FontWeight::Normal };
+    }
+    //==================== 尺寸 / 内边距令牌表 ====================
+    // 公共度量（圆角、边框厚度、最小尺寸、内边距、字号）可由 res/Theme/Fluent.xml 覆盖：
+    //   <Length Key="ControlCornerRadius">4</Length>
+    //   <Thickness Key="ButtonPadding">11,5,11,6</Thickness>
+    // 控件专属度量（滚动条、日历、色板等）仍是编译期常量，需要时再逐项纳管。
+
+    /// 尺寸令牌的值类型
+    enum class FluentMetricKind
+    {
+        Length,    ///< 单个 float
+        Thickness, ///< 四边内边距（Left, Top, Right, Bottom）
+    };
+
+    /// 尺寸令牌表中的一项：XML 键名 + 类型 + 变量地址
+    struct FluentMetricEntry
+    {
+        const wchar_t *name;
+        FluentMetricKind kind;
+        void *value;
+    };
+
+    /// 全部可配置的尺寸令牌
+    inline std::span<const FluentMetricEntry> FluentMetricTable()
+    {
+        static const FluentMetricEntry table[] = {
+    #define GUI_FLUENT_METRIC_ENTRY(name, kind) { L## #name, FluentMetricKind::kind, &name },
+            GUI_FLUENT_METRIC_ENTRY(ControlCornerRadius, Length)
+            GUI_FLUENT_METRIC_ENTRY(ControlBorderThickness, Length)
+            GUI_FLUENT_METRIC_ENTRY(ControlMinWidth, Length)
+            GUI_FLUENT_METRIC_ENTRY(ControlMinHeight, Length)
+            GUI_FLUENT_METRIC_ENTRY(ButtonPadding, Thickness)
+            GUI_FLUENT_METRIC_ENTRY(FlyoutBorderThickness, Length)
+            GUI_FLUENT_METRIC_ENTRY(FlyoutCornerRadius, Length)
+            GUI_FLUENT_METRIC_ENTRY(ToolTipCornerRadius, Length)
+            GUI_FLUENT_METRIC_ENTRY(ToolTipFontSize, Length)
+            GUI_FLUENT_METRIC_ENTRY(ToolTipPadding, Thickness)
+            GUI_FLUENT_METRIC_ENTRY(ToolTipMaxWidth, Length)
+            GUI_FLUENT_METRIC_ENTRY(CardCornerRadius, Length)
+            GUI_FLUENT_METRIC_ENTRY(TextBlockFontSize, Length)
+            GUI_FLUENT_METRIC_ENTRY(PickerHeight, Length)
+            GUI_FLUENT_METRIC_ENTRY(PickerMinWidth, Length)
+            GUI_FLUENT_METRIC_ENTRY(PickerFontSize, Length)
+            GUI_FLUENT_METRIC_ENTRY(PickerTextInset, Length)
+            GUI_FLUENT_METRIC_ENTRY(PickerTextPaddingY, Length)
+            GUI_FLUENT_METRIC_ENTRY(PickerGlyphSize, Length)
+            GUI_FLUENT_METRIC_ENTRY(PickerGlyphGap, Length)
+            GUI_FLUENT_METRIC_ENTRY(PickerFlyoutGap, Length)
+    #undef GUI_FLUENT_METRIC_ENTRY
+        };
+        return table;
     }
 } // namespace gui::fluent
 

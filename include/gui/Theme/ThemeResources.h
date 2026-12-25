@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <string>
 #include <unordered_map>
+#include <variant>
 
 namespace gui
 {
@@ -31,6 +32,11 @@ namespace gui
         Light,
         Dark,
     };
+
+    /// 尺寸令牌值：单值（Length）或四边内边距（Thickness）
+    using ThemeMetricValue = std::variant<float, Thickness>;
+    /// XML 键名 → 尺寸值
+    using ThemeMetricMap = std::unordered_map<std::wstring, ThemeMetricValue>;
 
     /// 主题资源：解析 Theme.xml、应用到 fluent:: 颜色变量、广播变更。
     ///
@@ -80,12 +86,16 @@ namespace gui
         /// 把一张字典叠加到 fluent:: 颜色变量上（未知键忽略并告警）
         static void ApplyMap(const ColorMap &values);
 
+        /// 把尺寸令牌叠加到 fluent:: 度量变量上，并同步派生度量
+        static void ApplyMetrics(const ThemeMetricMap &values);
+
         /// 读热重载文件的时间戳；失败返回 file_time_type::min()
         std::filesystem::file_time_type ReadTimestamp() const;
 
         ColorMap m_common;  ///< 两种主题共用的基线值
         ColorMap m_light;   ///< <Dictionary Theme="Light"> 的覆盖值
         ColorMap m_dark;    ///< <Dictionary Theme="Dark"> 的覆盖值
+        ThemeMetricMap m_metrics; ///< <Resources> 里的尺寸 / 内边距令牌（跨主题共用）
 
         ThemeMode m_current = ThemeMode::Light;
 

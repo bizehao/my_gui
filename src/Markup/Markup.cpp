@@ -40,28 +40,13 @@ namespace gui::markup
 
 	ResourceMap FluentResources()
 	{
+		// 遍历 GUI_FLUENT_COLOR_LIST 的完整令牌表：新增令牌自动可被 {ThemeResource X} 引用，
+		// 不再需要在这张表里手工补名字。
 		ResourceMap map;
-		auto color = [&map](const wchar_t *name, Color c)
-		{ map[name] = ResourceValue{ std::in_place_type<Color>, c }; };
-
-		color(L"Transparent", fluent::Transparent);
-		color(L"TextFillColorPrimary", fluent::TextFillColorPrimary);
-		color(L"TextFillColorSecondary", fluent::TextFillColorSecondary);
-		color(L"TextFillColorTertiary", fluent::TextFillColorTertiary);
-		color(L"TextFillColorDisabled", fluent::TextFillColorDisabled);
-		color(L"ControlFillColorDefault", fluent::ControlFillColorDefault);
-		color(L"ControlFillColorSecondary", fluent::ControlFillColorSecondary);
-		color(L"ControlFillColorDisabled", fluent::ControlFillColorDisabled);
-		color(L"ControlStrokeColorDefault", fluent::ControlStrokeColorDefault);
-		color(L"ControlStrokeColorSecondary", fluent::ControlStrokeColorSecondary);
-		color(L"ControlStrongStrokeColorDefault", fluent::ControlStrongStrokeColorDefault);
-		color(L"ControlStrongStrokeColorDisabled", fluent::ControlStrongStrokeColorDisabled);
-		color(L"AccentFillColorDefault", fluent::AccentFillColorDefault);
-		color(L"AccentFillColorSecondary", fluent::AccentFillColorSecondary);
-		color(L"AccentFillColorTertiary", fluent::AccentFillColorTertiary);
-		color(L"AccentFillColorDisabled", fluent::AccentFillColorDisabled);
-		color(L"TextOnAccentFillColorPrimary", fluent::TextOnAccentFillColorPrimary);
-		color(L"TextOnAccentFillColorSecondary", fluent::TextOnAccentFillColorSecondary);
+		for (const fluent::FluentColorEntry &entry : fluent::FluentColorTable())
+		{
+			map[entry.name] = ResourceValue{ std::in_place_type<Color>, *entry.value };
+		}
 		return map;
 	}
 
@@ -643,6 +628,10 @@ namespace gui::markup
 
 		/// 校验节点树：元素名与属性名必须认识（热重载不补建元素，写错的地方要报出来，
 		/// 不能静默忽略）。只查名字，值转换由实际写入时报错。
+		/// 提取文件内 <Resources> 并返回布局根（定义见 LoadInternal 之前）
+		XmlNode ExtractResources(std::vector<XmlNode> roots, ResourceMap &declared,
+								 const std::wstring &sourceName);
+
 		void ValidateNode(const XmlNode &node, const std::wstring &source)
 		{
 			const rttr::type elementType = FindElementType(node.name);
@@ -820,15 +809,15 @@ namespace gui::markup
 			}
 
 			ResourceMap resources = FluentResources();
-			for (const auto &[name, value] : tracked.resources)
-			{
-				resources[name] = value;
-			}
-
 			XmlNode node;
 			try
 			{
-				node = ParseXml(ReadTextFile(tracked.path));
+				// 文件内 <Resources> 与调用方覆盖重新合并，再取布局根
+				node = ExtractResources(ParseXmlDocument(ReadTextFile(tracked.path)), resources, tracked.path);
+				for (const auto &[name, value] : tracked.resources)
+				{
+					resources[name] = value;
+				}
 				// 先整棵校验：写错元素 / 属性时直接报错，不半途改动已存在的界面
 				ValidateNode(node, tracked.path);
 			}
@@ -910,23 +899,95 @@ namespace gui::markup
 		}
 
 		/// 解析 + 实例化。parsed 带回解析出的节点树，供热重载记录基线用
+		/// 从顶层元素里提取 <Resources> 声明的键，返回唯一的布局根。
+		/// 优先级：Fluent 令牌 < 文件内 Resources < 调用方 extraResources。
+		XmlNode ExtractResources(std::vector<XmlNode> roots, ResourceMap &declared,
+								 const std::wstring &sourceName)
+		{
+			XmlNode layout;
+			bool hasLayout = false;
+			for (XmlNode &root : roots)
+			{
+				if (root.name != L"Resources")
+				{
+					if (hasLayout)
+					{
+						throw MarkupError(sourceName + L"：除了 <Resources> 之外只能有一个布局根元素");
+					}
+					layout = std::move(root);
+					hasLayout = true;
+					continue;
+				}
+				for (const XmlNode &item : root.children)
+				{
+					std::wstring key;
+					for (const auto &[name, value] : item.attrs)
+					{
+						if (name == L"Key" || name == L"x:Key")
+						{
+							key = value;
+						}
+					}
+					const std::wstring at = sourceName + L":" + std::to_wstring(item.line);
+					if (key.empty())
+					{
+						throw MarkupError(at + L"：资源 '" + item.name + L"' 缺少 Key");
+					}
+					const std::wstring text = Trim(item.text);
+					if (item.name == L"Color")
+					{
+						if (!IsHexColor(text))
+						{
+							throw MarkupError(at + L"：资源 '" + key + L"' 的颜色值无效：" + text);
+						}
+						declared[key] = Colors::FromHex(text);
+					}
+					else if (item.name == L"Double" || item.name == L"Float")
+					{
+						const auto value = ParseFloat(text);
+						if (!value)
+						{
+							throw MarkupError(at + L"：资源 '" + key + L"' 的数值无效：" + text);
+						}
+						declared[key] = *value;
+					}
+					else if (item.name == L"String" || item.name == L"sys:String")
+					{
+						declared[key] = text;
+					}
+					else
+					{
+						throw MarkupError(at + L"：不支持的资源类型 '" + item.name +
+										  L"'（可用 Color / Double / Float / String）");
+					}
+				}
+			}
+			if (!hasLayout)
+			{
+				throw MarkupError(sourceName + L"：缺少布局根元素");
+			}
+			return layout;
+		}
+
 		Document LoadInternal(const std::wstring &xml, const std::wstring &sourceName,
 							  const ResourceMap &extraResources, XmlNode &parsed)
 		{
-			// 默认资源表 = Fluent 令牌，再并入调用方覆盖
-			ResourceMap resources = FluentResources();
-			for (const auto &[name, value] : extraResources)
-			{
-				resources[name] = value;
-			}
-
+			std::vector<XmlNode> roots;
 			try
 			{
-				parsed = ParseXml(xml);
+				roots = ParseXmlDocument(xml);
 			}
 			catch (const ParseError &e)
 			{
 				throw MarkupError(sourceName + L"：" + e.Message());
+			}
+
+			// 资源表 = Fluent 令牌 < 文件内 <Resources> < 调用方覆盖
+			ResourceMap resources = FluentResources();
+			parsed = ExtractResources(std::move(roots), resources, sourceName);
+			for (const auto &[name, value] : extraResources)
+			{
+				resources[name] = value;
 			}
 
 			std::unordered_map<std::wstring, Control *> names;

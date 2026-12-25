@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 文件级资源字典：先在 <Resources> 里起业务名，布局里用 {StaticResource X} 引用。
+     优先级：Fluent 令牌 < 这里的 Resources < LoadFile 的 extraResources。 -->
+<Resources>
+  <Color Key="ButtonBorderTint">#33808080</Color>
+  <Double Key="ButtonRadius">8</Double>
+</Resources>
+
+<!-- 最小 XML 布局：一个标题 + 三个按钮 -->
+<Panel Name="Root" FlexDirection="Column" RowGap="20" Padding="24"
+       Background="{ThemeResource SolidBackgroundFillColorBase}">
+  <TextBlock Name="Title" FontSize="20" FontWeight="SemiBold"
+             Foreground="{ThemeResource TextFillColorPrimary}">三个按钮</TextBlock>
+  <Panel Name="Actions" FlexDirection="Row" ColumnGap="12">
+    <Button Name="Ok"
+            BorderColor="{StaticResource ButtonBorderTint}"
+            CornerRadius="{StaticResource ButtonRadius}">确定</Button>
+    <Button Name="Cancel"
+            BorderColor="{StaticResource ButtonBorderTint}"
+            CornerRadius="{StaticResource ButtonRadius}">取消</Button>
+    <Button Name="About"
+            BorderColor="{StaticResource ButtonBorderTint}"
+            CornerRadius="{StaticResource ButtonRadius}">关于</Button>
+  </Panel>
+</Panel>

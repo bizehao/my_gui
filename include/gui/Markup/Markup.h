@@ -13,6 +13,13 @@
 //   * 值转换：数字 / bool / 字符串 / 颜色 / DimensionValue / Thickness /
 //     枚举（rttr enumeration 注册的名字）
 //   * {ThemeResource X} / {StaticResource X} 资源引用（Fluent 令牌）
+//   * 文件内 <Resources> 字典：与布局根并列写在文件里，可用于给资源起业务名
+//     <Resources>
+//       <Color Key="CardBg">#FF202020</Color>
+//       <Double Key="CardGap">12</Double>
+//       <String Key="Greeting">你好</String>
+//     </Resources>
+//     优先级：Fluent 令牌 < 文件内 Resources < LoadFile 的 extraResources
 //   * Name → Document::Find 按名取句柄（也写进 Control::Name）
 //
 // 明确不做（设计决定）：

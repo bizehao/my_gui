@@ -323,6 +323,53 @@ int main()
 	}
 
 	//============================================================
+	// 文件内 <Resources>：声明业务资源名，布局里用 StaticResource 引用
+	//============================================================
+	{
+		const std::wstring xml = LR"(
+<Resources>
+  <Color Key="HintColor">#FF336699</Color>
+  <Double Key="HintSize">18</Double>
+</Resources>
+
+<TextBlock Name="Hint" FontSize="{StaticResource HintSize}"
+           Foreground="{StaticResource HintColor}">提示</TextBlock>
+)";
+		auto doc = mu::Load(xml, L"inline-resources");
+		auto &hint = doc.Find<TextBlock>(L"Hint");
+		Check(hint.Foreground() == Colors::FromHex(L"#FF336699"), "resources: Color 资源");
+		Check(hint.FontSize() == 18.f, "resources: Double 资源");
+
+		// 缺 Key：报错
+		try
+		{
+			(void)mu::Load(LR"(
+<Resources><Color>#FF000000</Color></Resources>
+<TextBlock Name="X">x</TextBlock>
+)", L"inline-bad-key");
+			Check(false, "resources: 缺少 Key 报错");
+		}
+		catch (const mu::MarkupError &e)
+		{
+			Check(Contains(e, L"缺少 Key"), "resources: 缺少 Key 报错");
+		}
+
+		// 两个布局根：报错
+		try
+		{
+			(void)mu::Load(LR"(
+<TextBlock Name="A">a</TextBlock>
+<TextBlock Name="B">b</TextBlock>
+)", L"inline-multi-root");
+			Check(false, "resources: 多个布局根报错");
+		}
+		catch (const mu::MarkupError &e)
+		{
+			Check(Contains(e, L"只能有一个布局根元素"), "resources: 多个布局根报错");
+		}
+	}
+
+	//============================================================
 	// 7. 热重载：重新解析文件，属性就地刷新（控件身份不变）
 	//============================================================
 	stage("t6 ok, t7 begin");

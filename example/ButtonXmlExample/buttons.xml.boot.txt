@@ -1,0 +1,22 @@
+enter, verify=0
+app init
+window created
+enter, verify=0
+app init
+window created
+enter, verify=0
+app init
+window created
+enter, verify=0
+app init
+window created
+enter, verify=0
+app init
+window created
+enter, verify=0
+app init
+window created
+enter, verify=0
+app init
+window created
+xml loaded, names=6

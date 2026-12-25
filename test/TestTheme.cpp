@@ -46,11 +46,11 @@ namespace
 	const char *kFourFormats = R"(<?xml version="1.0" encoding="utf-8"?>
 <Theme xmlns="gui.theme">
   <Resources>
-    <Resource Key="TextFillColorPrimary">#112233</Resource>
-    <Resource Key="TextFillColorSecondary">#8ABC</Resource>
-    <Resource Key="TextFillColorTertiary">#ABC</Resource>
-    <Resource Key="ControlFillColorDefault">#80112233</Resource>
-    <Resource Key="NotARegisteredToken">#FFFFFF</Resource>
+    <Color Key="TextFillColorPrimary">#112233</Color>
+    <Color Key="TextFillColorSecondary">#8ABC</Color>
+    <Color Key="TextFillColorTertiary">#ABC</Color>
+    <Color Key="ControlFillColorDefault">#80112233</Color>
+    <Color Key="NotARegisteredToken">#FFFFFF</Color>
   </Resources>
 </Theme>
 )";
@@ -58,16 +58,16 @@ namespace
 	const char *kDictionaries = R"(<?xml version="1.0" encoding="utf-8"?>
 <Theme xmlns="gui.theme">
   <Resources>
-    <Resource Key="TextFillColorPrimary">#112233</Resource>
-    <Resource Key="DividerStrokeColorDefault">#01020304</Resource>
+    <Color Key="TextFillColorPrimary">#112233</Color>
+    <Color Key="DividerStrokeColorDefault">#01020304</Color>
   </Resources>
   <ThemeDictionaries>
     <Dictionary Theme="Light">
-      <Resource Key="TextFillColorPrimary">#AABBCCDD</Resource>
+      <Color Key="TextFillColorPrimary">#AABBCCDD</Color>
     </Dictionary>
     <Dictionary Theme="Dark">
-      <Resource Key="TextFillColorPrimary">#445566</Resource>
-      <Resource Key="AccentFillColorDefault">#FF60CDFF</Resource>
+      <Color Key="TextFillColorPrimary">#445566</Color>
+      <Color Key="AccentFillColorDefault">#FF60CDFF</Color>
     </Dictionary>
   </ThemeDictionaries>
 </Theme>
@@ -79,7 +79,7 @@ namespace
   <ThemeDictionaries>
     <Dictionary Theme="Light"/>
     <Dictionary Theme="Dark">
-      <Resource Key="TextFillColorPrimary">#FFFFFF</Resource>
+      <Color Key="TextFillColorPrimary">#FFFFFF</Color>
     </Dictionary>
   </ThemeDictionaries>
 </Theme>
@@ -89,18 +89,39 @@ namespace
 	const char *kBadColor = R"(<?xml version="1.0" encoding="utf-8"?>
 <Theme xmlns="gui.theme">
   <Resources>
-    <Resource Key="TextFillColorPrimary">#ZZZZZZ</Resource>
+    <Color Key="TextFillColorPrimary">#ZZZZZZ</Color>
+  </Resources>
+</Theme>
+)";
+
+	/// 尺寸 / 内边距令牌：Length 单值、Thickness 多值、派生项联动
+	const char *kMetrics = R"(<?xml version="1.0" encoding="utf-8"?>
+<Theme xmlns="gui.theme">
+  <Resources>
+    <Length Key="ControlCornerRadius">6</Length>
+    <Length Key="ControlBorderThickness">2</Length>
+    <Thickness Key="ButtonPadding">12,3</Thickness>
+    <Length Key="TextBlockFontSize">15</Length>
+  </Resources>
+</Theme>
+)";
+
+	/// 尺寸令牌类型写错（Length 的位置给了 Thickness）：整份文件按失败处理
+	const char *kBadMetric = R"(<?xml version="1.0" encoding="utf-8"?>
+<Theme xmlns="gui.theme">
+  <Resources>
+    <Thickness Key="ControlCornerRadius">1,2</Thickness>
   </Resources>
 </Theme>
 )";
 
 	/// 不是合法 XML：同样按失败处理
-	const char *kBrokenXml = R"(<Theme><Resources><Resource Key="TextFillColorPrimary">#112233)";
+	const char *kBrokenXml = R"(<Theme><Resources><Color Key="TextFillColorPrimary">#112233)";
 
 	const char *kHotReloadV1 = R"(<?xml version="1.0" encoding="utf-8"?>
 <Theme xmlns="gui.theme">
   <Resources>
-    <Resource Key="TextFillColorTertiary">#010101</Resource>
+    <Color Key="TextFillColorTertiary">#010101</Color>
   </Resources>
 </Theme>
 )";
@@ -108,7 +129,7 @@ namespace
 	const char *kHotReloadV2 = R"(<?xml version="1.0" encoding="utf-8"?>
 <Theme xmlns="gui.theme">
   <Resources>
-    <Resource Key="TextFillColorTertiary">#020202</Resource>
+    <Color Key="TextFillColorTertiary">#020202</Color>
   </Resources>
 </Theme>
 )";
@@ -162,6 +183,24 @@ int main()
 		// 未知键被忽略，但不影响同一份文件里其它键
 		Check(fluent::SameColor(fluent::DividerStrokeColorDefault, Colors::FromArgb(0x0F, 0x00, 0x00, 0x00)),
 			"unknown key ignored");
+	}
+
+	// 1.5 尺寸 / 内边距令牌
+	{
+		WriteXml(file, kMetrics);
+		Check(theme.LoadFromFile(file), "metrics load ok");
+		Check(fluent::ControlCornerRadius == 6.0f, "Length token applied");
+		Check(fluent::ButtonPadding.Left == 12.0f && fluent::ButtonPadding.Top == 3.0f &&
+			  fluent::ButtonPadding.Right == 12.0f && fluent::ButtonPadding.Bottom == 3.0f,
+			"Thickness 2-value parsed");
+		Check(fluent::TextBlockFontSize == 15.0f, "font size token applied");
+		// 派生项跟随主令牌
+		Check(fluent::TreeViewRowCornerRadius == 6.0f, "derived corner radius follows main token");
+		Check(fluent::CardBorderThickness == 2.0f, "derived border thickness follows main token");
+
+		WriteXml(file, kBadMetric);
+		Check(theme.LoadFromFile(file) == false, "metric type mismatch rejected");
+		Check(fluent::ControlCornerRadius == 6.0f, "failed load keeps previous metrics");
 	}
 
 	// 2. Resources 基线 + Light / Dark 字典的覆盖顺序
