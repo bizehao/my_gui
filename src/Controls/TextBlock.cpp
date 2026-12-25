@@ -5,6 +5,45 @@
 
 namespace gui
 {
+	const DependencyProperty& TextBlock::TextProperty()
+	{
+		static const auto p = DependencyProperty::Register<std::wstring, TextBlock>(L"Text", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+			auto& c = static_cast<TextBlock&>(d); c.m_text = std::any_cast<std::wstring>(e.NewValue);
+			c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
+		}); return p;
+	}
+	const DependencyProperty& TextBlock::FontSizeProperty()
+	{
+		static const auto p = DependencyProperty::Register<float, TextBlock>(L"FontSize", fluent::TextBlockFontSize, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+			auto& c = static_cast<TextBlock&>(d); c.m_fontSize = std::any_cast<float>(e.NewValue);
+			if (c.m_textLayout) c.m_textLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
+			c.InvalidateMeasure(); c.InvalidateRender();
+		}); return p;
+	}
+	const DependencyProperty& TextBlock::FontWeightProperty()
+	{
+		static const auto p = DependencyProperty::Register<gui::FontWeight, TextBlock>(L"FontWeight", gui::FontWeight::Normal, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+			auto& c = static_cast<TextBlock&>(d); c.m_fontWeight = std::any_cast<gui::FontWeight>(e.NewValue);
+			if (c.m_textLayout) c.m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
+			c.InvalidateMeasure(); c.InvalidateRender();
+		}); return p;
+	}
+	const DependencyProperty& TextBlock::FontFamilyProperty()
+	{
+		static const auto p = DependencyProperty::Register<std::wstring, TextBlock>(L"FontFamily", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+			auto& c = static_cast<TextBlock&>(d); c.m_fontFamily = std::any_cast<std::wstring>(e.NewValue);
+			// 换族名可能意味着换字体集合（图标字体自成一个集合），只改 layout 上的族名不够，
+			// 那样在系统集合里找不到图标字体，会退回默认字体显示成方块
+			c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
+		}); return p;
+	}
+	const DependencyProperty& TextBlock::ForegroundProperty()
+	{
+		static const auto p = DependencyProperty::Register<Color, TextBlock>(L"Foreground", fluent::TextFillColorPrimary, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+			auto& c = static_cast<TextBlock&>(d); c.m_color = std::any_cast<Color>(e.NewValue); c.InvalidateRender();
+		}); return p;
+	}
+
 	TextBlock::TextBlock()
 	{
 		
@@ -14,11 +53,7 @@ namespace gui
 	}
 	void TextBlock::Text(const std::wstring& value)
 	{
-		if (m_text == value) return;
-		m_text = value;
-		MakeTextLayout();
-		InvalidateMeasure();
-		InvalidateRender();
+		SetValue(TextProperty(), value);
 	}
 	const std::wstring& TextBlock::Text() const noexcept
 	{
@@ -27,13 +62,7 @@ namespace gui
 
 	void TextBlock::FontSize(float val)
 	{
-		if (m_fontSize == val) return;
-		m_fontSize = val;
-		if (m_textLayout.Get()) {
-			m_textLayout->SetFontSize(m_fontSize, { 0, INT_MAX });
-		}
-		InvalidateMeasure();
-		InvalidateRender();
+		SetValue(FontSizeProperty(), val);
 	}
 
 	float TextBlock::FontSize() const noexcept
@@ -43,13 +72,7 @@ namespace gui
 
 	void TextBlock::FontWeight(gui::FontWeight value)
 	{
-		if (m_fontWeight == value) return;
-		m_fontWeight = value;
-		if (m_textLayout) {
-			m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(value), { 0, INT_MAX });
-		}
-		InvalidateMeasure();
-		InvalidateRender();
+		SetValue(FontWeightProperty(), value);
 	}
 
 	gui::FontWeight TextBlock::FontWeight() const noexcept
@@ -59,13 +82,7 @@ namespace gui
 
 	void TextBlock::FontFamily(const std::wstring& val)
 	{
-		if (m_fontFamily == val) return;
-		m_fontFamily = val;
-		// 换族名可能意味着换字体集合（图标字体自成一个集合），只改 layout 上的族名不够，
-		// 那样在系统集合里找不到图标字体，会退回默认字体显示成方块
-		MakeTextLayout();
-		InvalidateMeasure();
-		InvalidateRender();
+		SetValue(FontFamilyProperty(), val);
 	}
 
 	const std::wstring& TextBlock::FontFamily() const noexcept
@@ -75,13 +92,18 @@ namespace gui
 
 	void TextBlock::Foreground(Color color)
 	{
-		m_color = color;
-		InvalidateRender();
+		SetValue(ForegroundProperty(), color);
 	}
 
 	Color TextBlock::Foreground() const noexcept
 	{
 		return m_color;
+	}
+
+	void TextBlock::ApplyThemeDefaults()
+	{
+		// 只更新默认值层；用户通过 Foreground() 写入的本地值仍然优先。
+		SetDefaultValue(ForegroundProperty(), fluent::TextFillColorPrimary);
 	}
 
 	void TextBlock::MakeTextLayout()

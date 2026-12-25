@@ -131,6 +131,14 @@ namespace gui
 				return local;
 			}
 		}
+		if (index >= 0 && static_cast<std::size_t>(index) < m_defaultValues.size())
+		{
+			const std::any &fallback = m_defaultValues[static_cast<std::size_t>(index)];
+			if (fallback.has_value())
+			{
+				return fallback;
+			}
+		}
 		// 元数据默认值存放在属性的静态注册对象里，生命周期覆盖所有依赖对象
 		return dp.DefaultValue();
 	}
@@ -233,6 +241,32 @@ namespace gui
 		{
 			m_localValues[static_cast<std::size_t>(index)].reset();
 		}
+		NotifyIfChanged(dp, oldEffective);
+	}
+
+	void DependencyObject::SetDefaultValue(const DependencyProperty &dp, const std::any &value)
+	{
+		ValidateProperty(dp);
+
+		const std::any oldEffective = EffectiveValue(dp);
+		const int index = dp.GlobalIndex();
+		if (static_cast<std::size_t>(index) >= m_defaultValues.size())
+		{
+			m_defaultValues.resize(static_cast<std::size_t>(index) + 1);
+		}
+
+		auto &slot = m_defaultValues[static_cast<std::size_t>(index)];
+		if (!value.has_value() || IsUnsetValue(value))
+		{
+			slot.reset();
+		}
+		else
+		{
+			slot = value;
+		}
+
+		// 有本地值时 EffectiveValue 仍返回本地值，NotifyIfChanged 会因同值直接返回；
+		// 没有本地值时才按「旧默认值 → 新默认值」触发原有失效回调。
 		NotifyIfChanged(dp, oldEffective);
 	}
 

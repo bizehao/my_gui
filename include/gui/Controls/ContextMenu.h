@@ -40,6 +40,10 @@ namespace gui
         static bool Has(const Control &control);
         static void Clear(Control &control);
 
+        /// 内部接口：由 Control 析构时调用，清掉以裸指针为键的注册。
+        /// 控件可能在离树状态下被销毁，那时 OnControlDetached 不会走到。
+        static void OnControlDestroyed(Control &control);
+
     private:
         friend class CompositionHost;
 
@@ -63,6 +67,8 @@ namespace gui
     protected:
         /// 从浮层里摘下时先关掉子菜单（子菜单视图自己再递归关下一层）
         void OnDetached() override;
+        /// 主题切换：菜单底板底色 / 描边取当前主题值
+        void ApplyThemeDefaults() override;
 
     private:
         /// 指针进入某一行：先收起旧子菜单，该行有 children 时再按行矩形打开新的

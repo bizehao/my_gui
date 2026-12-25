@@ -40,9 +40,7 @@ namespace lab
 
     void Fill(gui::Control& control, gui::Color color)
     {
-        gui::ControlStyle style;
-        style.normal.Background(color);
-        control.Style(std::move(style));
+        control.Background(gui::PseudoClass::None, color);
     }
 
     void Grow(gui::Control& control)
@@ -80,12 +78,10 @@ namespace lab
         button->Padding(Pad(2, 0));
         button->BorderThickness(0);
         button->CornerRadius(7);
-        gui::ControlStyle style;
-        style.normal.Background(primary ? Accent : Ink(0x262F39));
-        style.pointerOver.Background(primary ? Ink(0xA1F9D8) : Ink(0x364554));
-        style.pressed.Background(primary ? Ink(0x53B59B) : Ink(0x42546A));
+        button->Background(gui::PseudoClass::None, primary ? Accent : Ink(0x262F39));
+        button->Background(gui::PseudoClass::PointerOver, primary ? Ink(0xA1F9D8) : Ink(0x364554));
+        button->Background(gui::PseudoClass::Pressed, primary ? Ink(0x53B59B) : Ink(0x42546A));
         button->Foreground(primary ? Background : Text);
-        button->Style(std::move(style));
         button->Click(std::move(click));
         return button;
     }

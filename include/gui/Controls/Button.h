@@ -89,6 +89,9 @@ namespace gui
 
         void OnPseudoClassChanged(PseudoClass value, bool on) override;
 
+        /// 主题切换：重新套用 fluent 四态样式（前景色属于自绘内容，另行保留）
+        void ApplyThemeDefaults() override;
+
         void OnPointerPressed(PointerArgs &args) override;
         void OnPointerMoved(PointerArgs &args) override;
         void OnPointerReleased(PointerArgs &args) override;
@@ -98,7 +101,9 @@ namespace gui
         bool IsInBounds(Point pointLocal) const;
         /// 重新套用当前 Accent 对应的 Fluent 四态样式
         void ApplyFluentStyle();
-        /// 按启用状态 / 用户覆盖 / 伪类状态解析当前文案颜色
+        /// 把当前 Accent / 伪类对应的状态前景色写入默认值层；本地值仍优先
+        void UpdateForegroundDefault();
+        /// 当前有效文案颜色（禁用态固定使用 Fluent 禁用色）
         Color CurrentForeground() const;
 
         // 事件源
@@ -112,8 +117,8 @@ namespace gui
         float m_fontSize = 14.0f;
         gui::FontWeight m_fontWeight = gui::FontWeight::Normal;
         bool m_accent = false;
-        bool m_foregroundOverridden = false; ///< 用户显式设置过前景色；为 true 时不再跟随状态色
-        Color m_foreground{ 0xE4, 0x00, 0x00, 0x00 }; ///< TextFillColorPrimary（浅色）；禁用时在渲染期取禁用色，不覆盖此值
+        /// Foreground 的有效值缓存，由 DP 回调维护（本地值 > 状态默认值）
+        Color m_foreground{ 0xE4, 0x00, 0x00, 0x00 };
         Color m_lastDrawnForeground{}; ///< 上次绘制文案用的颜色，用于判断状态变化是否需要重画
         bool m_hasDrawnForeground = false;
     };

@@ -41,6 +41,15 @@ namespace gui
                 it = it->second.owner.expired() ? states.erase(it) : std::next(it);
             }
         }
+
+        /// tooltip 浮层底板：Fluent 的浮层底色 + 一像素描边
+        ControlStyle ToolTipStyle()
+        {
+            ControlStyle style;
+            style.normal.Background(fluent::ToolTipBackground)
+                .BorderColor(fluent::ToolTipBorderColor);
+            return style;
+        }
     } // namespace
 
     void ToolTip::Set(Control &control, ToolTipOptions options)
@@ -106,6 +115,37 @@ namespace gui
     // ToolTipView
     //====================================================================
 
+    const DependencyProperty& ToolTipView::FontSizeProperty()
+    {
+        static const auto p = DependencyProperty::Register<float, ToolTipView>(L"FontSize", fluent::ToolTipFontSize, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+            auto& c = static_cast<ToolTipView&>(d); c.m_fontSize = std::any_cast<float>(e.NewValue);
+            if (c.m_textLayout) c.m_textLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
+            c.InvalidateMeasure(); c.InvalidateRender();
+        }); return p;
+    }
+    const DependencyProperty& ToolTipView::FontFamilyProperty()
+    {
+        static const auto p = DependencyProperty::Register<std::wstring, ToolTipView>(L"FontFamily", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+            auto& c = static_cast<ToolTipView&>(d); c.m_fontFamily = std::any_cast<std::wstring>(e.NewValue);
+            // 族名可能意味着换字体集合（图标字体），只改 layout 上的族名不够，重建 layout
+            c.MakeTextLayout(c.m_maxContentWidth); c.InvalidateMeasure(); c.InvalidateRender();
+        }); return p;
+    }
+    const DependencyProperty& ToolTipView::FontWeightProperty()
+    {
+        static const auto p = DependencyProperty::Register<gui::FontWeight, ToolTipView>(L"FontWeight", gui::FontWeight::Normal, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+            auto& c = static_cast<ToolTipView&>(d); c.m_fontWeight = std::any_cast<gui::FontWeight>(e.NewValue);
+            if (c.m_textLayout) c.m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
+            c.InvalidateMeasure(); c.InvalidateRender();
+        }); return p;
+    }
+    const DependencyProperty& ToolTipView::ForegroundProperty()
+    {
+        static const auto p = DependencyProperty::Register<Color, ToolTipView>(L"Foreground", fluent::ToolTipForeground, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+            auto& c = static_cast<ToolTipView&>(d); c.m_foreground = std::any_cast<Color>(e.NewValue); c.InvalidateRender();
+        }); return p;
+    }
+
     ToolTipView::ToolTipView()
     {
         // 浮层内绝对定位；tooltip 不能参与命中，避免挡住它覆盖的控件
@@ -115,10 +155,7 @@ namespace gui
         // 高于 popup（ZIndex 从 100 起），保证 tooltip 永远盖在弹窗之上
         ZIndex(1000);
 
-        ControlStyle style;
-        style.normal.Background(fluent::ToolTipBackground)
-            .BorderColor(fluent::ToolTipBorderColor);
-        Style(std::move(style));
+        ApplyTypeDefaultStyle(ToolTipStyle());
 
         Padding(gui::LengthThickness{
             gui::LengthValue::Point(fluent::ToolTipPadding.Left),
@@ -129,61 +166,35 @@ namespace gui
         CornerRadius(fluent::ToolTipCornerRadius);
     }
 
+    void ToolTipView::ApplyThemeDefaults()
+    {
+        // 四态底色 / 描边与文字色都写默认值层；用户显式设置的本地值继续优先。
+        ApplyTypeDefaultStyle(ToolTipStyle());
+        SetDefaultValue(ForegroundProperty(), fluent::ToolTipForeground);
+    }
+
     //====================================================================
     // 文案 / 文案样式
     //====================================================================
 
     void ToolTipView::FontSize(float value)
     {
-        if (m_fontSize == value)
-        {
-            return;
-        }
-        m_fontSize = value;
-        if (m_textLayout)
-        {
-            m_textLayout->SetFontSize(m_fontSize, { 0, INT_MAX });
-        }
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontSizeProperty(), value);
     }
 
     void ToolTipView::FontFamily(const std::wstring &value)
     {
-        if (m_fontFamily == value)
-        {
-            return;
-        }
-        m_fontFamily = value;
-        // 族名可能意味着换字体集合（图标字体），只改 layout 上的族名不够，重建 layout
-        MakeTextLayout(m_maxContentWidth);
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontFamilyProperty(), value);
     }
 
     void ToolTipView::FontWeight(gui::FontWeight value)
     {
-        if (m_fontWeight == value)
-        {
-            return;
-        }
-        m_fontWeight = value;
-        if (m_textLayout)
-        {
-            m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(m_fontWeight), { 0, INT_MAX });
-        }
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontWeightProperty(), value);
     }
 
     void ToolTipView::Foreground(Color value)
     {
-        if (m_foreground == value)
-        {
-            return;
-        }
-        m_foreground = value;
-        InvalidateRender();
+        SetValue(ForegroundProperty(), value);
     }
 
     //====================================================================
@@ -297,7 +308,7 @@ namespace gui
         }
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
-        draw->CreateSolidColorBrush(Colors::ToD2DColor(m_foreground), brush.GetAddressOf());
+        draw->CreateSolidColorBrush(Colors::ToD2DColor(Foreground()), brush.GetAddressOf());
         draw->DrawTextLayout({ 0.0f, 0.0f }, m_textLayout.Get(), brush.Get());
     }
 

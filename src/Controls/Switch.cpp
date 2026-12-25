@@ -19,7 +19,8 @@ namespace gui
     {
         static const auto p = DependencyProperty::Register<Color, Switch>(L"Foreground", Color{ 0xE4, 0, 0, 0 },
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-                auto& c = static_cast<Switch&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty()); c.InvalidateRender();
+                auto& c = static_cast<Switch&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty());
+                c.InvalidateRender();
             }); return p;
     }
     const DependencyProperty& Switch::IsCheckedProperty()
@@ -33,6 +34,12 @@ namespace gui
     Switch::Switch()
     {
         MinHeight(DimensionValue::Point(fluent::SwitchMinHeight));
+    }
+
+    void Switch::ApplyThemeDefaults()
+    {
+        // 只更新默认值层；用户显式设置的 Foreground 本地值继续优先。
+        SetDefaultValue(ForegroundProperty(), fluent::SwitchTextFill);
     }
 
     void Switch::Text(const std::wstring& value) { SetValue(TextProperty(), value); }

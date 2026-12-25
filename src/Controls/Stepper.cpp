@@ -89,11 +89,17 @@ namespace gui
         MinHeight(DimensionValue::Point(fluent::StepperHeight));
         BorderThickness(fluent::ControlBorderThickness);
         CornerRadius(fluent::ControlCornerRadius);
-        Style(fluent::StepperStyle());
+        ApplyTypeDefaultStyle(fluent::StepperStyle());
         FormatValue();
     }
 
     Stepper::~Stepper() = default;
+
+    void Stepper::ApplyThemeDefaults()
+    {
+        // 主题切换：四态填充 / 描边取当前主题值，写入默认值层
+        ApplyTypeDefaultStyle(fluent::StepperStyle());
+    }
 
     //====================================================================
     // 数值

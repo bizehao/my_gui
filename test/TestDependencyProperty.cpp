@@ -153,6 +153,42 @@ int main()
 		// 监听不影响属性级回调：Title 的元数据回调仍会输出
 	}
 
+	std::cout << "\n==== 7. SetDefaultValue：主题默认值不覆盖本地值 ====\n";
+	int failures = 0;
+	auto expect = [&failures](bool condition, const char *message) {
+		if (!condition)
+		{
+			std::cerr << "  FAIL: " << message << '\n';
+			++failures;
+		}
+	};
+
+	DemoElement themed;
+	themed.SetDefaultValue(DemoElement::TitleProperty(), std::wstring(L"light"));
+	expect(themed.Title() == L"light", "未设置本地值时使用实例默认值");
+	expect(!themed.HasLocalValue(DemoElement::TitleProperty()), "实例默认值不应写入本地值");
+
+	themed.Title(L"custom");
+	themed.SetDefaultValue(DemoElement::TitleProperty(), std::wstring(L"dark"));
+	expect(themed.Title() == L"custom", "本地值必须优先于主题默认值");
+
+	themed.ClearValue(DemoElement::TitleProperty());
+	expect(themed.Title() == L"dark", "ClearValue 后回退到最新实例默认值");
+
+	themed.SetDefaultValue(DemoElement::TitleProperty(), UnsetValue);
+	expect(themed.Title() == L"untitled", "清除实例默认值后回退到元数据默认值");
+
+	Widget themedWidget;
+	themedWidget.SetDefaultValue(Widget::OpacityProperty(), 0.8f);
+	expect(themedWidget.RenderCount == 1, "无本地值时默认值变化触发回调");
+	themedWidget.Opacity(0.5f);
+	expect(themedWidget.RenderCount == 2, "设置本地值触发回调");
+	themedWidget.SetDefaultValue(Widget::OpacityProperty(), 0.2f);
+	expect(themedWidget.RenderCount == 2, "有本地值时默认值变化不触发回调");
+	themedWidget.ClearValue(Widget::OpacityProperty());
+	expect(themedWidget.Opacity() == 0.2f && themedWidget.RenderCount == 3,
+		   "清除本地值后回到最新默认值并触发回调");
+
 	std::cout << "\nDone.\n";
-	return 0;
+	return failures == 0 ? 0 : 1;
 }

@@ -52,6 +52,8 @@ namespace gui
         void OnPointerMoved(PointerArgs &args) override;
         void OnPointerReleased(PointerArgs &args) override;
 
+        void ApplyThemeDefaults() override;
+
     private:
         /// 内容区里的三个可交互区域
         enum class Part

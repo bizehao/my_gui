@@ -76,6 +76,8 @@ namespace gui
         void OnPointerPressed(PointerArgs& args) override;
         void OnPointerReleased(PointerArgs& args) override;
 
+        void ApplyThemeDefaults() override;
+
     private:
         /// 首次打开时创建浮层与其中的月历，并接好双向同步
         void EnsurePopup();

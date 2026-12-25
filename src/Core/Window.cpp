@@ -1,11 +1,26 @@
 #include "gui/Core/Window.h"
 
 #include "gui/Core/App.h"
+#include "gui/Theme/ThemeResources.h"
 #include <windowsx.h>
 #include <dwmapi.h>
 
 namespace gui
 {
+	namespace
+	{
+		/// 主题资源路径：exe 同级 res/Theme/Fluent.xml。
+		/// 文件不存在时 ThemeResources 保持编译期默认值（Fluent 浅色），不影响启动。
+		std::filesystem::path DefaultThemePath()
+		{
+			wchar_t buffer[MAX_PATH]{};
+			const DWORD length = ::GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+			std::wstring path{ buffer, length };
+			const size_t slash = path.find_last_of(L"\\/");
+			const std::wstring dir = slash == std::wstring::npos ? std::wstring{} : path.substr(0, slash);
+			return std::filesystem::path{ dir } / L"res" / L"Theme" / L"Fluent.xml";
+		}
+	} // namespace
 
 	constexpr int WINDOW_WIDTH96 = 1000;
 	constexpr int WINDOW_HEIGHT96 = 700;
@@ -367,6 +382,10 @@ namespace gui
 			SWP_NOZORDER | SWP_NOACTIVATE);
 
 		m_host.InitComposition(m_hWnd);
+
+		// 主题资源：库本身不自动加载文件，由宿主窗口在初始化时挂上热重载。
+		// 解析成功后按当前主题（默认 Light）应用一次，颜色与改造前完全一致。
+		ThemeResources::Instance().EnableHotReload(DefaultThemePath());
 
 		// 登记到 App，供调试检视窗口枚举可检视的顶级窗口根（调试窗口自身 inspectable=false）
 		App::Get().RegisterWindow(this, m_countTowardQuit);

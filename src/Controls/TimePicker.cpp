@@ -73,11 +73,8 @@ namespace gui
     public:
         TimeColumns()
         {
-            gui::ControlStyle style;
-            style.normal
-                .Background(fluent::PickerFlyoutBackground)
-                .BorderColor(fluent::PickerFlyoutBorderColor);
-            Style(style);
+            Background(PseudoClass::None, fluent::PickerFlyoutBackground);
+            BorderColor(PseudoClass::None, fluent::PickerFlyoutBorderColor);
             BorderThickness(fluent::PickerFlyoutBorderThickness);
             CornerRadius(fluent::PickerFlyoutCornerRadius);
         }
@@ -549,9 +546,15 @@ namespace gui
         MinHeight(DimensionValue::Point(fluent::PickerHeight));
         BorderThickness(fluent::ControlBorderThickness);
         CornerRadius(fluent::ControlCornerRadius);
-        Style(fluent::PickerStyle());
+        ApplyTypeDefaultStyle(fluent::PickerStyle());
         m_placeholderText = L"选择时间";
         UpdateText();
+    }
+
+    void TimePicker::ApplyThemeDefaults()
+    {
+        // 主题切换：输入框四态配色取当前主题值，写入默认值层
+        ApplyTypeDefaultStyle(fluent::PickerStyle());
     }
 
     TimePicker::~TimePicker()

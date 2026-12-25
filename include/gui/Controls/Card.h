@@ -59,6 +59,7 @@ namespace gui
         void OnAttached() override;
         void OnDetached() override;
         void SyncVisualEffectsOverride() override;
+        void ApplyThemeDefaults() override;
 
     private:
         /// 挂载 / 摘下唯一内容子元素的视觉（对齐 ScrollView 的职责）

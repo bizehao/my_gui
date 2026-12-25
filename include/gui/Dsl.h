@@ -179,33 +179,23 @@ namespace gui::ui
 
 		//==================== 样式 ====================
 
-		/// 编辑指定伪类状态的样式项（None 即 normal）。
-		/// 第二个参数省略的快捷方式（Background / BorderColor / Opacity）都走 normal。
-		template <class F>
-		D& UpdateStyle(gui::PseudoClass state, F&& update)
+		D& Background(gui::Color c) { return Background(c, gui::PseudoClass::None); }
+		D& Background(gui::Color c, gui::PseudoClass state)
 		{
-			auto style = get_self().self->Style();
-			update(gui::StateStyle(style, state));
-			get_self().self->Style(std::move(style));
+			get_self().self->Background(state, c);
 			return get_self();
 		}
-
-		/// 只编辑 Normal；状态样式未声明的项也会回退到这里。
-		template <class F>
-		D& UpdateNormalStyle(F&& update)
-		{
-			return UpdateStyle(gui::PseudoClass::None, std::forward<F>(update));
-		}
-
-		D& Background(gui::Color c) { return UpdateNormalStyle([c](gui::PseudoStyle& s) { s.Background(c); }); }
-		D& Background(gui::Color c, gui::PseudoClass state) { return UpdateStyle(state, [c](gui::PseudoStyle& s) { s.Background(c); }); }
 		D& Background(std::wstring_view hex) { return Background(gui::Colors::FromHex(std::wstring(hex))); }
 		D& Background(std::wstring_view hex, gui::PseudoClass state) { return Background(gui::Colors::FromHex(std::wstring(hex)), state); }
 		D& Background(std::string_view hex) { return Background(gui::Colors::FromHex(HexToWide(hex))); }
 		D& Background(std::string_view hex, gui::PseudoClass state) { return Background(gui::Colors::FromHex(HexToWide(hex)), state); }
 
-		D& BorderColor(gui::Color c) { return UpdateNormalStyle([c](gui::PseudoStyle& s) { s.BorderColor(c); }); }
-		D& BorderColor(gui::Color c, gui::PseudoClass state) { return UpdateStyle(state, [c](gui::PseudoStyle& s) { s.BorderColor(c); }); }
+		D& BorderColor(gui::Color c) { return BorderColor(c, gui::PseudoClass::None); }
+		D& BorderColor(gui::Color c, gui::PseudoClass state)
+		{
+			get_self().self->BorderColor(state, c);
+			return get_self();
+		}
 		D& BorderColor(std::wstring_view hex) { return BorderColor(gui::Colors::FromHex(std::wstring(hex))); }
 		D& BorderColor(std::wstring_view hex, gui::PseudoClass state) { return BorderColor(gui::Colors::FromHex(std::wstring(hex)), state); }
 		D& BorderColor(std::string_view hex) { return BorderColor(gui::Colors::FromHex(HexToWide(hex))); }
@@ -218,17 +208,18 @@ namespace gui::ui
 
 		D& Corner(float r) { get_self().self->CornerRadius(r); return get_self(); }
 		D& GlassBackdrop(gui::GlassPainter painter) { gui::Glass::SetBackdrop(*get_self().self, std::move(painter)); return get_self(); }
-		D& Opacity(float o) { return UpdateNormalStyle([o](gui::PseudoStyle& s) { s.Opacity(o); }); }
-		D& Opacity(float o, gui::PseudoClass state) { return UpdateStyle(state, [o](gui::PseudoStyle& s) { s.Opacity(o); }); }
+		D& Opacity(float o) { return Opacity(o, gui::PseudoClass::None); }
+		D& Opacity(float o, gui::PseudoClass state)
+		{
+			get_self().self->Opacity(state, o);
+			return get_self();
+		}
 		D& Visible(bool v) { get_self().self->Visibility(v ? gui::Visibility::Visible : gui::Visibility::Collapsed); return get_self(); }
 		D& Enabled(bool e) { get_self().self->IsEnabled(e); return get_self(); }
 		D& HitTestVisible(bool v) { get_self().self->IsHitTestVisible(v); return get_self(); }
 		template <class T = D> requires requires(T& node) { node.self->ClipToBounds(true); }
 		D& ClipToBounds(bool v) { get_self().self->ClipToBounds(v); return get_self(); }
 		D& Name(std::wstring n) { get_self().self->Name(std::move(n)); return get_self(); }
-
-		/// 替换四态样式表；需要再改单项时，把 Background / Corner 等放在 Style 后面。
-		D& Style(gui::ControlStyle s) { get_self().self->Style(std::move(s)); return get_self(); }
 
 		//==================== 视觉效果 ====================
 

@@ -156,11 +156,17 @@ namespace gui
         BorderThickness(fluent::ControlBorderThickness);
         CornerRadius(fluent::ColorPickerCornerRadius);
         Padding(gui::LengthThickness::All(gui::LengthValue::Point(fluent::ColorPickerPadding)));
-        Style(fluent::ColorPickerStyle());
+        ApplyTypeDefaultStyle(fluent::ColorPickerStyle());
         SyncHsvFromColor();
     }
 
     ColorPicker::~ColorPicker() = default;
+
+    void ColorPicker::ApplyThemeDefaults()
+    {
+        // 主题切换：外框底色 / 描边取当前主题值，写入默认值层
+        ApplyTypeDefaultStyle(fluent::ColorPickerStyle());
+    }
 
     //====================================================================
     // 颜色

@@ -125,8 +125,7 @@ int main()
 				  && padding[gui::Edge::Right].Value() == 10.f && padding[gui::Edge::Bottom].Value() == 5.f,
 			  "Padding \"10,5\"");
 		Check(panel->CornerRadius() == 12.f, "CornerRadius");
-		const auto &background = panel->Style().normal.background;
-		Check(background && *background == Colors::FromHex(L"#FFE5E7EB"), "Background hex");
+		Check(panel->Background(gui::PseudoClass::None) == Colors::FromHex(L"#FFE5E7EB"), "Background hex");
 		Check(panel->AlignItems() == FlexAlign::Center, "AlignItems enum");
 		Check(panel->Width().IsAuto(), "Width auto");
 		Check(panel->MaxWidth().IsPercent() && panel->MaxWidth().Value() == 50.f, "MaxWidth 50%");
@@ -206,8 +205,7 @@ int main()
 		extra[L"Brand"] = mu::ResourceValue{ std::in_place_type<Color>, Colors::FromRgb(0x33, 0x44, 0x55) };
 		auto doc = mu::Load(xml, L"test4", extra);
 		auto *panel = static_cast<Panel *>(doc.root.get());
-		const auto &bg = panel->Style().normal.background;
-		Check(bg && *bg == Colors::FromRgb(0x33, 0x44, 0x55), "StaticResource lookup");
+		Check(panel->Background(gui::PseudoClass::None) == Colors::FromRgb(0x33, 0x44, 0x55), "StaticResource lookup");
 	}
 
 	//============================================================
@@ -290,8 +288,7 @@ int main()
 		Check(panel->FlexDirection() == FlexDirection::Column, "xaml: FlexDirection");
 		Check(panel->RowGap() == 12.f && panel->ColumnGap() == 12.f, "xaml: gaps");
 		Check(panel->CornerRadius() == 12.f, "xaml: CornerRadius");
-		const auto &background = panel->Style().normal.background;
-		Check(background && *background == fluent::ControlFillColorDefault,
+		Check(panel->Background(gui::PseudoClass::None) == fluent::ControlFillColorDefault,
 			  "xaml: ThemeResource background");
 
 		auto &title = doc.Find<TextBlock>(L"Title");

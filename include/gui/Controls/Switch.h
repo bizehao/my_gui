@@ -31,6 +31,7 @@ namespace gui
         void OnPointerMoved(PointerArgs& args) override;
         void OnPointerReleased(PointerArgs& args) override;
         void OnKeyDown(UINT vk) override;
+        void ApplyThemeDefaults() override;
     private:
         bool IsInBounds(Point local) const;
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{nullptr};

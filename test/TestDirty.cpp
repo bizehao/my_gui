@@ -69,9 +69,7 @@ namespace
 		{
 			CornerRadius(10.0f);
 
-			gui::ControlStyle style;
-			style.normal.Background(BoxColor(seq));
-			Style(std::move(style));
+			Background(gui::PseudoClass::None, BoxColor(seq));
 		}
 
 		int Seq() const noexcept { return m_seq; }

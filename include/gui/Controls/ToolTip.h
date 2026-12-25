@@ -51,6 +51,10 @@ namespace gui
     class ToolTipView final : public Control
     {
     public:
+        static const DependencyProperty &FontSizeProperty();
+        static const DependencyProperty &FontFamilyProperty();
+        static const DependencyProperty &FontWeightProperty();
+        static const DependencyProperty &ForegroundProperty();
         ToolTipView();
         ~ToolTipView() override = default;
 
@@ -77,6 +81,7 @@ namespace gui
         Size MeasureOverride(const MeasureConstraints &constraints) override;
         bool HasIntrinsicSize() const noexcept override { return true; }
         void RenderOverride() override;
+        void ApplyThemeDefaults() override;
 
     private:
         void MakeTextLayout(float maxContentWidth);
@@ -88,6 +93,7 @@ namespace gui
         float m_maxContentWidth = FLT_MAX;
         float m_fontSize = fluent::ToolTipFontSize;
         gui::FontWeight m_fontWeight = gui::FontWeight::Normal;
+        /// 文字色；主题切换时若用户没设过（DP 无本地值）会按当前主题刷新
         Color m_foreground = fluent::ToolTipForeground;
     };
 } // namespace gui

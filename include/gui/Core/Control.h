@@ -242,13 +242,44 @@ namespace gui
 			return PseudoClassContains(m_pseudoClasses, value);
 		}
 
-		/// 应用四态样式表。所有外观值只从样式解析：
-		/// 命中状态 > Normal > 类型默认值，不保留独立属性或历史基线。
-		void Style(ControlStyle style);
-		const ControlStyle& Style() const noexcept { return m_style; }
+		/// 是否有任一状态属性有值（主题默认值或本地值）
+		bool HasStyle() const;
 
-		/// 是否已应用样式表
-		bool HasStyle() const noexcept { return m_hasStyle; }
+		//==================== 四态样式属性 ====================
+
+		/// 样式属性：background / borderColor / opacity × 四态。
+		/// state 取 None（normal）/ PointerOver / Pressed / Disabled；
+		/// 组合位标志按 Disabled > Pressed > PointerOver 归一化。
+		static const DependencyProperty& BackgroundProperty(PseudoClass state);
+		static const DependencyProperty& BorderColorProperty(PseudoClass state);
+		static const DependencyProperty& OpacityProperty(PseudoClass state);
+
+		/// 写单项本地值：只影响该状态该属性，其余项继续跟随主题。
+		void Background(PseudoClass state, Color value);
+		void BorderColor(PseudoClass state, Color value);
+		void Opacity(PseudoClass state, float value);
+
+		/// 读有效值：命中状态有值用该值，否则回落到 Normal，仍无则内置默认。
+		Color Background(PseudoClass state) const;
+		Color BorderColor(PseudoClass state) const;
+		float Opacity(PseudoClass state) const;
+
+		/// 清除单项本地值，回退到主题默认值
+		void ClearBackground(PseudoClass state);
+		void ClearBorderColor(PseudoClass state);
+		void ClearOpacity(PseudoClass state);
+
+		/// 清除全部 12 项本地值，整体回退到主题
+		void ClearStyle();
+
+		/// 批量设置四态样式：逐项转调 Background / BorderColor / Opacity，
+		/// 只写非空项，未提供（optional 为空）的项继续跟随主题默认值。
+		void Style(ControlStyle style);
+
+		/// 当前各状态的有效样式快照：每项是该状态自身有值的结果（含主题默认值），
+		/// 未设置项为空。注意：把整张表写回 Style() 会把主题值固化成用户本地值，
+		/// 只想改某一项时请用 Background / BorderColor / Opacity。
+		ControlStyle Style() const;
 
 		//==================== Yoga ====================
 
@@ -345,6 +376,16 @@ namespace gui
 		/// IsEnabled(false) 会自动维护 Disabled；PointerOver / Pressed 由具体控件维护。
 		void SetPseudoClass(PseudoClass value, bool on);
 
+		/// 应用「类型默认样式」：把表展开写入依赖属性的实例默认值层。
+		/// 控件构造函数用它套上 fluent:: 的默认四态样式表；用户通过 Background() /
+		/// BorderColor() / Opacity() 写入的本地值仍然优先，主题切换只更新默认值。
+		void ApplyTypeDefaultStyle(ControlStyle style);
+
+		/// 把当前主题值写入依赖属性的「实例默认值」层。
+		/// 控件挂载和主题切换时都会调用；本地值仍然优先，因此不会覆盖用户显式设置的属性。
+		/// 子类在这里写主题色，也要用 ApplyTypeDefaultStyle 写入四态样式默认值。
+		virtual void ApplyThemeDefaults() {}
+
 		//---------------- 子类实现 ----------------
 
 		enum class MeasureMode { Undefined, Exactly, AtMost };
@@ -411,6 +452,11 @@ namespace gui
 		/// override 这里并自行调用 InvalidateRender。
 		virtual void OnPseudoClassChanged(PseudoClass value, bool on) { (void)value; (void)on; }
 
+		/// 主题切换通知：fluent:: 的颜色变量已经被主题模块改写完毕。
+		/// 基类依次调用 ApplyThemeDefaults、重新解析样式并标脏。
+		/// 子类通常只 override ApplyThemeDefaults 写依赖属性与四态样式默认值。
+		virtual void OnThemeChanged();
+
 		virtual void OnPointerPressed(PointerArgs& args) { (void)args; }
 		/// 默认按本地坐标维护 PointerOver 伪类（容器可覆盖，但建议调用基类实现）
 		virtual void OnPointerMoved(PointerArgs& args);
@@ -432,24 +478,6 @@ namespace gui
 		/// 宿主窗口失焦时键盘目标一并失焦；控件自己要清掉选区、关光标闪烁。
 		virtual void OnHostBlur() {}
 
-		/// 样式属性统一解析：命中状态 > Normal > 类型默认值。
-		template <typename T>
-		T ResolveStyleProperty(std::optional<T> PseudoStyle::* property, T defaultValue) const noexcept
-		{
-			if (m_hasStyle)
-			{
-				if (const auto& value = ActivePseudoStyle().*property)
-				{
-					return *value;
-				}
-				if (const auto& value = m_style.normal.*property)
-				{
-					return *value;
-				}
-			}
-			return defaultValue;
-		}
-
 	private:
 
 		/// 标记 Yoga 节点需要重新测量（样式变化），并请求宿主重新布局
@@ -461,8 +489,24 @@ namespace gui
 		void SyncCornerRadius();
 		void RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&));
 
-		/// 按 Disabled > Pressed > PointerOver > Normal 取当前命中的样式
-		const PseudoStyle& ActivePseudoStyle() const noexcept;
+		/// 样式槽：四态 × 三属性映射到 12 个依赖属性
+		enum class StyleSlot { Background, BorderColor, Opacity };
+
+		/// 取某个状态某个样式属性的依赖属性描述符
+		static const DependencyProperty& StyleProperty(PseudoClass state, StyleSlot slot);
+		/// 组合位标志归一化成单个状态（Disabled > Pressed > PointerOver > None）
+		static PseudoClass NormalizeStyleState(PseudoClass state) noexcept;
+		/// 当前命中的状态
+		PseudoClass ActiveStyleState() const noexcept;
+		/// 样式属性变化回调：已挂载时同步到合成图元
+		static void OnStylePropertyChanged(DependencyObject& sender, const DependencyPropertyChangedEventArgs& args);
+
+		/// 按「命中状态 > Normal > 内置默认」解析颜色 / 透明度
+		Color ResolveStyleColor(PseudoClass state, StyleSlot slot, Color fallback) const;
+		float ResolveStyleOpacity(PseudoClass state, float fallback) const;
+
+		/// 把样式表的非空项展开写入实例默认值
+		void WriteDefaultStyle(PseudoClass state, const PseudoStyle& style);
 
 		/// 重新解析样式并同步到合成图元
 		void ApplyStyle();
@@ -510,8 +554,6 @@ namespace gui
 		// Flex 子项属性已迁移为依赖属性（FlexGrowProperty 等），此处不再缓存成员
 
 		// 伪类 / 样式
-		ControlStyle m_style{};
-		bool m_hasStyle = false;
 		PseudoClass m_pseudoClasses = PseudoClass::None;
 		/// 伪类变化观察者（附加行为使用，默认空）
 		std::function<void(Control&, PseudoClass, bool)> m_pseudoClassObserver{};

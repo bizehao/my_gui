@@ -50,7 +50,7 @@ namespace gui
         static const auto p = DependencyProperty::Register<Color, SelectableControl>(L"Foreground", Color{ 0xE4, 0, 0, 0 },
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
                 auto& c = static_cast<SelectableControl&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty());
-                c.m_foregroundOverridden = true; c.InvalidateRender();
+                c.InvalidateRender();
             }); return p;
     }
     const DependencyProperty& SelectableControl::IsCheckedProperty()
@@ -61,6 +61,13 @@ namespace gui
                 c.CommitChecked(std::any_cast<bool>(e.NewValue), true);
             }); return p;
     }
+
+    void SelectableControl::ApplyThemeDefaults()
+    {
+        // 只更新默认值层；用户显式设置的 Foreground 本地值继续优先。
+        SetDefaultValue(ForegroundProperty(), fluent::TextFillColorPrimary);
+    }
+
     //====================================================================
     // 构造 / 析构
     //====================================================================
@@ -257,9 +264,8 @@ namespace gui
         const float tx = glyphSize + fluent::CheckLabelGap;
         const float ty = (contentH - static_cast<float>(tm.height)) * 0.5f;
 
-        // 禁用固定用 Fluent 禁用色；用户显式设过前景时用用户色
-        const Color fg = !IsEnabled() ? fluent::TextFillColorDisabled
-            : (m_foregroundOverridden ? m_foreground : fluent::TextFillColorPrimary);
+        // 禁用固定用 Fluent 禁用色；否则直接读有效前景色（本地值 > 主题默认值）
+        const Color fg = !IsEnabled() ? fluent::TextFillColorDisabled : m_foreground;
 
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
         draw->CreateSolidColorBrush(Colors::ToD2DColor(fg), brush.GetAddressOf());

@@ -1,5 +1,6 @@
 #include "gui/Core/Control.h"
 #include "gui/Core/Panel.h"
+#include "gui/Controls/ContextMenu.h"
 #include "YogaFlex.h"
 
 // IVector<T>::Append 的定义在 Collections.h 里；Composition 头只带了声明，
@@ -152,6 +153,11 @@ namespace gui
 
 	Control::~Control()
 	{
+		// 控件可能在离树状态下被销毁（页面缓存、临时控件），此时宿主不会回调 OnControlDetached，
+		// 需要在这里注销以裸指针为键的侧表（右键菜单），避免留下悬空键。
+
+		ContextMenu::OnControlDestroyed(*this);
+
 		// Yoga 节点：容器在析构时已把子节点摘掉；这里只需释放自身。
 		YGNodeFree(m_yogaNode);
 	}
@@ -208,6 +214,8 @@ namespace gui
 
 		m_hasAppliedLayout = false;
 		m_renderSubtreeDirty = false;
+		// 新创建或离树后重挂的控件也要拿到当前主题默认值；本地值优先，不会覆盖用户设置。
+		ApplyThemeDefaults();
 		OnAttached();
 		ApplyStyle();
 
@@ -262,14 +270,63 @@ namespace gui
 
 	void Control::Style(ControlStyle style)
 	{
-		m_style = std::move(style);
-		m_hasStyle = true;
-		// 合成层外观在这里即时同步
-
-		if (IsAttached())
+		// 统一入口：展开成单项写入，只写用户显式给过的项，
+		// 未提供的项保持原状、继续跟随主题默认值。
+		const auto apply = [this](PseudoClass state, const PseudoStyle &value)
 		{
-			ApplyStyle();
-		}
+			if (value.background)
+			{
+				Background(state, *value.background);
+			}
+			if (value.borderColor)
+			{
+				BorderColor(state, *value.borderColor);
+			}
+			if (value.opacity)
+			{
+				Opacity(state, *value.opacity);
+			}
+		};
+		apply(PseudoClass::None, style.normal);
+		apply(PseudoClass::PointerOver, style.pointerOver);
+		apply(PseudoClass::Pressed, style.pressed);
+		apply(PseudoClass::Disabled, style.disabled);
+	}
+
+	ControlStyle Control::Style() const
+	{
+		// 每个状态只取自身有值的项（本地值或默认值），不跨状态回落；
+		// 这样快照能如实表达“这个状态到底声明了什么”。
+		ControlStyle style;
+		const auto fill = [this](PseudoClass state, PseudoStyle &out)
+		{
+			if (const auto value = GetValue<std::optional<Color>>(BackgroundProperty(state)))
+			{
+				out.background = *value;
+			}
+			if (const auto value = GetValue<std::optional<Color>>(BorderColorProperty(state)))
+			{
+				out.borderColor = *value;
+			}
+			if (const auto value = GetValue<std::optional<float>>(OpacityProperty(state)))
+			{
+				out.opacity = *value;
+			}
+		};
+		fill(PseudoClass::None, style.normal);
+		fill(PseudoClass::PointerOver, style.pointerOver);
+		fill(PseudoClass::Pressed, style.pressed);
+		fill(PseudoClass::Disabled, style.disabled);
+		return style;
+	}
+
+	void Control::ApplyTypeDefaultStyle(ControlStyle style)
+	{
+		// 类型默认样式写入实例默认值层：本地值优先，用户单独设置过的项不会被覆盖。
+		WriteDefaultStyle(PseudoClass::None, style.normal);
+		WriteDefaultStyle(PseudoClass::PointerOver, style.pointerOver);
+		WriteDefaultStyle(PseudoClass::Pressed, style.pressed);
+		WriteDefaultStyle(PseudoClass::Disabled, style.disabled);
 	}
 
 	void Control::SetPseudoClass(PseudoClass value, bool on)
@@ -307,28 +364,247 @@ namespace gui
 		m_pseudoClassObserver = std::move(observer);
 	}
 
-	const PseudoStyle &Control::ActivePseudoStyle() const noexcept
+	PseudoClass Control::NormalizeStyleState(PseudoClass state) noexcept
 	{
-		if (PseudoClassContains(m_pseudoClasses, PseudoClass::Disabled))
+		if (PseudoClassContains(state, PseudoClass::Disabled))
 		{
-			return m_style.disabled;
+			return PseudoClass::Disabled;
 		}
-		if (PseudoClassContains(m_pseudoClasses, PseudoClass::Pressed))
+		if (PseudoClassContains(state, PseudoClass::Pressed))
 		{
-			return m_style.pressed;
+			return PseudoClass::Pressed;
 		}
-		if (PseudoClassContains(m_pseudoClasses, PseudoClass::PointerOver))
+		if (PseudoClassContains(state, PseudoClass::PointerOver))
 		{
-			return m_style.pointerOver;
+			return PseudoClass::PointerOver;
 		}
-		return m_style.normal;
+		return PseudoClass::None;
+	}
+
+	PseudoClass Control::ActiveStyleState() const noexcept
+	{
+		return NormalizeStyleState(m_pseudoClasses);
+	}
+
+	const DependencyProperty &Control::StyleProperty(PseudoClass state, StyleSlot slot)
+	{
+		// 四态 × 三属性共 12 个依赖属性：首次调用时注册，之后只是查表。
+		// 元数据默认值为空 optional，用来区分“主题/用户都没设”与“显式设成透明”。
+		static const DependencyProperty table[4][3] = {
+			{
+				DependencyProperty::Register<std::optional<Color>, Control>(L"NormalBackground", std::optional<Color>{}, &Control::OnStylePropertyChanged),
+				DependencyProperty::Register<std::optional<Color>, Control>(L"NormalBorderColor", std::optional<Color>{}, &Control::OnStylePropertyChanged),
+				DependencyProperty::Register<std::optional<float>, Control>(L"NormalOpacity", std::optional<float>{}, &Control::OnStylePropertyChanged),
+			},
+			{
+				DependencyProperty::Register<std::optional<Color>, Control>(L"PointerOverBackground", std::optional<Color>{}, &Control::OnStylePropertyChanged),
+				DependencyProperty::Register<std::optional<Color>, Control>(L"PointerOverBorderColor", std::optional<Color>{}, &Control::OnStylePropertyChanged),
+				DependencyProperty::Register<std::optional<float>, Control>(L"PointerOverOpacity", std::optional<float>{}, &Control::OnStylePropertyChanged),
+			},
+			{
+				DependencyProperty::Register<std::optional<Color>, Control>(L"PressedBackground", std::optional<Color>{}, &Control::OnStylePropertyChanged),
+				DependencyProperty::Register<std::optional<Color>, Control>(L"PressedBorderColor", std::optional<Color>{}, &Control::OnStylePropertyChanged),
+				DependencyProperty::Register<std::optional<float>, Control>(L"PressedOpacity", std::optional<float>{}, &Control::OnStylePropertyChanged),
+			},
+			{
+				DependencyProperty::Register<std::optional<Color>, Control>(L"DisabledBackground", std::optional<Color>{}, &Control::OnStylePropertyChanged),
+				DependencyProperty::Register<std::optional<Color>, Control>(L"DisabledBorderColor", std::optional<Color>{}, &Control::OnStylePropertyChanged),
+				DependencyProperty::Register<std::optional<float>, Control>(L"DisabledOpacity", std::optional<float>{}, &Control::OnStylePropertyChanged),
+			},
+		};
+
+		const PseudoClass normalized = NormalizeStyleState(state);
+		const int row = normalized == PseudoClass::Disabled ? 3
+			: normalized == PseudoClass::Pressed ? 2
+			: normalized == PseudoClass::PointerOver ? 1
+			: 0;
+		return table[row][static_cast<int>(slot)];
+	}
+
+	const DependencyProperty &Control::BackgroundProperty(PseudoClass state)
+	{
+		return StyleProperty(state, StyleSlot::Background);
+	}
+
+	const DependencyProperty &Control::BorderColorProperty(PseudoClass state)
+	{
+		return StyleProperty(state, StyleSlot::BorderColor);
+	}
+
+	const DependencyProperty &Control::OpacityProperty(PseudoClass state)
+	{
+		return StyleProperty(state, StyleSlot::Opacity);
+	}
+
+	void Control::OnStylePropertyChanged(DependencyObject &sender, const DependencyPropertyChangedEventArgs &args)
+	{
+		(void)args;
+		auto &control = static_cast<Control &>(sender);
+		// 未挂载时没有合成视觉可同步；Attach 会统一 ApplyStyle。
+		if (control.IsAttached())
+		{
+			control.ApplyStyle();
+		}
+	}
+
+	void Control::WriteDefaultStyle(PseudoClass state, const PseudoStyle &style)
+	{
+		// 未提供的项要清空默认值，避免切换主题后残留上一套主题的值。
+		if (style.background)
+		{
+			SetDefaultValue(BackgroundProperty(state), std::optional<Color>{ *style.background });
+		}
+		else
+		{
+			SetDefaultValue(BackgroundProperty(state), UnsetValue);
+		}
+		if (style.borderColor)
+		{
+			SetDefaultValue(BorderColorProperty(state), std::optional<Color>{ *style.borderColor });
+		}
+		else
+		{
+			SetDefaultValue(BorderColorProperty(state), UnsetValue);
+		}
+		if (style.opacity)
+		{
+			SetDefaultValue(OpacityProperty(state), std::optional<float>{ *style.opacity });
+		}
+		else
+		{
+			SetDefaultValue(OpacityProperty(state), UnsetValue);
+		}
+	}
+
+	Color Control::ResolveStyleColor(PseudoClass state, StyleSlot slot, Color fallback) const
+	{
+		if (const auto value = GetValue<std::optional<Color>>(StyleProperty(state, slot)))
+		{
+			return *value;
+		}
+		if (NormalizeStyleState(state) != PseudoClass::None)
+		{
+			if (const auto value = GetValue<std::optional<Color>>(StyleProperty(PseudoClass::None, slot)))
+			{
+				return *value;
+			}
+		}
+		return fallback;
+	}
+
+	float Control::ResolveStyleOpacity(PseudoClass state, float fallback) const
+	{
+		if (const auto value = GetValue<std::optional<float>>(StyleProperty(state, StyleSlot::Opacity)))
+		{
+			return *value;
+		}
+		if (NormalizeStyleState(state) != PseudoClass::None)
+		{
+			if (const auto value = GetValue<std::optional<float>>(StyleProperty(PseudoClass::None, StyleSlot::Opacity)))
+			{
+				return *value;
+			}
+		}
+		return fallback;
+	}
+
+	bool Control::HasStyle() const
+	{
+		const PseudoClass states[]{ PseudoClass::None, PseudoClass::PointerOver, PseudoClass::Pressed, PseudoClass::Disabled };
+		for (const PseudoClass state : states)
+		{
+			if (GetValue<std::optional<Color>>(BackgroundProperty(state)))
+			{
+				return true;
+			}
+			if (GetValue<std::optional<Color>>(BorderColorProperty(state)))
+			{
+				return true;
+			}
+			if (GetValue<std::optional<float>>(OpacityProperty(state)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void Control::Background(PseudoClass state, Color value)
+	{
+		SetValue(BackgroundProperty(state), std::optional<Color>{ value });
+	}
+
+	void Control::BorderColor(PseudoClass state, Color value)
+	{
+		SetValue(BorderColorProperty(state), std::optional<Color>{ value });
+	}
+
+	void Control::Opacity(PseudoClass state, float value)
+	{
+		SetValue(OpacityProperty(state), std::optional<float>{ value });
+	}
+
+	Color Control::Background(PseudoClass state) const
+	{
+		return ResolveStyleColor(state, StyleSlot::Background, DefaultBackgroundColor);
+	}
+
+	Color Control::BorderColor(PseudoClass state) const
+	{
+		return ResolveStyleColor(state, StyleSlot::BorderColor, DefaultBorderColor);
+	}
+
+	float Control::Opacity(PseudoClass state) const
+	{
+		return ResolveStyleOpacity(state, DefaultOpacity);
+	}
+
+	void Control::ClearBackground(PseudoClass state)
+	{
+		ClearValue(BackgroundProperty(state));
+	}
+
+	void Control::ClearBorderColor(PseudoClass state)
+	{
+		ClearValue(BorderColorProperty(state));
+	}
+
+	void Control::ClearOpacity(PseudoClass state)
+	{
+		ClearValue(OpacityProperty(state));
+	}
+
+	void Control::ClearStyle()
+	{
+		const PseudoClass states[]{ PseudoClass::None, PseudoClass::PointerOver, PseudoClass::Pressed, PseudoClass::Disabled };
+		for (const PseudoClass state : states)
+		{
+			ClearBackground(state);
+			ClearBorderColor(state);
+			ClearOpacity(state);
+		}
 	}
 
 	void Control::ApplyStyle()
 	{
-		m_elementVisual.Opacity(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity));
-		m_backgroundBrush.Color(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor));
-		m_borderBrush.Color(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor));
+		const PseudoClass state = ActiveStyleState();
+		m_elementVisual.Opacity(ResolveStyleOpacity(state, DefaultOpacity));
+		m_backgroundBrush.Color(ResolveStyleColor(state, StyleSlot::Background, DefaultBackgroundColor));
+		m_borderBrush.Color(ResolveStyleColor(state, StyleSlot::BorderColor, DefaultBorderColor));
+	}
+
+	void Control::OnThemeChanged()
+	{
+		// fluent:: 的颜色变量此时已是新主题的值：
+		//   1. 先更新依赖属性的实例默认值（本地值优先，用户设置不会被覆盖），
+		//      子类的 ApplyThemeDefaults 既写属性默认值，也写四态样式默认值；
+		//   2. 重新解析样式表，把背景 / 描边 / 透明度同步到合成视觉；
+		//   3. 标记自己重画（自绘内容如文字 / 图标用的是页面级颜色）。
+		// 整棵树的重绘由宿主负责：它对主树与浮层各做一次 VisitTree、逐控件调用本函数，
+		// 所以这里不必再向下遍历（避免 O(n²)）。
+		ApplyThemeDefaults();
+		ApplyStyle();
+		InvalidateRender();
 	}
 
 	//====================================================================
@@ -639,9 +915,10 @@ namespace gui
 
 		text += L"\n--- Resolved Style ---\n";
 		text += L"ActiveState: " + DbgActiveState(PseudoClasses()) + L"\n";
-		text += L"Background:  " + DbgColor(ResolveStyleProperty(&PseudoStyle::background, DefaultBackgroundColor)) + L"\n";
-		text += L"BorderColor: " + DbgColor(ResolveStyleProperty(&PseudoStyle::borderColor, DefaultBorderColor)) + L"\n";
-		text += L"Opacity:     " + DbgFmt(ResolveStyleProperty(&PseudoStyle::opacity, DefaultOpacity)) + L"\n";
+		const PseudoClass active = ActiveStyleState();
+		text += L"Background:  " + DbgColor(Background(active)) + L"\n";
+		text += L"BorderColor: " + DbgColor(BorderColor(active)) + L"\n";
+		text += L"Opacity:     " + DbgFmt(Opacity(active)) + L"\n";
 
 		text += L"\n--- Yoga ---\n";
 		YGNodeRef yoga = const_cast<Control *>(this)->YogaNode();
@@ -1660,3 +1937,4 @@ namespace gui
 	void Control::CornerRadius(float value) { SetValue(CornerRadiusProperty(), value); }
 	float Control::CornerRadius() const { return GetValue<float>(CornerRadiusProperty()); }
 } // namespace gui
+

@@ -112,6 +112,8 @@ add_library(gui STATIC
     # Markup：运行时标记加载器（WinUI3 XAML 子集）
     "src/Markup/Markup.cpp"
     "src/Markup/XmlParser.cpp"
+    # Theme：主题资源（Theme.xml → fluent:: 颜色变量，含明暗切换与热重载）
+    src/Theme/ThemeResources.cpp
     # Util：工具
     src/Util/Util.cpp)
 
@@ -178,6 +180,9 @@ add_custom_test("TestYoga" WIN32 test/TestYoga.cpp res/Resource.rct)
 add_custom_test("TestMarkup" test/TestMarkup.cpp)
 target_link_options(TestMarkup PRIVATE "/MAP:TestMarkup.map")
 add_test(NAME Markup COMMAND TestMarkup)
+# 主题资源：颜色解析 / 明暗覆盖 / 非法文件 / 热重载（控制台断言程序，不开窗口）
+add_custom_test("TestTheme" test/TestTheme.cpp)
+add_test(NAME Theme COMMAND TestTheme)
 # 界面描述文件：拷到 exe 旁边，测试里用 LoadFile 从磁盘加载。
 # 用独立 target 而不是 POST_BUILD：改 .xml 不触发重链接，POST_BUILD 不会跑。
 add_custom_target(TestMarkupAssets ALL

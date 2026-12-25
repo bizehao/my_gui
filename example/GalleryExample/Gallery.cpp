@@ -2,15 +2,18 @@
 //  控件总览示例：仿 WinUI 3 Gallery 的左右两栏布局，逐一演示现有控件。
 //
 //  界面结构（全部由根面板撑满客户区）：
-//    * 顶部标题行：CONTROL GALLERY + 说明，右侧显示当前选中的控件名
+//    * 顶部标题行：CONTROL GALLERY + 说明，右侧是当前选中控件名与明暗切换按钮
 //    * 主体一行：
 //        - 左侧导航（固定 240 DIP）：每个控件一个导航项，整行可点击
 //        - 右侧内容区（FlexGrow(1)）：只挂当前选中控件的演示页
 //  演示页在首次构建后缓存，切换时重新挂到内容宿主的滚动容器里，
 //  这样切换只做重新挂载，不重复构建控件。
 //
-//  整体配色为 WinUI 3 浅色主题：页面底色 #F3F3F3、白色卡片、#E5E5E5 描边、#005FB8 强调色。
-//  控件内部本来也按 Fluent 浅色主题自绘，与卡片同色系，因此直接放在卡片里展示。
+//  配色：本示例不自带调色板，全部颜色都在构建时从 gui::fluent:: 的主题令牌现读
+//  （令牌的浅色 / 深色两套取值见 res/Theme/Fluent.xml），控件内部同样按主题自绘，
+//  因此深浅两套配色都能成立。颜色是构建期快照，切换明暗必须整体重建界面：
+//  标题行右侧按钮调用 gui::theme::SetDark，随后的 ThemeResources::ThemeChanged
+//  （含 Theme.xml 热重载引起的变化）触发重建，并恢复之前选中的导航页。
 //====================================================================
 
 #include <gui/Controls/Button.h>
@@ -36,9 +39,8 @@
 #include <gui/Core/App.h>
 #include <gui/Core/Panel.h>
 #include <gui/Core/Window.h>
+#include <gui/Theme/ThemeResources.h>
 #include <gui/Util/Colors.h>
-
-#include <dwmapi.h>
 
 #include <format>
 #include <functional>
@@ -59,34 +61,29 @@ namespace
     using gui::Panel;
     using gui::TextBlock;
 
-    constexpr gui::Color Ink(unsigned rgb, unsigned alpha = 255)
+    //---------------- 主题令牌 ----------------
+    // 语义色 → Fluent 颜色令牌。全部写成函数：令牌本身是运行期可变变量，
+    // 构建时读到的就是当前主题的值，所以页面里不会再出现任何裸色值。
+
+    namespace tok
     {
-        return { static_cast<uint8_t>(alpha), static_cast<uint8_t>(rgb >> 16),
-            static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb) };
+        inline gui::Color Page() { return gui::fluent::SolidBackgroundFillColorBase; }        ///< 页面 / 内容区底色
+        inline gui::Color Nav() { return gui::fluent::LayerFillColorAlt; }                   ///< 左侧导航底色
+        inline gui::Color Card() { return gui::fluent::CardBackgroundFillColorDefault; }     ///< 卡片底
+        inline gui::Color CardStroke() { return gui::fluent::CardStrokeColorDefault; }       ///< 卡片描边
+        inline gui::Color Text() { return gui::fluent::TextFillColorPrimary; }               ///< 主文字
+        inline gui::Color TextFaint() { return gui::fluent::TextFillColorSecondary; }        ///< 次要文字
+        inline gui::Color TextOff() { return gui::fluent::TextFillColorDisabled; }           ///< 禁用文字
+        inline gui::Color Accent() { return gui::fluent::AccentFillColorDefault; }           ///< 强调填充
+        inline gui::Color AccentText() { return gui::fluent::AccentTextFillColorPrimary; }   ///< 强调文字
+        inline gui::Color Hover() { return gui::fluent::SubtleFillColorSecondary; }          ///< 悬停 / 交替行
+        inline gui::Color Pressed() { return gui::fluent::SubtleFillColorTertiary; }         ///< 按下 / 次级填充
+        inline gui::Color Field() { return gui::fluent::ControlFillColorDefault; }           ///< 输入类控件底色
+        inline gui::Color FieldHover() { return gui::fluent::ControlFillColorSecondary; }    ///< 输入类控件悬停
+        inline gui::Color FieldStroke() { return gui::fluent::ControlStrokeColorDefault; }   ///< 输入类控件描边
+        inline gui::Color FieldStrokeOver() { return gui::fluent::ControlStrokeColorSecondary; } ///< 输入类控件悬停描边
+        inline gui::Color Clear() { return gui::fluent::Transparent; }                        ///< 透明
     }
-
-    //---------------- WinUI 3 浅色调色板 ----------------
-    // 本示例的全部颜色都收敛在这里，页面构建函数里不再出现裸色值。
-
-    constexpr auto Background = Ink(0xF3F3F3);         ///< 窗口 / 页面底色
-    constexpr auto NavBackground = Ink(0xF7F7F7);      ///< 导航栏底色
-    constexpr auto NavHover = Ink(0xE9E9E9);           ///< 导航悬停
-    constexpr auto NavPressed = Ink(0xE0E0E0);         ///< 导航按下
-    constexpr auto NavSelected = Ink(0xE8F1FC);        ///< 导航选中底色
-    constexpr auto NavSelectedHover = Ink(0xDEEBFB);   ///< 选中项悬停
-    constexpr auto NavSelectedPressed = Ink(0xD2E2F7); ///< 选中项按下
-    constexpr auto NavSelectedText = Ink(0x003E92);    ///< 导航选中文字
-    constexpr auto CardBackground = Ink(0xFFFFFF);     ///< 卡片 / 内容容器
-    constexpr auto ControlFill = Ink(0xFFFFFF);        ///< 输入框 / 列表等控件底色
-    constexpr auto SubtleFill = Ink(0xFAFAFA);         ///< 次级填充（列表行 / 分栏）
-    constexpr auto ControlHover = Ink(0xF6F6F6);       ///< 控件悬停
-    constexpr auto Stroke = Ink(0xE5E5E5);             ///< 描边
-    constexpr auto TextColor = Ink(0x1A1A1A);          ///< 主文字
-    constexpr auto Muted = Ink(0x5D5D5D);              ///< 次要文字
-    constexpr auto Accent = Ink(0x005FB8);             ///< 强调色
-    constexpr auto RowOdd = Ink(0xFFFFFF);             ///< 列表奇数行
-    constexpr auto RowEven = Ink(0xFAFAFA);            ///< 列表偶数行
-    constexpr auto ClockTick = Ink(0xC8C8C8);          ///< 表盘刻度
 
     gui::LengthThickness Insets(float horizontal, float vertical)
     {
@@ -102,11 +99,10 @@ namespace
     }
 
     void Fill(Control& control, gui::Color background, float radius = 0.0f,
-        gui::Color border = Ink(0, 0))
+        gui::Color border = gui::fluent::Transparent)
     {
-        gui::ControlStyle style;
-        style.normal.Background(background).BorderColor(border);
-        control.Style(std::move(style));
+        control.Background(gui::PseudoClass::None, background);
+        control.BorderColor(gui::PseudoClass::None, border);
         control.CornerRadius(radius);
         control.BorderThickness(border.A > 0 ? 1.0f : 0.0f);
     }
@@ -128,7 +124,7 @@ namespace
     }
 
     std::shared_ptr<TextBlock> Label(const std::wstring& text, float size = 13.0f,
-        gui::Color color = TextColor, FontWeight weight = FontWeight::Normal)
+        gui::Color color = tok::Text(), FontWeight weight = FontWeight::Normal)
     {
         auto label = std::make_shared<TextBlock>();
         label->FontSize(size);
@@ -147,7 +143,7 @@ namespace
         panel.AddChild(gap);
     }
 
-    /// 普通按钮：直接用库的默认外观（Fluent 浅色：32 高 / 圆角 4 / ControlFill 填充 + 细描边）
+    /// 普通按钮：直接用库的默认外观（跟随主题的 Fluent 四态样式）
     std::shared_ptr<Button> Action(const std::wstring& title, float width)
     {
         auto button = std::make_shared<Button>();
@@ -164,13 +160,13 @@ namespace
         return button;
     }
 
-    /// 输入框外观：白底 + 浅描边，与卡片区分开又保持同色系
+    /// 输入框外观：跟随主题的控件填充 + 细描边，与卡片区分开又保持同色系
     void InputSkin(Control& control)
     {
-        gui::ControlStyle style;
-        style.normal.Background(ControlFill).BorderColor(Stroke);
-        style.pointerOver.Background(ControlHover).BorderColor(Stroke);
-        control.Style(std::move(style));
+        control.Background(gui::PseudoClass::None, tok::Field());
+        control.BorderColor(gui::PseudoClass::None, tok::FieldStroke());
+        control.Background(gui::PseudoClass::PointerOver, tok::FieldHover());
+        control.BorderColor(gui::PseudoClass::PointerOver, tok::FieldStrokeOver());
         control.CornerRadius(8.0f);
         control.BorderThickness(1.0f);
     }
@@ -184,22 +180,37 @@ namespace
     }
 
     /// 左侧导航项：整行可点击的一行控件名。
-    /// 继承 TextBlock 复用文字绘制，再补上悬停 / 按下 / 选中三态与点击回调。
-    class NavItem final : public gui::TextBlock
+    /// 结构是「左侧 3px 强调条 + 文字」：强调条在未选中时保持占位但不着色，
+    /// 这样选中 / 未选中的文字不会横向跳动。
+    class NavItem final : public Panel
     {
     public:
         explicit NavItem(const std::wstring& title)
         {
-            Text(title);
-            FontSize(13.0f);
+            FlexDirection(FlexDirection::Row);
+            AlignItems(FlexAlign::Center);
+            ColumnGap(10.0f);
             Height(DimensionValue::Point(36.0f));
             CornerRadius(6.0f);
-            // 左侧内边距 16；上下按 13 号字行高（约 18）居中
-            Padding(Insets(16.0f, 9.0f, 8.0f, 0.0f));
+            Padding(Insets(0.0f, 0.0f, 10.0f, 0.0f));
+
+            m_bar = std::make_shared<Panel>();
+            m_bar->Width(DimensionValue::Point(3.0f));
+            m_bar->Height(DimensionValue::Point(16.0f));
+            m_bar->IsHitTestVisible(false);
+            AddChild(m_bar);
+
+            // 文字不参与命中：点击一律落到本行，避免点在文字上时收不到事件
+            m_label = std::make_shared<TextBlock>();
+            m_label->Text(title);
+            m_label->FontSize(13.0f);
+            m_label->IsHitTestVisible(false);
+            AddChild(m_label);
+
             ApplyLook();
         }
 
-        /// 选中态：换浅蓝底 + 深蓝文字
+        /// 选中态：浅淡填充 + 强调色文字 + 左侧强调条
         void Selected(bool value)
         {
             if (m_selected == value)
@@ -248,26 +259,20 @@ namespace
         }
 
     private:
-        /// 按选中态重设四态样式与文字色
+        /// 按选中态重设四态样式、文字色与左侧强调条
         void ApplyLook()
         {
-            gui::ControlStyle style;
-            if (m_selected)
-            {
-                style.normal.Background(NavSelected);
-                style.pointerOver.Background(NavSelectedHover);
-                style.pressed.Background(NavSelectedPressed);
-            }
-            else
-            {
-                style.normal.Background(Ink(0x000000, 0)); ///< 透明底
-                style.pointerOver.Background(NavHover);
-                style.pressed.Background(NavPressed);
-            }
-            Style(std::move(style));
-            Foreground(m_selected ? NavSelectedText : Muted);
+            Background(gui::PseudoClass::None, m_selected ? tok::Hover() : tok::Clear());
+            Background(gui::PseudoClass::PointerOver, m_selected ? tok::Pressed() : tok::Hover());
+            Background(gui::PseudoClass::Pressed, tok::Pressed());
+
+            m_label->Foreground(m_selected ? tok::AccentText() : tok::TextFaint());
+            m_label->FontWeight(m_selected ? FontWeight::SemiBold : FontWeight::Normal);
+            Fill(*m_bar, m_selected ? tok::Accent() : tok::Clear(), 2.0f);
         }
 
+        std::shared_ptr<Panel> m_bar;      ///< 左侧 3px 强调条
+        std::shared_ptr<TextBlock> m_label; ///< 控件名
         bool m_selected = false;
         bool m_pressed = false;
         std::function<void()> m_clicked;
@@ -284,13 +289,13 @@ namespace
         auto dot = std::make_shared<Panel>();
         dot->Width(DimensionValue::Point(6.0f));
         dot->Height(DimensionValue::Point(6.0f));
-        Fill(*dot, Accent, 3.0f);
+        Fill(*dot, tok::Accent(), 3.0f);
         dot->IsHitTestVisible(false);
         row->AddChild(dot);
 
-        row->AddChild(Label(L"", 12.5f, TextColor, FontWeight::SemiBold));
+        row->AddChild(Label(L"", 12.5f, tok::Text(), FontWeight::SemiBold));
         Spacer(*row);
-        row->AddChild(Label(L"", 11.5f, Muted));
+        row->AddChild(Label(L"", 11.5f, tok::TextFaint()));
 
         BindListRow(*row, index, selected);
         return row;
@@ -303,17 +308,18 @@ namespace
         auto& state = static_cast<TextBlock&>(*row.GetChild(3));
         name.Text(std::format(L"条目 #{:03}", index));
         state.Text(index % 4 == 0 ? L"已同步" : L"就绪");
-        Fill(row, index % 2 == 0 ? RowEven : RowOdd, 8.0f);
+        // 交替行：奇数行叠一层 SubtleFillColorSecondary，深浅主题下都比底色亮一档
+        Fill(row, index % 2 == 0 ? tok::Hover() : tok::Clear(), 8.0f);
     }
 
     std::shared_ptr<Control> CreateNodeRow(gui::TreeViewNode& node, int depth, bool selected)
     {
         auto row = Row(6.0f);
 
-        auto arrow = Label(L"", 11.0f, Muted);
+        auto arrow = Label(L"", 11.0f, tok::TextFaint());
         arrow->Width(DimensionValue::Point(14.0f));
         row->AddChild(arrow);
-        row->AddChild(Label(L"", 12.5f, TextColor));
+        row->AddChild(Label(L"", 12.5f, tok::Text()));
 
         BindNodeRow(*row, node, depth, selected);
         return row;
@@ -338,8 +344,20 @@ namespace
     {
     public:
         explicit GalleryDemo(gui::Window& window)
+            : m_window(window), m_alive(std::make_shared<int>(0))
         {
-            Build(*window.RootPanel());
+            // 主题变化（含 Fluent.xml 热重载）→ 请求重建整页
+            m_themeToken = gui::ThemeResources::Instance().ThemeChanged(
+                [this](gui::ThemeMode) { RequestRebuild(); });
+            // 窗口销毁时先注销订阅，避免重建回调访问已失效的窗口
+            m_destroyedToken = m_window.Destroyed([this] { Detach(); });
+
+            Build(*m_window.RootPanel(), 0);
+        }
+
+        ~GalleryDemo()
+        {
+            Detach();
         }
 
     private:
@@ -351,9 +369,10 @@ namespace
             void (GalleryDemo::*build)(Panel& body);
         };
 
-        void Build(Panel& root)
+        /// 构建整页。selected 为构建完成后要切到的导航项下标。
+        void Build(Panel& root, std::size_t selected)
         {
-            Fill(root, Background);
+            Fill(root, tok::Page());
             root.FlexDirection(FlexDirection::Column);
 
             //---------------- 顶部标题行 ----------------
@@ -361,11 +380,17 @@ namespace
             auto header = Row(14.0f);
             header->Height(DimensionValue::Point(56.0f));
             header->Padding(Insets(22.0f, 0.0f));
-            header->AddChild(Label(L"CONTROL GALLERY", 20.0f, TextColor, FontWeight::SemiBold));
-            header->AddChild(Label(L"点击左侧控件名，右侧只显示该控件的演示", 12.0f, Muted));
+            header->AddChild(Label(L"CONTROL GALLERY", 20.0f, tok::Text(), FontWeight::SemiBold));
+            header->AddChild(Label(L"点击左侧控件名，右侧只显示该控件的演示", 12.0f, tok::TextFaint()));
             Spacer(*header);
-            m_current = Label(L"", 12.5f, Accent, FontWeight::SemiBold);
+            m_current = Label(L"", 12.5f, tok::AccentText(), FontWeight::SemiBold);
             header->AddChild(m_current);
+
+            // 明暗切换：按钮文字给出的是"点下去会切到哪个主题"
+            m_themeButton = Action(gui::theme::IsDark() ? L"浅色" : L"深色", 72.0f);
+            gui::ToolTip::Set(*m_themeButton, L"切换浅色 / 深色主题（会重建界面）");
+            m_themeButton->Click([] { gui::theme::SetDark(!gui::theme::IsDark()); });
+            header->AddChild(m_themeButton);
             root.AddChild(header);
 
             //---------------- 主体：左导航 + 右内容 ----------------
@@ -387,7 +412,7 @@ namespace
 
             auto nav = Column();
             nav->Width(DimensionValue::Point(240.0f));
-            Fill(*nav, NavBackground);
+            Fill(*nav, tok::Nav());
             nav->AddChild(navScroll);
             body->AddChild(nav);
 
@@ -395,7 +420,7 @@ namespace
             auto host = Column();
             host->FlexGrow(1.0f);
             host->FlexBasis(DimensionValue::Point(0.0f));
-            Fill(*host, Background);
+            Fill(*host, tok::Page());
             body->AddChild(host);
             m_host = host;
 
@@ -431,12 +456,12 @@ namespace
                 // 页面骨架：控件名标题 + 一句说明 + 演示卡片
                 auto page = Column(12.0f);
                 page->Padding(Insets(24.0f, 20.0f));
-                page->AddChild(Label(spec.name, 18.0f, TextColor, FontWeight::SemiBold));
-                page->AddChild(Label(spec.hint, 12.0f, Muted));
+                page->AddChild(Label(spec.name, 18.0f, tok::Text(), FontWeight::SemiBold));
+                page->AddChild(Label(spec.hint, 12.0f, tok::TextFaint()));
 
                 auto card = Column(10.0f);
                 card->Padding(Insets(18.0f, 16.0f));
-                Fill(*card, CardBackground, 12.0f, Stroke);
+                Fill(*card, tok::Card(), 12.0f, tok::CardStroke());
                 (this->*(spec.build))(*card);
                 page->AddChild(card);
 
@@ -450,7 +475,7 @@ namespace
                 m_items.push_back(item);
             }
 
-            Select(0);
+            Select(selected < m_pages.size() ? selected : 0);
         }
 
         /// 切换到第 index 页：导航选中态 + 内容宿主只挂这一页
@@ -460,6 +485,7 @@ namespace
             {
                 return;
             }
+            m_selected = index;
 
             for (std::size_t i = 0; i < m_items.size(); ++i)
             {
@@ -483,15 +509,115 @@ namespace
             m_pageScroll = scroll;
         }
 
+        //---------------- 主题切换与重建 ----------------
+
+        /// 请求重建：推迟到下一轮消息循环再执行。
+        /// 切换主题通常发生在按钮的点击回调里，此时直接重建会把正在派发事件的控件销毁掉。
+        void RequestRebuild()
+        {
+            if (m_rebuildPending || !m_alive)
+            {
+                return;
+            }
+            m_rebuildPending = true;
+
+            // 弱引用守卫：界面对象先一步销毁时（窗口关闭）回调直接空跑
+            const std::weak_ptr<void> alive = m_alive;
+            const bool queued = gui::App::Get().DispatcherQueue().TryEnqueue([this, alive]
+            {
+                if (alive.expired())
+                {
+                    return;
+                }
+                m_rebuildPending = false;
+                Rebuild();
+            });
+            if (!queued)
+            {
+                m_rebuildPending = false;
+            }
+        }
+
+        /// 按当前主题整体重建：清空根面板 → 重建标题行 + 导航 + 演示页 → 恢复原选中页
+        void Rebuild()
+        {
+            if (!m_window.IsValid() || m_window.RootPanel() == nullptr)
+            {
+                return;
+            }
+
+            const auto selected = m_selected;
+            ForgetTree();
+            m_window.RootPanel()->ClearChildren();
+            Build(*m_window.RootPanel(), selected);
+        }
+
+        /// 作废上一轮构建留下的全部引用。
+        /// 旧控件按旧主题上色，缓存起来复用会让页面停在旧配色上，所以一律清掉。
+        void ForgetTree()
+        {
+            if (m_pageScroll)
+            {
+                m_pageScroll->Content(nullptr);
+                m_pageScroll.reset();
+            }
+
+            // ContextMenu 的注册表按控件裸指针存放，控件析构时不会自动注销；
+            // 演示页是整棵已离树的子树，销毁前逐控件注销，避免表里留下悬空指针
+            for (const auto& page : m_pages)
+            {
+                page->VisitTree([](Control& control) { gui::ContextMenu::Clear(control); });
+            }
+
+            m_items.clear();
+            m_pages.clear();
+            m_names.clear();
+
+            m_host.reset();
+            m_current.reset();
+            m_themeButton.reset();
+
+            m_input.reset();
+            m_swatch.reset();
+            m_textEcho.reset();
+            m_clickEcho.reset();
+            m_switchEcho.reset();
+            m_sliderEcho.reset();
+            m_stepperEcho.reset();
+            m_listEcho.reset();
+            m_treeEcho.reset();
+            m_calendarEcho.reset();
+            m_dateEcho.reset();
+            m_timeEcho.reset();
+            m_colorEcho.reset();
+        }
+
+        /// 注销全部订阅并作废弱引用守卫（窗口销毁与自身析构都走这里，可重复调用）
+        void Detach()
+        {
+            m_alive.reset();
+            if (m_themeToken.value != 0)
+            {
+                gui::ThemeResources::Instance().ThemeChanged(m_themeToken);
+                m_themeToken = {};
+            }
+            if (m_destroyedToken.value != 0)
+            {
+                m_window.Destroyed(m_destroyedToken);
+                m_destroyedToken = {};
+            }
+        }
+
         //---------------- TextBlock ----------------
 
         void BuildTextBlockPage(Panel& body)
         {
             auto sizes = Line(30.0f, 18.0f);
-            sizes->AddChild(Label(L"标题 20", 20.0f, TextColor, FontWeight::SemiBold));
-            sizes->AddChild(Label(L"正文 14", 14.0f, TextColor));
-            sizes->AddChild(Label(L"次要 11.5", 11.5f, Muted));
-            sizes->AddChild(Label(L"强调 13", 13.0f, Accent, FontWeight::SemiBold));
+            sizes->AddChild(Label(L"标题 20", 20.0f, tok::Text(), FontWeight::SemiBold));
+            sizes->AddChild(Label(L"正文 14", 14.0f, tok::Text()));
+            sizes->AddChild(Label(L"次要 11.5", 11.5f, tok::TextFaint()));
+            sizes->AddChild(Label(L"禁用 12", 12.0f, tok::TextOff()));
+            sizes->AddChild(Label(L"强调 13", 13.0f, tok::AccentText(), FontWeight::SemiBold));
             body.AddChild(sizes);
         }
 
@@ -504,9 +630,9 @@ namespace
             m_input->Width(DimensionValue::Point(360.0f));
             m_input->Height(DimensionValue::Point(38.0f));
             m_input->FontSize(13.0f);
-            m_input->Foreground(TextColor);
-            m_input->PlaceholderColor(Muted);
-            m_input->FocusUnderlineColor(Accent);
+            m_input->Foreground(tok::Text());
+            m_input->PlaceholderColor(tok::TextFaint());
+            m_input->FocusUnderlineColor(tok::Accent());
             m_input->Placeholder(L"在这里输入文字，右侧实时回显");
             InputSkin(*m_input);
             m_input->TextChanged([this]
@@ -516,7 +642,7 @@ namespace
             });
             line->AddChild(m_input);
 
-            m_textEcho = Label(L"（等待输入）", 12.5f, Muted);
+            m_textEcho = Label(L"（等待输入）", 12.5f, tok::TextFaint());
             line->AddChild(m_textEcho);
             body.AddChild(line);
         }
@@ -565,7 +691,7 @@ namespace
             body.AddChild(line);
 
             auto echo = Line(20.0f, 0.0f);
-            m_clickEcho = Label(L"尚未点击任何按钮", 11.5f, Muted);
+            m_clickEcho = Label(L"尚未点击任何按钮", 11.5f, tok::TextFaint());
             echo->AddChild(m_clickEcho);
             body.AddChild(echo);
         }
@@ -651,7 +777,7 @@ namespace
             body.AddChild(line);
 
             auto echo = Line(20.0f, 0.0f);
-            m_switchEcho = Label(L"Switch.IsChecked = true", 11.5f, Muted);
+            m_switchEcho = Label(L"Switch.IsChecked = true", 11.5f, tok::TextFaint());
             echo->AddChild(m_switchEcho);
             body.AddChild(echo);
         }
@@ -661,7 +787,7 @@ namespace
         void BuildSliderPage(Panel& body)
         {
             auto sliderRow = Line(36.0f);
-            sliderRow->AddChild(Label(L"音量", 12.5f, TextColor));
+            sliderRow->AddChild(Label(L"音量", 12.5f, tok::Text()));
             auto slider = std::make_shared<gui::Slider>();
             slider->Minimum(0.0);
             slider->Maximum(100.0);
@@ -674,7 +800,7 @@ namespace
             });
             sliderRow->AddChild(slider);
 
-            m_sliderEcho = Label(L"64", 12.5f, Accent, FontWeight::SemiBold);
+            m_sliderEcho = Label(L"64", 12.5f, tok::AccentText(), FontWeight::SemiBold);
             m_sliderEcho->Width(DimensionValue::Point(48.0f));
             sliderRow->AddChild(m_sliderEcho);
 
@@ -691,7 +817,7 @@ namespace
         void BuildStepperPage(Panel& body)
         {
             auto stepperRow = Line(36.0f);
-            stepperRow->AddChild(Label(L"数量", 12.5f, TextColor));
+            stepperRow->AddChild(Label(L"数量", 12.5f, tok::Text()));
             auto stepper = std::make_shared<gui::Stepper>();
             stepper->Minimum(0.0);
             stepper->Maximum(20.0);
@@ -704,7 +830,7 @@ namespace
             });
             stepperRow->AddChild(stepper);
 
-            m_stepperEcho = Label(L"3", 12.5f, Accent, FontWeight::SemiBold);
+            m_stepperEcho = Label(L"3", 12.5f, tok::AccentText(), FontWeight::SemiBold);
             m_stepperEcho->Width(DimensionValue::Point(48.0f));
             stepperRow->AddChild(m_stepperEcho);
 
@@ -725,7 +851,7 @@ namespace
             list->RowHeight(32.0f);
             list->Padding(Insets(6.0f, 4.0f));
             list->ClipToBounds(true);
-            Fill(*list, ControlFill, 10.0f, Stroke);
+            Fill(*list, tok::Field(), 10.0f, tok::FieldStroke());
             list->ItemCount([] { return 200; });
             list->RenderItem(CreateListRow, BindListRow);
             list->SelectionChanged([this](int index)
@@ -737,7 +863,7 @@ namespace
             body.AddChild(list);
 
             auto echo = Line(20.0f, 0.0f);
-            m_listEcho = Label(L"当前没有选中行", 11.5f, Muted);
+            m_listEcho = Label(L"当前没有选中行", 11.5f, tok::TextFaint());
             echo->AddChild(m_listEcho);
             body.AddChild(echo);
         }
@@ -765,7 +891,7 @@ namespace
             tree->Indent(20.0f);
             tree->Padding(Insets(6.0f, 4.0f));
             tree->ClipToBounds(true);
-            Fill(*tree, ControlFill, 10.0f, Stroke);
+            Fill(*tree, tok::Field(), 10.0f, tok::FieldStroke());
             tree->RenderNode(CreateNodeRow, BindNodeRow);
             tree->SetRoots({ docs, samples });
             tree->SelectionChanged([this](gui::TreeViewNode* node)
@@ -777,7 +903,7 @@ namespace
             body.AddChild(tree);
 
             auto echo = Line(20.0f, 0.0f);
-            m_treeEcho = Label(L"当前没有选中节点", 11.5f, Muted);
+            m_treeEcho = Label(L"当前没有选中节点", 11.5f, tok::TextFaint());
             echo->AddChild(m_treeEcho);
             body.AddChild(echo);
         }
@@ -806,12 +932,12 @@ namespace
             detail->Width(DimensionValue::Point(140.0f));
             detail->Height(DimensionValue::Point(30.0f));
             settings->AddChild(detail);
-            settings->AddChild(Label(L"标签内容可以是任意控件组合。", 11.5f, Muted));
+            settings->AddChild(Label(L"标签内容可以是任意控件组合。", 11.5f, tok::TextFaint()));
 
             auto about = Column(8.0f);
             about->Padding(Insets(14.0f, 10.0f));
-            about->AddChild(Label(L"Gallery  |  Control Showcase", 13.0f, TextColor, FontWeight::SemiBold));
-            about->AddChild(Label(L"集中演示 my_gui 现有控件。", 11.5f, Muted));
+            about->AddChild(Label(L"Gallery  |  Control Showcase", 13.0f, tok::Text(), FontWeight::SemiBold));
+            about->AddChild(Label(L"集中演示 my_gui 现有控件。", 11.5f, tok::TextFaint()));
 
             auto tabs = std::make_shared<gui::TabView>();
             tabs->Height(DimensionValue::Point(180.0f));
@@ -842,7 +968,7 @@ namespace
             side->Width(DimensionValue::Point(300.0f));
             side->AlignSelf(FlexAlign::Center);
 
-            m_calendarEcho = Label(L"选中日期：" + gui::Date::Today().ToString(), 11.5f);
+            m_calendarEcho = Label(L"选中日期：" + gui::Date::Today().ToString(), 11.5f, tok::TextFaint());
             side->AddChild(m_calendarEcho);
 
             line->AddChild(side);
@@ -866,7 +992,7 @@ namespace
             });
             line->AddChild(datePicker);
 
-            m_dateEcho = Label(L"选中日期：" + gui::Date::Today().ToString(), 11.5f);
+            m_dateEcho = Label(L"选中日期：" + gui::Date::Today().ToString(), 11.5f, tok::TextFaint());
             line->AddChild(m_dateEcho);
 
             body.AddChild(line);
@@ -891,7 +1017,7 @@ namespace
             });
             line->AddChild(timePicker);
 
-            m_timeEcho = Label(L"选中时间：09:30", 11.5f);
+            m_timeEcho = Label(L"选中时间：09:30", 11.5f, tok::TextFaint());
             line->AddChild(m_timeEcho);
 
             body.AddChild(line);
@@ -913,10 +1039,11 @@ namespace
             auto picker = std::make_shared<gui::ColorPicker>();
             picker->Width(DimensionValue::Point(208.0f));
             picker->Height(DimensionValue::Point(160.0f));
-            picker->Color(Accent);
+            picker->Color(tok::Accent());
             picker->ColorChanged([this](gui::Color color)
             {
-                Fill(*m_swatch, color, 10.0f, Stroke);
+                // 色块显示的是业务数据（用户选的颜色），不是主题色
+                Fill(*m_swatch, color, 10.0f, tok::CardStroke());
                 m_colorEcho->Text(gui::Colors::ToHex(color));
             });
             line->AddChild(picker);
@@ -926,10 +1053,10 @@ namespace
             m_swatch->Height(DimensionValue::Point(56.0f));
             m_swatch->AlignSelf(FlexAlign::Center);
             m_swatch->IsHitTestVisible(false);
-            Fill(*m_swatch, Accent, 10.0f, Stroke);
+            Fill(*m_swatch, tok::Accent(), 10.0f, tok::CardStroke());
             line->AddChild(m_swatch);
 
-            m_colorEcho = Label(gui::Colors::ToHex(Accent), 12.5f, TextColor);
+            m_colorEcho = Label(gui::Colors::ToHex(tok::Accent()), 12.5f, tok::Text());
             m_colorEcho->AlignSelf(FlexAlign::Center);
             line->AddChild(m_colorEcho);
 
@@ -945,16 +1072,17 @@ namespace
             auto clock = std::make_shared<gui::Clock>();
             clock->Width(DimensionValue::Point(150.0f));
             clock->Height(DimensionValue::Point(150.0f));
-            clock->DialColor(CardBackground);
-            clock->TickColor(ClockTick);
-            clock->HandColor(TextColor);
-            clock->SecondHandColor(Accent);
+            // 表盘 / 刻度 / 指针全部取 Clock 自己的主题令牌，深浅主题下都成立
+            clock->DialColor(gui::fluent::ClockDialFill);
+            clock->TickColor(gui::fluent::ClockTickFill);
+            clock->HandColor(gui::fluent::ClockHandFill);
+            clock->SecondHandColor(gui::fluent::ClockSecondHandFill);
             line->AddChild(clock);
 
             auto note = Column(6.0f);
             note->AlignSelf(FlexAlign::Center);
-            note->AddChild(Label(L"Clock 按本地时间刷新", 12.5f, TextColor, FontWeight::SemiBold));
-            note->AddChild(Label(L"默认 200ms 一次的定时器由控件自建，无需外部驱动。", 11.5f, Muted));
+            note->AddChild(Label(L"Clock 按本地时间刷新", 12.5f, tok::Text(), FontWeight::SemiBold));
+            note->AddChild(Label(L"默认 200ms 一次的定时器由控件自建，无需外部驱动。", 11.5f, tok::TextFaint()));
             line->AddChild(note);
 
             body.AddChild(line);
@@ -966,15 +1094,15 @@ namespace
         {
             auto pane1 = Column(6.0f);
             pane1->Padding(Insets(14.0f, 12.0f));
-            Fill(*pane1, SubtleFill, 8.0f, Stroke);
-            pane1->AddChild(Label(L"左栏", 12.5f, TextColor, FontWeight::SemiBold));
-            pane1->AddChild(Label(L"宽度由 SplitOffset 决定", 11.5f, Muted));
+            Fill(*pane1, tok::Hover(), 8.0f, tok::CardStroke());
+            pane1->AddChild(Label(L"左栏", 12.5f, tok::Text(), FontWeight::SemiBold));
+            pane1->AddChild(Label(L"宽度由 SplitOffset 决定", 11.5f, tok::TextFaint()));
 
             auto pane2 = Column(6.0f);
             pane2->Padding(Insets(14.0f, 12.0f));
-            Fill(*pane2, SubtleFill, 8.0f, Stroke);
-            pane2->AddChild(Label(L"右栏", 12.5f, TextColor, FontWeight::SemiBold));
-            pane2->AddChild(Label(L"自动填满剩余空间，拖动分隔条可调整", 11.5f, Muted));
+            Fill(*pane2, tok::Hover(), 8.0f, tok::CardStroke());
+            pane2->AddChild(Label(L"右栏", 12.5f, tok::Text(), FontWeight::SemiBold));
+            pane2->AddChild(Label(L"自动填满剩余空间，拖动分隔条可调整", 11.5f, tok::TextFaint()));
 
             auto split = std::make_shared<gui::SplitContainer>();
             split->Height(DimensionValue::Point(180.0f));
@@ -988,11 +1116,19 @@ namespace
             body.AddChild(split);
         }
 
-        //---------------- 布局与页面状态 ----------------
+        //---------------- 窗口、主题与页面状态 ----------------
+
+        gui::Window& m_window;
+        std::shared_ptr<int> m_alive;               ///< 弱引用守卫：析构时 reset，排队中的重建任务即失效
+        winrt::event_token m_themeToken{};          ///< ThemeResources::ThemeChanged 订阅
+        winrt::event_token m_destroyedToken{};      ///< Window::Destroyed 订阅
+        bool m_rebuildPending = false;              ///< 已排队一次重建，避免同一帧重复排队
+        std::size_t m_selected = 0;                 ///< 当前选中的导航项，重建后按它恢复
 
         std::shared_ptr<Panel> m_host;                 ///< 右侧内容宿主
         std::shared_ptr<gui::ScrollView> m_pageScroll; ///< 当前页所在的滚动容器
         std::shared_ptr<TextBlock> m_current;          ///< 标题行右侧的当前控件名
+        std::shared_ptr<Button> m_themeButton;         ///< 标题行右侧的明暗切换按钮
         std::vector<std::shared_ptr<NavItem>> m_items;
         std::vector<std::shared_ptr<Panel>> m_pages;   ///< 各控件的演示页（首次构建后缓存）
         std::vector<std::wstring> m_names;
@@ -1025,14 +1161,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int show)
         return 1;
     }
 
-    // 浅色标题栏：关掉沉浸式深色模式，标题栏底色与页面同色，文字自然回落到深色
-    const BOOL dark = FALSE;
-    const COLORREF caption = RGB(243, 243, 243);
-    const COLORREF border = RGB(229, 229, 229);
-    ::DwmSetWindowAttribute(window.Handle(), DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
-    ::DwmSetWindowAttribute(window.Handle(), DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
-    ::DwmSetWindowAttribute(window.Handle(), DWMWA_BORDER_COLOR, &border, sizeof(border));
-
+    // 标题栏的明暗与底色由 CompositionHost 按主题维护（含主题热重载），这里不再自行设置
     window.SetMinSize(760.0f, 520.0f);
     window.SetSize(1180.0f, 780.0f);
 

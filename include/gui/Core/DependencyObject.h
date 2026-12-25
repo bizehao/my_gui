@@ -3,16 +3,18 @@
 //====================================================================
 //  WinUI3 语义的依赖对象基类（DependencyObject）
 //
-//  承载依赖属性的值存储与解析。与 WinUI3 一致，值解析只有两级：
-//      本地值 > 元数据默认值
+//  承载依赖属性的值存储与解析。值解析分三级：
+//      本地值 > 实例默认值（SetDefaultValue） > 元数据默认值
+//  实例默认值用于主题 / 隐式样式：它不会污染本地值，因此主题切换只更新默认值，
+//  用户显式 SetValue 的值仍然优先，控件读取有效值时无需区分值的来源。
 //  无强转（CoerceValue）、无属性继承、无 OnPropertyChanged 虚方法；
 //  变更通知通过两级监听发出：
 //      * 属性级：元数据里的 PropertyChangedCallback（所有实例共享）
 //      * 实例级：RegisterPropertyChangedCallback（按对象注册，返回 token 可注销）
 //  布局 / 渲染失效由回调自行处理（对应 WinUI3 的 InvalidateMeasure 等）。
 //
-//  存储：属性 GlobalIndex 是全局递增整数，本地值直接按索引存放在连续数组里，
-//  读路径只有一次数组访问，没有哈希查找；未设置的位置保持空 std::any。
+//  存储：属性 GlobalIndex 是全局递增整数，本地值与实例默认值分别按索引存放在连续数组里，
+//  读路径只有数组访问，没有哈希查找；未设置的位置保持空 std::any。
 //====================================================================
 
 #include "gui/Core/DependencyProperty.h"
@@ -41,7 +43,7 @@ namespace gui
 		DependencyObject(const DependencyObject &) = delete;
 		DependencyObject &operator=(const DependencyObject &) = delete;
 
-		/// 取当前有效值（本地值 > 元数据默认值）
+		/// 取当前有效值（本地值 > 实例默认值 > 元数据默认值）
 		std::any GetValue(const DependencyProperty &dp) const;
 
 		template <typename T>
@@ -60,11 +62,30 @@ namespace gui
 			SetValue(dp, std::any(value));
 		}
 
-		/// 清除本地值，回退到元数据默认值
+		/// 清除本地值，回退到实例默认值或元数据默认值
 		void ClearValue(const DependencyProperty &dp);
+
+		/// 设置实例默认值（主题 / 隐式样式的值），优先级低于本地值、高于元数据默认值。
+		/// 有本地值时只保存默认值，当前有效值不变；没有本地值且有效值变化时触发变更回调。
+		/// 传 UnsetValue / 空 any 表示清除实例默认值，回退到元数据默认值。
+		void SetDefaultValue(const DependencyProperty &dp, const std::any &value);
+
+		template <typename T>
+		void SetDefaultValue(const DependencyProperty &dp, const T &value)
+		{
+			SetDefaultValue(dp, std::any(value));
+		}
 
 		/// 读本地值（未设置返回 UnsetValue）
 		std::any ReadLocalValue(const DependencyProperty &dp) const;
+
+		/// 是否有本地值（用户显式设置过）。
+		/// 注意：未设置时 ReadLocalValue 返回的是 UnsetValue 哨兵而不是空 any，
+		/// 所以判断「有没有设过」必须用这个函数，不能用 has_value()。
+		bool HasLocalValue(const DependencyProperty &dp) const noexcept
+		{
+			return !IsUnsetValue(ReadLocalValue(dp));
+		}
 
 		/// 调试用：导出本对象已设置的本地值，每行一条 "属性名 = 值"。
 		/// 值在 m_localValues 里是 std::any，调试器不便直接观察；
@@ -86,7 +107,7 @@ namespace gui
 		using PropertyChangedEvent =
 			winrt::event<winrt::delegate<DependencyObject *, const DependencyPropertyChangedEventArgs *>>;
 
-		/// 有效值（本地值 > 默认值），返回引用避免读取时复制 std::any
+		/// 有效值（本地值 > 实例默认值 > 元数据默认值），返回引用避免读取时复制 std::any
 		const std::any &EffectiveValue(const DependencyProperty &dp) const;
 
 		/// 校验属性属于当前对象类型（对应 C# 的 ValidateProperty）
@@ -96,6 +117,10 @@ namespace gui
 
 		/// 按 GlobalIndex 索引的本地值；空 std::any 表示未设置
 		std::vector<std::any> m_localValues;
+
+		/// 按 GlobalIndex 索引的实例默认值；空 std::any 表示未设置。
+		/// 与本地值分开存储，主题更新默认值时不会覆盖用户显式设置的本地值。
+		std::vector<std::any> m_defaultValues;
 
 		/// 按 GlobalIndex 索引的实例级监听事件；只有注册过监听的属性才有条目
 		std::unordered_map<int, std::unique_ptr<PropertyChangedEvent>> m_propertyChangedEvents;

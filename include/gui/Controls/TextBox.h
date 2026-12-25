@@ -53,22 +53,27 @@ namespace gui
         void FontWeight(gui::FontWeight value);
         gui::FontWeight FontWeight() const noexcept;
 
+        static const DependencyProperty &ForegroundProperty();
         void Foreground(Color color);
         Color Foreground() const noexcept;
 
         void Placeholder(const std::wstring& value);
         const std::wstring& Placeholder() const noexcept;
 
+        static const DependencyProperty &PlaceholderColorProperty();
         void PlaceholderColor(Color color);
         Color PlaceholderColor() const noexcept;
 
+        static const DependencyProperty &CaretColorProperty();
         void CaretColor(Color color);
         Color CaretColor() const noexcept;
 
+        static const DependencyProperty &SelectionBgColorProperty();
         void SelectionBgColor(Color color);
         Color SelectionBgColor() const noexcept;
 
         /// 聚焦时底部下划线的颜色，默认 Fluent 强调色（AccentFillColorDefault）
+        static const DependencyProperty &FocusUnderlineColorProperty();
         void FocusUnderlineColor(Color color);
         Color FocusUnderlineColor() const noexcept;
 
@@ -151,6 +156,8 @@ namespace gui
         // 底部 2px 强调色线画在内容区之外（内边距 / 边框里），
         // D2D surface 只覆盖内容区，所以用一层合成视觉来承载。
         void SyncFocusUnderline();
+
+        void ApplyThemeDefaults() override;
 
     private:
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };

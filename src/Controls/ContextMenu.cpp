@@ -26,8 +26,9 @@ namespace gui
         /// 控件 -> 右键菜单项。只在 UI 线程访问。
         std::unordered_map<const Control *, std::vector<ContextMenuItem>> &States()
         {
-            static std::unordered_map<const Control *, std::vector<ContextMenuItem>> states;
-            return states;
+            // 故意泄漏：控件可能在静态析构阶段才销毁，注册表必须比所有控件活得久
+            static auto *states = new std::unordered_map<const Control *, std::vector<ContextMenuItem>>();
+            return *states;
         }
     } // namespace
 
@@ -63,6 +64,13 @@ namespace gui
             }
         }
         return nullptr;
+    }
+
+    void ContextMenu::OnControlDestroyed(Control &control)
+    {
+        // 控件可能在「已离树」状态下直接销毁（页面缓存、临时控件等）：此时没人会调用 Forget，
+        // 侧表会留下悬空键。这里只按自身地址精确移除，不走父链 —— 父指针此刻可能已经失效。
+        States().erase(&control);
     }
 
     void ContextMenu::Forget(Control &control)
@@ -139,10 +147,8 @@ namespace gui
                     gui::LengthValue::Point(fluent::ContextMenuRowPaddingX), gui::LengthValue::Point(0.0f),
                     gui::LengthValue::Point(fluent::ContextMenuRowPaddingX), gui::LengthValue::Point(0.0f) });
 
-                gui::ControlStyle style;
-                style.normal.Background(Colors::Transparent());
-                style.pointerOver.Background(fluent::ContextMenuRowHoverFill);
-                Style(std::move(style));
+                Background(gui::PseudoClass::None, Colors::Transparent());
+                Background(gui::PseudoClass::PointerOver, fluent::ContextMenuRowHoverFill);
             }
 
             /// 指针进入本行时由视图注入的回调（视图据此开 / 关子菜单）
@@ -293,9 +299,7 @@ namespace gui
                 DimensionValue::Point(0.0f), DimensionValue::Point(fluent::ContextMenuSeparatorMarginY) });
             line->IsHitTestVisible(false);
 
-            gui::ControlStyle style;
-            style.normal.Background(fluent::ContextMenuSeparatorColor);
-            line->Style(std::move(style));
+            line->Background(gui::PseudoClass::None, fluent::ContextMenuSeparatorColor);
             return line;
         }
     } // namespace
@@ -316,7 +320,7 @@ namespace gui
 
         gui::ControlStyle style;
         style.normal.Background(fluent::ContextMenuBackground).BorderColor(fluent::ContextMenuBorderColor);
-        Style(std::move(style));
+        ApplyTypeDefaultStyle(std::move(style));
 
         // 宽度：最长一行的「左右内边距 + 文字 + 间距 + 快捷键 / 子菜单箭头」，
         // 再夹进 [最小宽度, 最大宽度]，且默认不小于默认最小宽度，避免只有一两个字时菜单显得过窄
@@ -371,6 +375,14 @@ namespace gui
             });
             AddChild(row);
         }
+    }
+
+    void ContextMenuView::ApplyThemeDefaults()
+    {
+        // 主题切换：菜单底板底色 / 描边取当前主题值，写入默认值层
+        gui::ControlStyle style;
+        style.normal.Background(fluent::ContextMenuBackground).BorderColor(fluent::ContextMenuBorderColor);
+        ApplyTypeDefaultStyle(std::move(style));
     }
 
     //====================================================================

@@ -46,9 +46,8 @@ namespace hadal
         void Fill(Control& control, gui::Color background, float radius = 0.0f,
             gui::Color border = Ink(0, 0))
         {
-            gui::ControlStyle style;
-            style.normal.Background(background).BorderColor(border);
-            control.Style(std::move(style));
+            control.Background(gui::PseudoClass::None, background);
+            control.BorderColor(gui::PseudoClass::None, border);
             control.CornerRadius(radius);
             control.BorderThickness(border.A > 0 ? 1.0f : 0.0f);
         }
@@ -102,12 +101,11 @@ namespace hadal
 
         void ButtonStyle(Button& button, bool active)
         {
-            gui::ControlStyle style;
-            style.normal.Background(active ? Ink(0x83E9D1) : SoftPanel).BorderColor(active ? Cyan : LineColor);
-            style.pointerOver.Background(active ? Ink(0xB1FBE9) : Ink(0x203541))
-                .BorderColor(active ? Cyan : Ink(0x49736F));
-            style.pressed.Background(active ? Ink(0x60C9B0) : Ink(0x2D4B56));
-            button.Style(std::move(style));
+            button.Background(gui::PseudoClass::None, active ? Ink(0x83E9D1) : SoftPanel);
+            button.BorderColor(gui::PseudoClass::None, active ? Cyan : LineColor);
+            button.Background(gui::PseudoClass::PointerOver, active ? Ink(0xB1FBE9) : Ink(0x203541));
+            button.BorderColor(gui::PseudoClass::PointerOver, active ? Cyan : Ink(0x49736F));
+            button.Background(gui::PseudoClass::Pressed, active ? Ink(0x60C9B0) : Ink(0x2D4B56));
             button.Foreground(active ? Ink(0x092420) : TextColor);
         }
 

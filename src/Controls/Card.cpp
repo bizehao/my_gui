@@ -25,9 +25,15 @@ namespace gui
         // 默认外观取自 Fluent 的卡片资源（gui/Theme/Fluent.h）：
         // 半透明白底 + 1px 细描边 + 8 圆角；内边距按内容自适应，不做默认设定。
         // 调用方显式设置的样式 / 圆角 / 描边会整体覆盖这里的默认值。
-        Style(fluent::CardStyle());
+        ApplyTypeDefaultStyle(fluent::CardStyle());
         BorderThickness(fluent::CardBorderThickness);
         CornerRadius(fluent::CardCornerRadius);
+    }
+
+    void Card::ApplyThemeDefaults()
+    {
+        // 主题切换：卡片底色 / 描边取当前主题值，写入默认值层
+        ApplyTypeDefaultStyle(fluent::CardStyle());
     }
 
     Card::~Card()

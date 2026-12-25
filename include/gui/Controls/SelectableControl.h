@@ -77,6 +77,7 @@ namespace gui
 
         void OnAttached() override;
         void OnDetached() override;
+        void ApplyThemeDefaults() override;
 
         void OnPseudoClassChanged(PseudoClass value, bool on) override;
 
@@ -101,8 +102,7 @@ namespace gui
         float m_fontSize = 14.0f;
         gui::FontWeight m_fontWeight = gui::FontWeight::Normal;
 
-        Color m_foreground{ 0xE4, 0x00, 0x00, 0x00 }; ///< TextFillColorPrimary（浅色）
-        bool m_foregroundOverridden = false;
+        Color m_foreground{ 0xE4, 0x00, 0x00, 0x00 }; ///< 用户设置的前景色；是否覆盖以 DP 本地值为准
         bool m_focused = false;
 
         winrt::event<winrt::delegate<bool>> m_checkedChanged;

@@ -15,6 +15,11 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
+        static const DependencyProperty& TextProperty();
+        static const DependencyProperty& FontSizeProperty();
+        static const DependencyProperty& FontWeightProperty();
+        static const DependencyProperty& FontFamilyProperty();
+        static const DependencyProperty& ForegroundProperty();
         TextBlock();
         ~TextBlock() override;
 
@@ -45,11 +50,12 @@ namespace gui
         Size MeasureOverride(const MeasureConstraints& constraints) override;
         bool HasIntrinsicSize() const noexcept override { return true; }
         void RenderOverride() override;
+        void ApplyThemeDefaults() override;
 
     private:
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
-        /// 默认正文色（Fluent 浅色的 TextFillColorPrimary）
+        /// 默认正文色（Fluent 的 TextFillColorPrimary）；主题切换时按当前主题刷新
         Color m_color{ fluent::TextFillColorPrimary };
         std::wstring m_text;
         std::wstring m_fontFamily;

@@ -1,4 +1,5 @@
 #include <windowsx.h>
+#include <dwmapi.h>
 #include "gui/Core/CompositionHost.h"
 #include "gui/Core/Control.h"
 #include "gui/Core/App.h"
@@ -8,6 +9,7 @@
 #include "gui/Controls/ToolTip.h"
 #include <windows.ui.composition.interop.h>
 #include "gui/Rendering/D2D.h"
+#include "gui/Theme/ThemeResources.h"
 #include "gui/Util/Util.h"
 #include <algorithm>
 #include <cmath>
@@ -97,6 +99,9 @@ namespace gui
 	CompositionHost::CompositionHost() = default;
 	CompositionHost::~CompositionHost()
 	{
+		// 主题订阅：窗口路径下 HandleDestroy 已注销；这里兜底无窗口 / 异常退出路径
+		ThemeResources::Instance().ThemeChanged(m_themeChangedToken);
+
 		// 窗口路径下 HandleDestroy 已清理；这里兜底无窗口 / 异常退出路径
 		CancelToolTipTimers();
 
@@ -187,6 +192,64 @@ namespace gui
 		m_overlayPanel = std::make_shared<Panel>();
 		m_overlayPanel->Name(L"OverlayPanel");
 		m_overlayPanel->Attach(m_overlayHost.get(), nullptr, m_rootVisual);
+
+		// 主题变更：每个窗口 / 对话框各订阅一次，各自刷新自己的控件树与标题栏
+		m_themeChangedToken = ThemeResources::Instance().ThemeChanged(
+			[this](ThemeMode mode) { OnThemeChanged(mode); });
+	}
+
+	//====================================================================
+	// 主题：控件树重解析 + 窗口层外观
+	//====================================================================
+
+	void CompositionHost::OnThemeChanged(ThemeMode mode)
+	{
+		// fluent:: 的颜色变量已经是新主题的值：逐控件通知，让控件刷新
+		// 构造期缓存的颜色 / 样式快照，并按新颜色重画。
+		// 主树与浮层是两棵独立的树（popup / tooltip 在浮层），都要走一遍。
+		const Control::VisitTreeFun notify = [](Control &control)
+		{
+			control.OnThemeChanged();
+		};
+		if (m_panel)
+		{
+			m_panel->VisitTree(notify);
+		}
+		if (m_overlayPanel)
+		{
+			m_overlayPanel->VisitTree(notify);
+		}
+
+		ApplyWindowTheme(mode);
+		RequestRenderRoot();
+		RequestRenderOverlay();
+	}
+
+	void CompositionHost::ApplyWindowTheme(ThemeMode mode)
+	{
+		const bool dark = mode == ThemeMode::Dark;
+
+		if (m_hwnd)
+		{
+			// 标题栏明暗：Win11 起按 caption color 走，Win10 20H1+ 用这个属性
+			BOOL immersiveDark = dark ? TRUE : FALSE;
+			::DwmSetWindowAttribute(m_hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE,
+				&immersiveDark, sizeof(immersiveDark));
+			// 标题栏底色：浅色 RGB(243,243,243) / 深色 RGB(32,32,32)
+			const COLORREF caption = dark ? RGB(32, 32, 32) : RGB(243, 243, 243);
+			::DwmSetWindowAttribute(m_hwnd, DWMWA_CAPTION_COLOR,
+				&caption, sizeof(caption));
+		}
+
+		// 根视觉底色（无 Acrylic 时的窗口底色）跟随主题。
+		// Acrylic（系统背景 / HostBackdropBrush）下这层要留给 DWM 或色调层，不动。
+		if (m_rootVisual && !m_acrylic)
+		{
+			const winrt::Windows::UI::Color background = dark
+				? winrt::Windows::UI::Color{ 0xFF, 0x20, 0x20, 0x20 }
+				: winrt::Windows::UI::Color{ 0xFF, 0xFF, 0xFF, 0xFF };
+			m_rootVisual.Brush(m_compositor.CreateColorBrush(background));
+		}
 	}
 
 	void CompositionHost::SetBackdrop(bool acrylic, bool systemAcrylic)
@@ -368,6 +431,9 @@ namespace gui
 
 	void CompositionHost::RunFrame()
 	{
+		// 主题热重载：内部已按 300ms 节流，检测到文件变化会重新加载并广播 ThemeChanged
+		ThemeResources::Instance().Poll();
+
 		if (!m_panel || !m_rootVisual)
 		{
 			return;
@@ -701,6 +767,10 @@ namespace gui
 		// 窗口即将销毁：拒绝新 popup，并把已打开的都关掉（Closed 回调此刻仍能访问控件树）
 		m_hostDestroying = true;
 		CloseAllPopups();
+
+		// 注销主题订阅：之后的主题切换不再回调到正在销毁的控件树
+		ThemeResources::Instance().ThemeChanged(m_themeChangedToken);
+		m_themeChangedToken = {};
 
 		// 先断开 tooltip 状态，避免随后 Detach 控件树时再触发失效
 		CancelToolTipTimers();

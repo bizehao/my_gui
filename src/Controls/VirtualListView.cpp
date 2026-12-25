@@ -27,9 +27,7 @@ namespace
     /// 纯视觉地改底色：只动样式（合成层画刷），不触发重排 / 重绘
     void SetOverlayColor(Control &control, Color color)
     {
-        ControlStyle style;
-        style.normal.Background(color);
-        control.Style(std::move(style));
+        control.Background(PseudoClass::None, color);
     }
 
     /// 铺满父内容区的绝对定位（left / top / right / bottom 全 0）

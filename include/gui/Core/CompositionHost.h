@@ -7,6 +7,7 @@
 
 #include "gui/Core/Types.h"
 #include "gui/Core/UiHost.h"
+#include "gui/Theme/ThemeResources.h"
 #include "gui/Util/DispatcherTimer.h"
 
 #include <cstdint>
@@ -213,6 +214,13 @@ namespace gui
         std::shared_ptr<Panel> m_overlayPanel;
         std::shared_ptr<ToolTipView> m_toolTipView;
 
+        /// 主题变更通知：对内容根面板与覆盖层面板各做一次 VisitTree，
+        /// 每个控件调用 OnThemeChanged()；同时同步窗口层的 DWM 标题栏与根视觉底色。
+        void OnThemeChanged(ThemeMode mode);
+        /// 窗口层外观跟随主题（标题栏明暗 / 标题栏颜色 / 非 Acrylic 时的根视觉底色）
+        void ApplyWindowTheme(ThemeMode mode);
+        winrt::event_token m_themeChangedToken{};
+
         Control *m_toolTipTarget = nullptr;
         /// 上一次命中的具体控件；只有命中变化时才需要重新沿父链找 tooltip 归属
         Control *m_toolTipHoverTarget = nullptr;
@@ -231,3 +239,4 @@ namespace gui
         bool m_hostDestroying = false;
     };
 } // namespace gui
+

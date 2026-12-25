@@ -361,20 +361,19 @@ namespace gui::markup
 			//    这三者不是属性 —— 四态解析由 Control 自己管理。
 			if (name == L"Background" || name == L"BorderColor" || name == L"Opacity")
 			{
-				auto style = control.Style();
+				// 三项各对应一个依赖属性：只写该属性的本地值，其余外观继续跟随主题。
 				if (name == L"Opacity")
 				{
-					style.normal.Opacity(resolveVariant(rttr::type::get<float>()).get_value<float>());
+					control.Opacity(PseudoClass::None, resolveVariant(rttr::type::get<float>()).get_value<float>());
 				}
 				else if (name == L"BorderColor")
 				{
-					style.normal.BorderColor(resolveVariant(rttr::type::get<Color>()).get_value<Color>());
+					control.BorderColor(PseudoClass::None, resolveVariant(rttr::type::get<Color>()).get_value<Color>());
 				}
 				else
 				{
-					style.normal.Background(resolveVariant(rttr::type::get<Color>()).get_value<Color>());
+					control.Background(PseudoClass::None, resolveVariant(rttr::type::get<Color>()).get_value<Color>());
 				}
-				control.Style(std::move(style));
 				return;
 			}
 
@@ -624,23 +623,21 @@ namespace gui::markup
 				}
 				return;
 			}
-			// 样式三件套不是属性：清掉 normal 态上的覆盖，回到控件默认外观
+			// 样式三件套不是属性：清掉 normal 态上的本地值，回到控件默认外观
 			if (name == L"Background" || name == L"BorderColor" || name == L"Opacity")
 			{
-				auto style = live.Style();
 				if (name == L"Opacity")
 				{
-					style.normal.opacity.reset();
+					live.ClearOpacity(PseudoClass::None);
 				}
 				else if (name == L"BorderColor")
 				{
-					style.normal.borderColor.reset();
+					live.ClearBorderColor(PseudoClass::None);
 				}
 				else
 				{
-					style.normal.background.reset();
+					live.ClearBackground(PseudoClass::None);
 				}
-				live.Style(std::move(style));
 			}
 		}
 

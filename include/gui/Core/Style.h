@@ -80,12 +80,17 @@ namespace gui
         PseudoStyle &Opacity(float value) { opacity = value; return *this; }
     };
 
-    /// 四态样式表。
+    /// 四态样式表的「批量形态」：既能给控件构造函数 / ApplyTypeDefaultStyle
+    /// 一次性提供类型默认样式（写入实例默认值层），也能作为 Style() 的便捷入口。
     ///
     ///   ControlStyle s;
     ///   s.normal.Background(...);
     ///   s.pointerOver.Background(...);
-    ///   control.Style(s);          // 前景色等自绘属性走控件自身 setter
+    ///   control.Style(s);          // 只写非空项，其余继续跟随主题
+    ///
+    /// 运行时也可以直接走单项属性，它们各自是依赖属性，
+    /// 用户本地值与主题默认值分层，互不影响：
+    ///   control.Background(PseudoClass::PointerOver, color);
     ///
     /// borderThickness、padding、margin 属于布局属性（会改变期望尺寸），
     /// 不放进伪类切换，也不存进 ControlStyle；直接走 Control 的普通成员 setter。
@@ -96,14 +101,4 @@ namespace gui
         PseudoStyle pressed;
         PseudoStyle disabled;
     };
-
-    /// 取指定伪类状态对应的可变样式项。None 映射到 normal；
-    /// 组合位标志时按 Disabled > Pressed > PointerOver 优先级取单项。
-    inline PseudoStyle &StateStyle(ControlStyle &style, PseudoClass state) noexcept
-    {
-        if (PseudoClassContains(state, PseudoClass::Disabled)) return style.disabled;
-        if (PseudoClassContains(state, PseudoClass::Pressed)) return style.pressed;
-        if (PseudoClassContains(state, PseudoClass::PointerOver)) return style.pointerOver;
-        return style.normal;
-    }
 } // namespace gui

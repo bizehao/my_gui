@@ -1,0 +1,337 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fluent 主题资源（颜色部分）。
+
+  结构：
+    * <Resources>：两主题共用的基线。这里只放「跨主题不变」的少数令牌
+                  （棋盘格、色条标记、禁用遮罩这类，深浅两套取值相同）；
+                  其余令牌的浅色值就是 gui/Theme/Fluent.h 里的编译期初值，
+                  不在 XML 里重复维护。
+    * <ThemeDictionaries><Dictionary Theme="Dark">：把 GUI_FLUENT_COLOR_LIST
+                  里的每个令牌都显式写出来（即使与浅色相同），
+                  这样深色配色可以只在 XML 里调整，不必回头改 C++。
+    * <Dictionary Theme="Light"/> 留空：浅色 = <Resources> + 编译期初值。
+
+  说明：
+    * 键名就是 Fluent.h 里 GUI_FLUENT_COLOR_LIST 登记的颜色令牌名，未知键会被忽略并告警。
+    * 颜色写法：#RGB / #ARGB / #RRGGBB / #AARRGGBB。
+    * 每个条目上方的注释说明它对齐的是哪个 WinUI 3 资源（或由哪个语义色派生）。
+    * 深色数值取自 WinUI 3 深色主题 token；少数控件专属令牌在 WinUI 里不是一个
+      独立资源，按它引用的语义色换算，属于近似值。
+-->
+<Theme xmlns="gui.theme">
+  <!-- 两主题共用的基线：取值与 Fluent.h 编译期初值相同，深浅一致 -->
+  <Resources>
+    <!-- ColorPickerBarThumbFill ← ColorPickerSliderThumbBackground（色条标记恒为白色） -->
+    <Resource Key="ColorPickerBarThumbFill">#FFFFFFFF</Resource>
+    <!-- ColorPickerBarThumbBorder ← ColorPickerSliderThumbBorderBrush -->
+    <Resource Key="ColorPickerBarThumbBorder">#0F000000</Resource>
+    <!-- ColorPickerThumbOutline ← ColorPickerThumbBorderBrush（描边压在色域上，黑白一致） -->
+    <Resource Key="ColorPickerThumbOutline">#E6000000</Resource>
+    <!-- ColorPickerCheckerLight ← 棋盘格浅格（恒为白色） -->
+    <Resource Key="ColorPickerCheckerLight">#FFFFFFFF</Resource>
+    <!-- ColorPickerCheckerDark ← 棋盘格深格（恒为浅灰） -->
+    <Resource Key="ColorPickerCheckerDark">#FFCCCCCC</Resource>
+    <!-- ColorPickerDisabledOverlay ← 禁用遮罩（白色蒙层，深浅一致） -->
+    <Resource Key="ColorPickerDisabledOverlay">#66FFFFFF</Resource>
+  </Resources>
+
+  <ThemeDictionaries>
+    <!-- Light 字典留空：浅色 = <Resources> + Fluent.h 编译期初值 -->
+    <Dictionary Theme="Light"/>
+
+    <Dictionary Theme="Dark">
+      <!-- ========== 透明 / 文本色 ========== -->
+      <!-- Transparent ← Transparent（深色同值） -->
+      <Resource Key="Transparent">#00000000</Resource>
+      <!-- TextFillColorPrimary ← TextFillColorPrimary -->
+      <Resource Key="TextFillColorPrimary">#FFFFFF</Resource>
+      <!-- TextFillColorSecondary ← TextFillColorSecondary -->
+      <Resource Key="TextFillColorSecondary">#C5FFFFFF</Resource>
+      <!-- TextFillColorTertiary ← TextFillColorTertiary -->
+      <Resource Key="TextFillColorTertiary">#87FFFFFF</Resource>
+      <!-- TextFillColorDisabled ← TextFillColorDisabled -->
+      <Resource Key="TextFillColorDisabled">#5DFFFFFF</Resource>
+
+      <!-- ========== 强调色（Accent） ========== -->
+      <!-- AccentFillColorDefault ← AccentFillColorDefault -->
+      <Resource Key="AccentFillColorDefault">#FF60CDFF</Resource>
+      <!-- AccentFillColorSecondary ← AccentFillColorSecondary（悬停） -->
+      <Resource Key="AccentFillColorSecondary">#F260CDFF</Resource>
+      <!-- AccentFillColorTertiary ← AccentFillColorTertiary（按下） -->
+      <Resource Key="AccentFillColorTertiary">#E660CDFF</Resource>
+      <!-- AccentFillColorDisabled ← AccentFillColorDisabled -->
+      <Resource Key="AccentFillColorDisabled">#28FFFFFF</Resource>
+      <!-- TextOnAccentFillColorPrimary ← TextOnAccentFillColorPrimary（浅蓝底上用黑字） -->
+      <Resource Key="TextOnAccentFillColorPrimary">#000000</Resource>
+      <!-- TextOnAccentFillColorSecondary ← TextOnAccentFillColorSecondary（悬停态，略透黑） -->
+      <Resource Key="TextOnAccentFillColorSecondary">#CC000000</Resource>
+      <!-- TextOnAccentFillColorDisabled ← TextOnAccentFillColorDisabled -->
+      <Resource Key="TextOnAccentFillColorDisabled">#5DFFFFFF</Resource>
+      <!-- AccentTextFillColorPrimary ← AccentTextFillColorPrimary（链接 / 强调文字） -->
+      <Resource Key="AccentTextFillColorPrimary">#FF60CDFF</Resource>
+
+      <!-- ========== 页面级表面 / 层 ========== -->
+      <!-- SolidBackgroundFillColorBase ← SolidBackgroundFillColorBase -->
+      <Resource Key="SolidBackgroundFillColorBase">#FF202020</Resource>
+      <!-- SolidBackgroundFillColorSecondary ← SolidBackgroundFillColorSecondary -->
+      <Resource Key="SolidBackgroundFillColorSecondary">#FF1C1C1C</Resource>
+      <!-- LayerFillColorAlt ← LayerFillColorAlt -->
+      <Resource Key="LayerFillColorAlt">#0DFFFFFF</Resource>
+
+      <!-- ========== 浮层通用（Flyout / ToolTip / ContextMenu） ========== -->
+      <!-- FlyoutBackground ← FlyoutBackground -->
+      <Resource Key="FlyoutBackground">#FF2C2C2C</Resource>
+      <!-- SurfaceStrokeColorFlyout ← SurfaceStrokeColorFlyout -->
+      <Resource Key="SurfaceStrokeColorFlyout">#1FFFFFFF</Resource>
+      <!-- SubtleFillColorSecondary ← SubtleFillColorSecondary（行悬停） -->
+      <Resource Key="SubtleFillColorSecondary">#0FFFFFFF</Resource>
+      <!-- SubtleFillColorTertiary ← SubtleFillColorTertiary（行按下 / 选中） -->
+      <Resource Key="SubtleFillColorTertiary">#15FFFFFF</Resource>
+      <!-- DividerStrokeColorDefault ← DividerStrokeColorDefault -->
+      <Resource Key="DividerStrokeColorDefault">#15FFFFFF</Resource>
+
+      <!-- ========== ToolTip ========== -->
+      <!-- ToolTipBackground ← ToolTipBackground（= FlyoutBackground） -->
+      <Resource Key="ToolTipBackground">#FF2C2C2C</Resource>
+      <!-- ToolTipForeground ← ToolTipForeground（= TextFillColorPrimary） -->
+      <Resource Key="ToolTipForeground">#FFFFFF</Resource>
+      <!-- ToolTipBorderColor ← ToolTipBorderBrush（= SurfaceStrokeColorFlyout） -->
+      <Resource Key="ToolTipBorderColor">#1FFFFFFF</Resource>
+
+      <!-- ========== 通用填充 / 描边（ControlFill / ControlStroke） ========== -->
+      <!-- ControlFillColorDefault ← ControlFillColorDefault -->
+      <Resource Key="ControlFillColorDefault">#0FFFFFFF</Resource>
+      <!-- ControlFillColorSecondary ← ControlFillColorSecondary（悬停） -->
+      <Resource Key="ControlFillColorSecondary">#1AFFFFFF</Resource>
+      <!-- ControlFillColorTertiary ← ControlFillColorTertiary（按下） -->
+      <Resource Key="ControlFillColorTertiary">#08FFFFFF</Resource>
+      <!-- ControlFillColorDisabled ← ControlFillColorDisabled -->
+      <Resource Key="ControlFillColorDisabled">#0BFFFFFF</Resource>
+      <!-- ControlStrokeColorDefault ← ControlStrokeColorDefault -->
+      <Resource Key="ControlStrokeColorDefault">#12FFFFFF</Resource>
+      <!-- ControlStrokeColorSecondary ← ControlStrokeColorSecondary -->
+      <Resource Key="ControlStrokeColorSecondary">#18FFFFFF</Resource>
+      <!-- ControlStrongStrokeColorDefault ← ControlStrongStrokeColorDefault -->
+      <Resource Key="ControlStrongStrokeColorDefault">#8BFFFFFF</Resource>
+      <!-- ControlStrongStrokeColorDisabled ← ControlStrongStrokeColorDisabled -->
+      <Resource Key="ControlStrongStrokeColorDisabled">#3DFFFFFF</Resource>
+      <!-- ControlStrongFillColorDefault ← ControlStrongFillColorDefault -->
+      <Resource Key="ControlStrongFillColorDefault">#757575</Resource>
+      <!-- ControlStrongFillColorDisabled ← ControlStrongFillColorDisabled -->
+      <Resource Key="ControlStrongFillColorDisabled">#3DFFFFFF</Resource>
+
+      <!-- ========== Card ========== -->
+      <!-- CardBackgroundFillColorDefault ← CardBackgroundFillColorDefault -->
+      <Resource Key="CardBackgroundFillColorDefault">#0DFFFFFF</Resource>
+      <!-- CardStrokeColorDefault ← CardStrokeColorDefault -->
+      <Resource Key="CardStrokeColorDefault">#1AFFFFFF</Resource>
+
+      <!-- ========== ScrollView 滚动条 ========== -->
+      <!-- ScrollBarThumbFill ← ControlStrongFillColorDefault（滚动条滑块） -->
+      <Resource Key="ScrollBarThumbFill">#757575</Resource>
+
+      <!-- ========== ContextMenu ========== -->
+      <!-- ContextMenuBackground ← MenuFlyoutPresenterBackground（= FlyoutBackground） -->
+      <Resource Key="ContextMenuBackground">#FF2C2C2C</Resource>
+      <!-- ContextMenuBorderColor ← MenuFlyoutPresenterBorderBrush（= SurfaceStrokeColorFlyout） -->
+      <Resource Key="ContextMenuBorderColor">#1FFFFFFF</Resource>
+      <!-- ContextMenuRowHoverFill ← SubtleFillColorSecondary -->
+      <Resource Key="ContextMenuRowHoverFill">#0FFFFFFF</Resource>
+      <!-- ContextMenuForeground ← TextFillColorPrimary -->
+      <Resource Key="ContextMenuForeground">#FFFFFF</Resource>
+      <!-- ContextMenuForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="ContextMenuForegroundDisabled">#5DFFFFFF</Resource>
+      <!-- ContextMenuShortcutForeground ← TextFillColorSecondary -->
+      <Resource Key="ContextMenuShortcutForeground">#C5FFFFFF</Resource>
+      <!-- ContextMenuSeparatorColor ← DividerStrokeColorDefault -->
+      <Resource Key="ContextMenuSeparatorColor">#15FFFFFF</Resource>
+
+      <!-- ========== Slider ========== -->
+      <!-- SliderTrackFill ← ControlStrongFillColorDefault（未填充轨道） -->
+      <Resource Key="SliderTrackFill">#757575</Resource>
+      <!-- SliderTrackFillDisabled ← ControlStrongFillColorDisabled -->
+      <Resource Key="SliderTrackFillDisabled">#3DFFFFFF</Resource>
+      <!-- SliderThumbFill ← SliderThumbBackground -->
+      <Resource Key="SliderThumbFill">#454545</Resource>
+      <!-- SliderThumbFillDisabled ← ControlFillColorDisabled（只留一圈描边） -->
+      <Resource Key="SliderThumbFillDisabled">#0BFFFFFF</Resource>
+      <!-- SliderThumbBorder ← AccentFillColorDefault（滑块外圈用强调色） -->
+      <Resource Key="SliderThumbBorder">#FF60CDFF</Resource>
+      <!-- SliderThumbBorderDisabled ← ControlStrongStrokeColorDisabled -->
+      <Resource Key="SliderThumbBorderDisabled">#3DFFFFFF</Resource>
+
+      <!-- ========== Stepper ========== -->
+      <!-- StepperButtonFillPointerOver ← ControlFillColorSecondary -->
+      <Resource Key="StepperButtonFillPointerOver">#1AFFFFFF</Resource>
+      <!-- StepperButtonFillPressed ← ControlFillColorTertiary -->
+      <Resource Key="StepperButtonFillPressed">#08FFFFFF</Resource>
+      <!-- StepperGlyphFill ← TextFillColorSecondary -->
+      <Resource Key="StepperGlyphFill">#C5FFFFFF</Resource>
+      <!-- StepperGlyphFillDisabled ← TextFillColorDisabled -->
+      <Resource Key="StepperGlyphFillDisabled">#5DFFFFFF</Resource>
+
+      <!-- ========== ColorPicker ========== -->
+      <!-- ColorPickerBackground ← FlyoutBackground -->
+      <Resource Key="ColorPickerBackground">#FF2C2C2C</Resource>
+      <!-- ColorPickerBorderColor ← SurfaceStrokeColorFlyout -->
+      <Resource Key="ColorPickerBorderColor">#1FFFFFFF</Resource>
+      <!-- ColorPickerThumbOutline ← ColorPickerThumbBorderBrush（深色同值） -->
+      <Resource Key="ColorPickerThumbOutline">#E6000000</Resource>
+      <!-- ColorPickerBarThumbFill ← ColorPickerSliderThumbBackground（深色同值） -->
+      <Resource Key="ColorPickerBarThumbFill">#FFFFFFFF</Resource>
+      <!-- ColorPickerBarThumbBorder ← ColorPickerSliderThumbBorderBrush（深色同值） -->
+      <Resource Key="ColorPickerBarThumbBorder">#0F000000</Resource>
+      <!-- ColorPickerCheckerLight ← 棋盘格浅格（深色同值） -->
+      <Resource Key="ColorPickerCheckerLight">#FFFFFFFF</Resource>
+      <!-- ColorPickerCheckerDark ← 棋盘格深格（深色同值） -->
+      <Resource Key="ColorPickerCheckerDark">#FFCCCCCC</Resource>
+      <!-- ColorPickerDisabledOverlay ← 禁用遮罩（深色同值） -->
+      <Resource Key="ColorPickerDisabledOverlay">#66FFFFFF</Resource>
+
+      <!-- ========== Clock ========== -->
+      <!-- ClockDialFill ← ControlFillColorDefault（表盘面） -->
+      <Resource Key="ClockDialFill">#0FFFFFFF</Resource>
+      <!-- ClockDialStroke ← ControlStrokeColorDefault -->
+      <Resource Key="ClockDialStroke">#12FFFFFF</Resource>
+      <!-- ClockTickFill ← ControlStrongFillColorDefault -->
+      <Resource Key="ClockTickFill">#757575</Resource>
+      <!-- ClockHandFill ← TextFillColorPrimary -->
+      <Resource Key="ClockHandFill">#FFFFFF</Resource>
+      <!-- ClockSecondHandFill ← AccentFillColorDefault -->
+      <Resource Key="ClockSecondHandFill">#FF60CDFF</Resource>
+
+      <!-- ========== CalendarView ========== -->
+      <!-- CalendarHeaderForeground ← CalendarViewHeaderForeground（= TextFillColorPrimary） -->
+      <Resource Key="CalendarHeaderForeground">#FFFFFF</Resource>
+      <!-- CalendarHeaderForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="CalendarHeaderForegroundDisabled">#5DFFFFFF</Resource>
+      <!-- CalendarWeekdayForeground ← TextFillColorSecondary -->
+      <Resource Key="CalendarWeekdayForeground">#C5FFFFFF</Resource>
+      <!-- CalendarDayForeground ← TextFillColorPrimary -->
+      <Resource Key="CalendarDayForeground">#FFFFFF</Resource>
+      <!-- CalendarDayForegroundOutside ← TextFillColorDisabled（非本月日期） -->
+      <Resource Key="CalendarDayForegroundOutside">#5DFFFFFF</Resource>
+      <!-- CalendarDayForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="CalendarDayForegroundDisabled">#5DFFFFFF</Resource>
+      <!-- CalendarDayForegroundSelected ← TextOnAccentFillColorPrimary（浅蓝底上用黑字） -->
+      <Resource Key="CalendarDayForegroundSelected">#000000</Resource>
+      <!-- CalendarDayFillPointerOver ← SubtleFillColorSecondary -->
+      <Resource Key="CalendarDayFillPointerOver">#0FFFFFFF</Resource>
+      <!-- CalendarDayFillPressed ← SubtleFillColorTertiary（比悬停再深一档） -->
+      <Resource Key="CalendarDayFillPressed">#15FFFFFF</Resource>
+      <!-- CalendarDayFillSelected ← AccentFillColorDefault -->
+      <Resource Key="CalendarDayFillSelected">#FF60CDFF</Resource>
+      <!-- CalendarDayFillSelectedDisabled ← AccentFillColorDisabled -->
+      <Resource Key="CalendarDayFillSelectedDisabled">#28FFFFFF</Resource>
+      <!-- CalendarTodayStroke ← AccentFillColorDefault（今日描边） -->
+      <Resource Key="CalendarTodayStroke">#FF60CDFF</Resource>
+      <!-- CalendarTodayStrokeDisabled ← AccentFillColorDisabled -->
+      <Resource Key="CalendarTodayStrokeDisabled">#28FFFFFF</Resource>
+      <!-- CalendarNavForeground ← TextFillColorPrimary -->
+      <Resource Key="CalendarNavForeground">#FFFFFF</Resource>
+      <!-- CalendarNavForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="CalendarNavForegroundDisabled">#5DFFFFFF</Resource>
+      <!-- CalendarNavFillPointerOver ← SubtleFillColorSecondary -->
+      <Resource Key="CalendarNavFillPointerOver">#0FFFFFFF</Resource>
+      <!-- CalendarNavFillPressed ← SubtleFillColorTertiary -->
+      <Resource Key="CalendarNavFillPressed">#15FFFFFF</Resource>
+
+      <!-- ========== DatePicker / TimePicker ========== -->
+      <!-- PickerFlyoutBackground ← DatePickerFlyoutPresenterBackground（= FlyoutBackground） -->
+      <Resource Key="PickerFlyoutBackground">#FF2C2C2C</Resource>
+      <!-- PickerFlyoutBorderColor ← SurfaceStrokeColorFlyout -->
+      <Resource Key="PickerFlyoutBorderColor">#1FFFFFFF</Resource>
+      <!-- PickerForeground ← TextFillColorPrimary -->
+      <Resource Key="PickerForeground">#FFFFFF</Resource>
+      <!-- PickerPlaceholderForeground ← TextFillColorSecondary -->
+      <Resource Key="PickerPlaceholderForeground">#C5FFFFFF</Resource>
+      <!-- PickerForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="PickerForegroundDisabled">#5DFFFFFF</Resource>
+      <!-- PickerGlyphForeground ← TextFillColorSecondary -->
+      <Resource Key="PickerGlyphForeground">#C5FFFFFF</Resource>
+      <!-- PickerGlyphForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="PickerGlyphForegroundDisabled">#5DFFFFFF</Resource>
+
+      <!-- ========== TimePicker 浮层 ========== -->
+      <!-- TimeColumnItemFill ← ControlFillColorSecondary（当前值那一行） -->
+      <Resource Key="TimeColumnItemFill">#1AFFFFFF</Resource>
+      <!-- TimeColumnItemFillPointerOver ← SubtleFillColorSecondary -->
+      <Resource Key="TimeColumnItemFillPointerOver">#0FFFFFFF</Resource>
+      <!-- TimeColumnItemFillPressed ← SubtleFillColorTertiary -->
+      <Resource Key="TimeColumnItemFillPressed">#15FFFFFF</Resource>
+      <!-- TimeColumnForeground ← TextFillColorPrimary -->
+      <Resource Key="TimeColumnForeground">#FFFFFF</Resource>
+      <!-- TimeColumnForegroundSecondary ← TextFillColorSecondary -->
+      <Resource Key="TimeColumnForegroundSecondary">#C5FFFFFF</Resource>
+      <!-- TimeColumnForegroundTertiary ← TextFillColorTertiary -->
+      <Resource Key="TimeColumnForegroundTertiary">#87FFFFFF</Resource>
+      <!-- TimeColumnForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="TimeColumnForegroundDisabled">#5DFFFFFF</Resource>
+
+      <!-- ========== TreeView ========== -->
+      <!-- TreeViewRowFillPointerOver ← TreeViewItemBackgroundPointerOver（= SubtleFillColorSecondary） -->
+      <Resource Key="TreeViewRowFillPointerOver">#0FFFFFFF</Resource>
+      <!-- TreeViewRowFillSelected ← TreeViewItemBackgroundSelected（= SubtleFillColorTertiary） -->
+      <Resource Key="TreeViewRowFillSelected">#15FFFFFF</Resource>
+      <!-- TreeViewForeground ← TextFillColorPrimary -->
+      <Resource Key="TreeViewForeground">#FFFFFF</Resource>
+      <!-- TreeViewForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="TreeViewForegroundDisabled">#5DFFFFFF</Resource>
+      <!-- TreeViewChevronForeground ← TextFillColorSecondary -->
+      <Resource Key="TreeViewChevronForeground">#C5FFFFFF</Resource>
+      <!-- TreeViewChevronForegroundDisabled ← TextFillColorDisabled -->
+      <Resource Key="TreeViewChevronForegroundDisabled">#5DFFFFFF</Resource>
+
+      <!-- ========== VirtualListView ========== -->
+      <!-- VirtualListRowFillPointerOver ← SubtleFillColorSecondary -->
+      <Resource Key="VirtualListRowFillPointerOver">#0FFFFFFF</Resource>
+      <!-- VirtualListSelectionPillFill ← AccentFillColorDefault（选中胶囊） -->
+      <Resource Key="VirtualListSelectionPillFill">#FF60CDFF</Resource>
+      <!-- VirtualListRowSeparatorColor ← DividerStrokeColorDefault -->
+      <Resource Key="VirtualListRowSeparatorColor">#15FFFFFF</Resource>
+
+      <!-- ========== SplitContainer ========== -->
+      <!-- SplitterFill ← DividerStrokeColorDefault -->
+      <Resource Key="SplitterFill">#15FFFFFF</Resource>
+      <!-- SplitterFillPointerOver ← ControlStrongFillColorDefault -->
+      <Resource Key="SplitterFillPointerOver">#757575</Resource>
+      <!-- SplitterFillPressed ← AccentFillColorDefault -->
+      <Resource Key="SplitterFillPressed">#FF60CDFF</Resource>
+
+      <!-- ========== Switch (ToggleSwitch) ========== -->
+      <!-- SwitchThumbFill ← ToggleSwitchKnobFillOn（= TextOnAccentFillColorPrimary） -->
+      <Resource Key="SwitchThumbFill">#000000</Resource>
+      <!-- SwitchThumbFillOff ← ToggleSwitchKnobFillOff -->
+      <Resource Key="SwitchThumbFillOff">#8BFFFFFF</Resource>
+      <!-- SwitchThumbFillDisabled ← TextFillColorDisabled -->
+      <Resource Key="SwitchThumbFillDisabled">#5DFFFFFF</Resource>
+      <!-- SwitchThumbFillOffDisabled ← ControlStrongStrokeColorDisabled -->
+      <Resource Key="SwitchThumbFillOffDisabled">#3DFFFFFF</Resource>
+      <!-- SwitchTextFill ← TextFillColorPrimary -->
+      <Resource Key="SwitchTextFill">#FFFFFF</Resource>
+      <!-- SwitchTextFillDisabled ← TextFillColorDisabled -->
+      <Resource Key="SwitchTextFillDisabled">#5DFFFFFF</Resource>
+
+      <!-- ========== CheckBox / RadioButton（ControlAltFill 系列） ========== -->
+      <!-- ControlAltFillColorSecondary ← ControlAltFillColorSecondary（悬停） -->
+      <Resource Key="ControlAltFillColorSecondary">#0AFFFFFF</Resource>
+      <!-- ControlAltFillColorTertiary ← ControlAltFillColorTertiary（按下） -->
+      <Resource Key="ControlAltFillColorTertiary">#0FFFFFFF</Resource>
+      <!-- ControlAltFillColorQuarternary ← ControlAltFillColorQuarternary -->
+      <Resource Key="ControlAltFillColorQuarternary">#15FFFFFF</Resource>
+
+      <!-- ========== TextBox ========== -->
+      <!-- TextBoxSelectionBackground ← TextControlSelectionHighlightColor（强调色 + 0x66） -->
+      <Resource Key="TextBoxSelectionBackground">#6660CDFF</Resource>
+      <!-- TextBoxPlaceholderForeground ← TextControlPlaceholderForeground（= TextFillColorSecondary） -->
+      <Resource Key="TextBoxPlaceholderForeground">#C5FFFFFF</Resource>
+      <!-- TextBoxScrollBarTrack ← 透明轨道上的极淡叠加 -->
+      <Resource Key="TextBoxScrollBarTrack">#06FFFFFF</Resource>
+      <!-- TextBoxScrollBarThumb ← ControlStrongFillColorDefault（改用半透明白，深底上才看得见） -->
+      <Resource Key="TextBoxScrollBarThumb">#72FFFFFF</Resource>
+      <!-- TextBoxScrollBarThumbPointerOver ← 悬停滑块，透明度提高一档 -->
+      <Resource Key="TextBoxScrollBarThumbPointerOver">#9EFFFFFF</Resource>
+    </Dictionary>
+  </ThemeDictionaries>
+</Theme>

@@ -128,9 +128,7 @@ namespace music
 
     void Fill(gui::Control& control, gui::Color color, float radius = 0)
     {
-        gui::ControlStyle style;
-        style.normal.Background(color);
-        control.Style(std::move(style));
+        control.Background(gui::PseudoClass::None, color);
         control.CornerRadius(radius);
     }
 
@@ -172,11 +170,9 @@ namespace music
 
     void PaintButton(Button& button, gui::Color bg, gui::Color fg, gui::Color hover = Ink(0x373445))
     {
-        gui::ControlStyle style;
-        style.normal.Background(bg);
-        style.pointerOver.Background(hover);
-        style.pressed.Background(Ink(0x8173AA));
-        button.Style(std::move(style));
+        button.Background(gui::PseudoClass::None, bg);
+        button.Background(gui::PseudoClass::PointerOver, hover);
+        button.Background(gui::PseudoClass::Pressed, Ink(0x8173AA));
         button.Foreground(fg);
     }
 
@@ -692,11 +688,12 @@ namespace music
             m_search->FontSize(13);
             // 搜索框嵌在深色圆角条里：不画自己的底色 / 描边 / 圆角，
             // 只保留聚焦时的一条主题紫下划线（默认 Fluent 外观是浅色填充 + 蓝线）
-            gui::ControlStyle searchStyle;
-            searchStyle.normal.Background(Clear).BorderColor(Clear);
-            searchStyle.pointerOver.Background(Clear).BorderColor(Clear);
-            searchStyle.pressed.Background(Clear).BorderColor(Clear);
-            m_search->Style(std::move(searchStyle));
+            m_search->Background(gui::PseudoClass::None, Clear);
+            m_search->BorderColor(gui::PseudoClass::None, Clear);
+            m_search->Background(gui::PseudoClass::PointerOver, Clear);
+            m_search->BorderColor(gui::PseudoClass::PointerOver, Clear);
+            m_search->Background(gui::PseudoClass::Pressed, Clear);
+            m_search->BorderColor(gui::PseudoClass::Pressed, Clear);
             m_search->BorderThickness(0);
             m_search->CornerRadius(0);
             m_search->FocusUnderlineColor(Lilac);
@@ -769,10 +766,8 @@ namespace music
             {
                 auto row = Row(9);
                 row->Padding(Padding(12, 0));
-                gui::ControlStyle style;
-                style.normal.Background(Clear);
-                style.pointerOver.Background(Ink(0x302D42));
-                row->Style(std::move(style));
+                row->Background(gui::PseudoClass::None, Clear);
+                row->Background(gui::PseudoClass::PointerOver, Ink(0x302D42));
                 row->CornerRadius(8);
                 row->AddChild(Label(L"", 12, Muted));
                 auto info = Column(3);

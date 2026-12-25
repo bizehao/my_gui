@@ -17,6 +17,12 @@ namespace gui
     class Clock : public Control
     {
     public:
+        static const DependencyProperty &DialColorProperty();
+        static const DependencyProperty &TickColorProperty();
+        static const DependencyProperty &HandColorProperty();
+        static const DependencyProperty &SecondHandColorProperty();
+        static const DependencyProperty &ShowSecondHandProperty();
+        static const DependencyProperty &RefreshIntervalProperty();
         Clock();
         ~Clock() override;
 
@@ -53,13 +59,15 @@ namespace gui
         Size MeasureOverride(const MeasureConstraints& constraints) override;
         bool HasIntrinsicSize() const noexcept override { return true; }
         void RenderOverride() override;
+        void ApplyThemeDefaults() override;
 
     private:
         void StartTimer();
         void StopTimer();
 
         winrt::Windows::UI::Composition::CompositionDrawingSurface m_surface{ nullptr };
-        /// 默认配色取自 Fluent（Card / TextFillColorPrimary / Accent），构造时写入
+        /// 默认配色取自 Fluent（Card / TextFillColorPrimary / Accent），构造时写入；
+        /// 主题切换时若用户没改过颜色（DP 无本地值）会按当前主题刷新
         Color m_dialColor{};
         Color m_dialStrokeColor{};
         Color m_tickColor{};

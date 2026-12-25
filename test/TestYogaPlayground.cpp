@@ -500,9 +500,6 @@ namespace
 			auto scroller = std::make_shared<gui::ScrollView>();
 			scroller->FlexGrow(1);
 			scroller->FlexShrink(1);
-			/*auto ss = scroller->Style();
-			ss.normal.Background(gui::Colors::FromHex(L"#96F124FF"));
-			scroller->Style(ss);*/
 		
 			sidebar->AddChild(scroller);
 

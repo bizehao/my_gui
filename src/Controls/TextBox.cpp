@@ -19,7 +19,7 @@ namespace gui
     {
         // 默认外观对齐 WinUI 3 输入框：浅色填充 + 1px 描边 + 4px 圆角，
         // 悬停 / 禁用只切伪类，聚焦时底部再补一条 2px 强调色线。
-        Style(fluent::TextBoxStyle());
+        ApplyTypeDefaultStyle(fluent::TextBoxStyle());
         BorderThickness(fluent::ControlBorderThickness);
         CornerRadius(fluent::ControlCornerRadius);
         Padding(LengthThickness{
@@ -31,6 +31,72 @@ namespace gui
     }
 
     TextBox::~TextBox() = default;
+
+    const DependencyProperty &TextBox::ForegroundProperty()
+    {
+        static const auto p = DependencyProperty::Register<Color, TextBox>(L"Foreground", fluent::TextFillColorPrimary,
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_color = c.GetValue<Color>(ForegroundProperty());
+                c.InvalidateRender();
+            });
+        return p;
+    }
+
+    const DependencyProperty &TextBox::CaretColorProperty()
+    {
+        static const auto p = DependencyProperty::Register<Color, TextBox>(L"CaretColor", fluent::TextFillColorPrimary,
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_caretColor = c.GetValue<Color>(CaretColorProperty());
+                c.InvalidateRender();
+            });
+        return p;
+    }
+
+    const DependencyProperty &TextBox::SelectionBgColorProperty()
+    {
+        static const auto p = DependencyProperty::Register<Color, TextBox>(L"SelectionBgColor", fluent::TextBoxSelectionBackground,
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_selectionBgColor = c.GetValue<Color>(SelectionBgColorProperty());
+                c.InvalidateRender();
+            });
+        return p;
+    }
+
+    const DependencyProperty &TextBox::PlaceholderColorProperty()
+    {
+        static const auto p = DependencyProperty::Register<Color, TextBox>(L"PlaceholderColor", fluent::TextBoxPlaceholderForeground,
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_placeholderColor = c.GetValue<Color>(PlaceholderColorProperty());
+                c.InvalidateRender();
+            });
+        return p;
+    }
+
+    const DependencyProperty &TextBox::FocusUnderlineColorProperty()
+    {
+        static const auto p = DependencyProperty::Register<Color, TextBox>(L"FocusUnderlineColor", fluent::AccentFillColorDefault,
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_focusUnderlineColor = c.GetValue<Color>(FocusUnderlineColorProperty());
+                c.SyncFocusUnderline();
+            });
+        return p;
+    }
+
+    void TextBox::ApplyThemeDefaults()
+    {
+        // 四态背景 / 描边与自绘色都写默认值层：本地值优先，用户单独设置的项不会被覆盖。
+        ApplyTypeDefaultStyle(fluent::TextBoxStyle());
+        SetDefaultValue(ForegroundProperty(), fluent::TextFillColorPrimary);
+        SetDefaultValue(CaretColorProperty(), fluent::TextFillColorPrimary);
+        SetDefaultValue(SelectionBgColorProperty(), fluent::TextBoxSelectionBackground);
+        SetDefaultValue(PlaceholderColorProperty(), fluent::TextBoxPlaceholderForeground);
+        SetDefaultValue(FocusUnderlineColorProperty(), fluent::AccentFillColorDefault);
+    }
 
     //====================================================================
     // 聚焦指示
@@ -149,8 +215,7 @@ namespace gui
 
     void TextBox::Foreground(Color color)
     {
-        m_color = color;
-        InvalidateRender();
+        SetValue(ForegroundProperty(), color);
     }
 
     Color TextBox::Foreground() const noexcept { return m_color; }
@@ -164,20 +229,18 @@ namespace gui
 
     const std::wstring& TextBox::Placeholder() const noexcept { return m_placeholder; }
 
-    void TextBox::PlaceholderColor(Color color) { m_placeholderColor = color; InvalidateRender(); }
+    void TextBox::PlaceholderColor(Color color) { SetValue(PlaceholderColorProperty(), color); }
     Color TextBox::PlaceholderColor() const noexcept { return m_placeholderColor; }
 
-    void TextBox::CaretColor(Color color) { m_caretColor = color; InvalidateRender(); }
+    void TextBox::CaretColor(Color color) { SetValue(CaretColorProperty(), color); }
     Color TextBox::CaretColor() const noexcept { return m_caretColor; }
 
-    void TextBox::SelectionBgColor(Color color) { m_selectionBgColor = color; InvalidateRender(); }
+    void TextBox::SelectionBgColor(Color color) { SetValue(SelectionBgColorProperty(), color); }
     Color TextBox::SelectionBgColor() const noexcept { return m_selectionBgColor; }
 
     void TextBox::FocusUnderlineColor(Color color)
     {
-        m_focusUnderlineColor = color;
-        // 视觉可能还没创建：交给 SyncFocusUnderline 按需刷新
-        SyncFocusUnderline();
+        SetValue(FocusUnderlineColorProperty(), color);
     }
 
     Color TextBox::FocusUnderlineColor() const noexcept { return m_focusUnderlineColor; }

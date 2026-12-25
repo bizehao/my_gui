@@ -417,8 +417,8 @@ namespace
 
 				case StressMode::Repaint:
 					// InvalidateRender 是 protected，外部不可调；
-					// 重新写回同一份 Style 会强制走 ApplyStyle，重新同步合成视觉（背景 / 描边 / 不透明度）。
-					for (auto& r : rects) r->Style(r->Style());
+					// 重新写回当前底色会触发样式属性回调，重新同步合成视觉（背景 / 描边 / 不透明度）。
+					for (auto& r : rects) r->Background(gui::PseudoClass::None, r->Background(gui::PseudoClass::None));
 					break;
 
 				case StressMode::Color:
@@ -427,9 +427,7 @@ namespace
 					{
 						const Color c = Hsv(static_cast<float>(i) * 0.37f + static_cast<float>(frame) * 2.0f,
 							0.7f, 0.9f);
-						gui::ControlStyle st;
-						st.normal.Background(c);
-						rects[i]->Style(std::move(st));
+						rects[i]->Background(gui::PseudoClass::None, c);
 					}
 					break;
 				}

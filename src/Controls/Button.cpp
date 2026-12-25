@@ -38,7 +38,7 @@ namespace gui
     const DependencyProperty& Button::ForegroundProperty()
     {
         static const auto p = DependencyProperty::Register<Color, Button>(L"Foreground", Color{ 0xE4, 0, 0, 0 }, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-            auto& c = static_cast<Button&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty()); c.m_foregroundOverridden = true; c.InvalidateRender();
+            auto& c = static_cast<Button&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty()); c.InvalidateRender();
         }); return p;
     }
     const DependencyProperty& Button::AccentProperty()
@@ -70,33 +70,44 @@ namespace gui
 
     void Button::ApplyFluentStyle()
     {
-        // 应用新样式时重置前景覆盖标记：Accent 切换应能看到对应的状态前景色
-        m_foregroundOverridden = false;
-        Style(fluent::ButtonStyle(m_accent));
+        ApplyTypeDefaultStyle(fluent::ButtonStyle(m_accent));
+        UpdateForegroundDefault();
         // 前景色属于自绘内容，强调色切换后必须重画文案
         InvalidateRender();
     }
 
+    void Button::ApplyThemeDefaults()
+    {
+        // 四态背景 / 描边与状态前景色都写默认值层；用户设置的本地值仍然优先。
+        ApplyTypeDefaultStyle(fluent::ButtonStyle(m_accent));
+        UpdateForegroundDefault();
+    }
+
+    void Button::UpdateForegroundDefault()
+    {
+        // 状态色写入默认值层：用户设过本地 Foreground 时有效值不变，
+        // 未设置时 DP 回调会更新 m_foreground 并按需触发重绘。
+        SetDefaultValue(ForegroundProperty(), fluent::ButtonStateColors(m_accent, IsEnabled(),
+            HasPseudoClass(PseudoClass::Pressed),
+            HasPseudoClass(PseudoClass::PointerOver)).foreground);
+    }
+
     Color Button::CurrentForeground() const
     {
-        // 禁用态优先：无论是否覆盖过前景色，都使用 Fluent 禁用色
+        // 保持既有语义：禁用态固定使用 Fluent 禁用色，即使用户设置过 Foreground。
         if (!IsEnabled())
         {
             return fluent::ButtonStateColors(m_accent, false, false, false).foreground;
         }
-        if (m_foregroundOverridden)
-        {
-            return m_foreground;
-        }
-        return fluent::ButtonStateColors(m_accent, true,
-            HasPseudoClass(PseudoClass::Pressed),
-            HasPseudoClass(PseudoClass::PointerOver)).foreground;
+        // m_foreground 已由 DP 回调解析好（本地值 > 状态默认值），绘制无需再判断来源。
+        return m_foreground;
     }
 
     void Button::OnPseudoClassChanged(PseudoClass value, bool on)
     {
         (void)value;
         (void)on;
+        UpdateForegroundDefault();
         // 只有文案颜色真的变化时才重画；背景 / 描边由样式层直接同步到合成视觉。
         if (!m_hasDrawnForeground || !fluent::SameColor(CurrentForeground(), m_lastDrawnForeground))
         {

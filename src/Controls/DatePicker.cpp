@@ -75,9 +75,15 @@ namespace gui
         MinHeight(DimensionValue::Point(fluent::PickerHeight));
         BorderThickness(fluent::ControlBorderThickness);
         CornerRadius(fluent::ControlCornerRadius);
-        Style(fluent::PickerStyle());
+        ApplyTypeDefaultStyle(fluent::PickerStyle());
         m_placeholderText = L"选择日期";
         UpdateText();
+    }
+
+    void DatePicker::ApplyThemeDefaults()
+    {
+        // 主题切换：输入框四态配色取当前主题值，写入默认值层
+        ApplyTypeDefaultStyle(fluent::PickerStyle());
     }
 
     DatePicker::~DatePicker()
@@ -177,11 +183,8 @@ namespace gui
 
         auto calendar = std::make_shared<CalendarView>();
         // 浮层外观沿用 Flyout 通用资源：浅色底 + 1px 浮层描边 + 8 圆角
-        gui::ControlStyle style;
-        style.normal
-            .Background(fluent::PickerFlyoutBackground)
-            .BorderColor(fluent::PickerFlyoutBorderColor);
-        calendar->Style(style);
+        calendar->Background(PseudoClass::None, fluent::PickerFlyoutBackground);
+        calendar->BorderColor(PseudoClass::None, fluent::PickerFlyoutBorderColor);
         calendar->BorderThickness(fluent::PickerFlyoutBorderThickness);
         calendar->CornerRadius(fluent::CalendarFlyoutCornerRadius);
         calendar->MinDate(m_minDate);
