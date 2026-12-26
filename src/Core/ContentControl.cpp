@@ -55,6 +55,12 @@ namespace gui
             m_childrenViewDirty = true;
         }
 
+        // 逻辑父子关系在挂接时立即建立：未挂载的 XML 树也能沿 Parent() 查资源。
+        if (!child.IsAttached())
+        {
+            child.m_parent = this;
+        }
+
         // 未挂载时由容器在 OnAttached 里统一补挂视觉；只有自身已挂载才真正建立视觉
         if (!IsAttached())
         {
@@ -78,6 +84,7 @@ namespace gui
         YGNodeRemoveChild(m_yogaNode, child.m_yogaNode);
         m_childrenViewDirty = true;
         child.Detach();
+        child.m_parent = nullptr;
     }
 
     Control* ContentControl::HitTest(Point pointInRoot)

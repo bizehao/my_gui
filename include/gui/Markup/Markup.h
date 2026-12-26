@@ -12,14 +12,24 @@
 //     查不到 → 加载报错（source:line 定位）
 //   * 值转换：数字 / bool / 字符串 / 颜色 / DimensionValue / Thickness /
 //     枚举（rttr enumeration 注册的名字）
-//   * {ThemeResource X} / {StaticResource X} 资源引用（Fluent 令牌）
-//   * 文件内 <Resources> 字典：与布局根并列写在文件里，可用于给资源起业务名
-//     <Resources>
-//       <Color Key="CardBg">#FF202020</Color>
-//       <Double Key="CardGap">12</Double>
-//       <String Key="Greeting">你好</String>
-//     </Resources>
-//     优先级：Fluent 令牌 < 文件内 Resources < LoadFile 的 extraResources
+//   * {StaticResource X}：只查 <Resources> 与 LoadFile 的 extraResources，不随主题变化
+//   * {ThemeResource X}：只查 Fluent 令牌与 <ThemeDictionaries>，主题切换时自动重放
+//     两种引用各查各的表，跨表引用会报“资源不存在”
+//   * 任意控件都能声明资源；子控件沿 Parent() 链向上查找，局部资源遮蔽父级同名项：
+//     <Panel>
+//       <Resources><Color Key="CardBg">#FF202020</Color></Resources>
+//       <ThemeDictionaries>
+//         <Dictionary Theme="Default"><Color Key="CardBg">#FF808080</Color></Dictionary>
+//         <Dictionary Theme="Light"><Color Key="CardBg">#FFFFFFFF</Color></Dictionary>
+//         <Dictionary Theme="Dark"><Color Key="CardBg">#FF202020</Color></Dictionary>
+//         <Dictionary Theme="HighContrast"><Color Key="CardBg">#FF000000</Color></Dictionary>
+//       </ThemeDictionaries>
+//       <Button Background="{ThemeResource CardBg}"/>
+//     </Panel>
+//     每级主题查找顺序：当前主题名 → Default → 父控件；主题名不限于 Light / Dark。
+//     也保留 <Page><Resources/>...<布局根/></Page> 写法，Page 资源归并到实际根控件。
+//   * ThemeResource 在控件上登记「属性 + 资源键」绑定，切换主题只重放绑定：
+//     Load(xml) 与 LoadFile(path) 都不重新解析 XML，控件身份与事件绑定保持不变。
 //   * Name → Document::Find 按名取句柄（也写进 Control::Name）
 //
 // 明确不做（设计决定）：
@@ -54,12 +64,12 @@ namespace gui
 
 	namespace markup
 	{
-		/// 资源值：颜色 / 浮点（字号、长度）/ 字符串
-		using ResourceValue = std::variant<Color, float, std::wstring>;
-		using ResourceMap = std::unordered_map<std::wstring, ResourceValue>;
+		/// 资源类型由 Core 提供，控件与标记加载器共用同一套字典。
+		using ResourceValue = gui::ResourceValue;
+		using ResourceMap = gui::ResourceMap;
 
 		/// Fluent 主题令牌默认表（名字与 include/gui/Theme/Fluent.h 的常量一致）。
-		/// LoadFile / LoadString 默认把这张表并进查找集。
+		/// LoadFile / Load 默认把这张表作为 ThemeResource 的全局兜底。
 		ResourceMap FluentResources();
 
 		/// 加载 / 查找失败。message 已带 "source:line" 前缀。
@@ -102,7 +112,7 @@ namespace gui
 		};
 
 		/// 从字符串加载。sourceName 仅用于报错定位（通常是路径或逻辑名）。
-		/// extraResources 会覆盖同名 Fluent 令牌。
+		/// extraResources 并入根控件 Resources，覆盖根级同名静态资源。
 		/// 注意不叫 LoadString —— windows.h 把 LoadString 定义成了宏。
 		Document Load(const std::wstring &xml, const std::wstring &sourceName,
 					  const ResourceMap &extraResources = {});

@@ -1,6 +1,7 @@
 //====================================================================
 // 用 XML 布局的最小界面：一个标题 + 三个按钮。
-// 点击按钮只改窗口标题，用来确认 XML 加载、资源字典、属性写入与事件订阅都正常。
+// 点「浅色 / 深色」切换主题，点「关于」改窗口标题 —— 用来确认 XML 加载、
+// 资源字典（含控件级 ThemeDictionaries）、主题切换与事件订阅都正常。
 // 带 --verify 时不创建窗口，只校验三个按钮存在且文案正确（供 ctest 冒烟）。
 //====================================================================
 
@@ -10,6 +11,7 @@
 #include <gui/Core/Panel.h>
 #include <gui/Core/Window.h>
 #include <gui/Markup/Markup.h>
+#include <gui/Theme/ThemeResources.h>
 
 #include <windows.h>
 
@@ -58,16 +60,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int show)
     if (verify)
     {
         // 冒烟：只校验解析结果，不创建窗口
-        if (doc.Find(L"Ok") == nullptr || doc.Find(L"Cancel") == nullptr ||
+        if (doc.Find(L"Light") == nullptr || doc.Find(L"Dark") == nullptr ||
             doc.Find(L"About") == nullptr)
         {
             return 10;
         }
-        if (doc.Find<gui::Button>(L"Ok").Text() != L"确定")
+        if (doc.Find<gui::Button>(L"Light").Text() != L"浅色")
         {
             return 20;
         }
-        if (doc.Find<gui::Button>(L"Cancel").Text() != L"取消")
+        if (doc.Find<gui::Button>(L"Dark").Text() != L"深色")
         {
             return 21;
         }
@@ -92,8 +94,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int show)
         const std::wstring title = std::wstring(L"XML 布局  |  ") + suffix;
         ::SetWindowTextW(window.Handle(), title.c_str());
     };
-    doc.Find<gui::Button>(L"Ok").Click([&rename] { rename(L"点击了「确定」"); });
-    doc.Find<gui::Button>(L"Cancel").Click([&rename] { rename(L"点击了「取消」"); });
+    // 主题切换：ThemeResources 广播后，XML 里的 {ThemeResource} 绑定自动按新主题重放。
+    const auto switchTheme = [&rename](bool dark)
+    {
+        gui::theme::SetDark(dark);
+        rename(dark ? L"深色主题" : L"浅色主题");
+    };
+    doc.Find<gui::Button>(L"Light").Click([switchTheme] { switchTheme(false); });
+    doc.Find<gui::Button>(L"Dark").Click([switchTheme] { switchTheme(true); });
     doc.Find<gui::Button>(L"About").Click([&rename] { rename(L"点击了「关于」"); });
 
     window.SetCenter();

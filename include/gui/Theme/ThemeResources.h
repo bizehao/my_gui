@@ -8,6 +8,8 @@
 //     因此全库 fluent::Xxx 的调用点不需要任何改动就能跟随主题；
 //   * XML 只存值，不存逻辑：SwitchTrackFill / ButtonStyle 这类「按状态取色」
 //     的派生规则仍留在 C++ 里，读到的自然是当前主题值；
+//   * 尺寸 / 内边距走 <Length> / <Thickness>，与 <Color> 一样既能写在
+//     <Resources>（跨主题共用），也能写在任意命名主题字典里按主题覆盖；
 //   * 未加载 / 加载失败时保持编译期默认值（Fluent 浅色），行为与改造前一致。
 //
 // 全局单例，非线程安全：所有接口都必须在 UI 线程调用。
@@ -26,7 +28,7 @@
 
 namespace gui
 {
-    /// 主题模式。当前只区分浅色 / 深色两套值
+    /// 窗口配色模式。资源字典使用任意主题名，不受这两个窗口模式限制。
     enum class ThemeMode
     {
         Light,
@@ -57,13 +59,18 @@ namespace gui
         /// 文件不存在 / 读取失败 / 解析失败时保持当前值并返回 false。
         bool LoadFromFile(const std::filesystem::path &path);
 
-        /// 应用某个主题到 fluent:: 颜色变量：
-        /// 先重置为编译期初值，再叠加 <Resources>，最后叠加对应主题字典，
-        /// 最后广播 ThemeChanged。
+        /// 应用 Light / Dark 主题到 fluent:: 变量，最后广播 ThemeChanged。
         void Apply(ThemeMode mode);
 
-        /// 当前主题，默认 Light
+        /// 应用任意命名主题：先重置编译期初值，再依次叠加 <Resources>、
+        /// Default 字典与指定主题字典。窗口配色仅按是否为 Dark 区分明暗。
+        void Apply(std::wstring themeName);
+
+        /// 当前窗口配色模式，默认 Light
         ThemeMode Current() const noexcept { return m_current; }
+
+        /// 当前资源主题名；Light / Dark 之外也可以是任意自定义名称。
+        const std::wstring &CurrentThemeKey() const noexcept { return m_currentThemeKey; }
 
         /// 开启热重载：记录路径与文件时间戳，并立即加载一次。
         /// 之后由 Poll() 检测文件变化自动重新 Load + Apply。
@@ -92,12 +99,13 @@ namespace gui
         /// 读热重载文件的时间戳；失败返回 file_time_type::min()
         std::filesystem::file_time_type ReadTimestamp() const;
 
-        ColorMap m_common;  ///< 两种主题共用的基线值
-        ColorMap m_light;   ///< <Dictionary Theme="Light"> 的覆盖值
-        ColorMap m_dark;    ///< <Dictionary Theme="Dark"> 的覆盖值
+        ColorMap m_common;  ///< 所有主题共用的基线值
+        std::unordered_map<std::wstring, ColorMap> m_themes; ///< 主题名 → 颜色覆盖
         ThemeMetricMap m_metrics; ///< <Resources> 里的尺寸 / 内边距令牌（跨主题共用）
+        std::unordered_map<std::wstring, ThemeMetricMap> m_themeMetrics; ///< 主题名 → 尺寸覆盖
 
         ThemeMode m_current = ThemeMode::Light;
+        std::wstring m_currentThemeKey = L"Light";
 
         /// 热重载状态
         std::filesystem::path m_hotReloadPath;

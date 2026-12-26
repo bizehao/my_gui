@@ -1,6 +1,9 @@
 #include "gui/Core/Control.h"
 #include "gui/Core/Panel.h"
 #include "gui/Controls/ContextMenu.h"
+#include "gui/Theme/ThemeResources.h"
+#include "gui/Util/Colors.h"
+#include "gui/Util/Util.h"
 #include "YogaFlex.h"
 
 // IVector<T>::Append 的定义在 Collections.h 里；Composition 头只带了声明，
@@ -8,6 +11,11 @@
 #include <winrt/Windows.Foundation.Collections.h>
 
 #include <winrt/Windows.Foundation.Numerics.h>
+
+#include <rttr/property.h>
+#include <rttr/type.h>
+#include <rttr/variant.h>
+
 #include <format>
 #include <algorithm>
 #include <chrono>
@@ -137,6 +145,29 @@ namespace gui
 			}
 		}
 
+		/// 资源值按目标属性类型转换；无效 variant 表示类型不匹配。
+		rttr::variant ResourceToVariant(const ResourceValue& resource, const rttr::type& target)
+		{
+			if (const auto* text = std::get_if<std::wstring>(&resource))
+			{
+				if (target == rttr::type::get<std::wstring>()) return *text;
+				if (target == rttr::type::get<std::string>()) return Util::convertToStr(*text);
+			}
+			if (const auto* number = std::get_if<float>(&resource))
+			{
+				if (target == rttr::type::get<float>()) return *number;
+				if (target == rttr::type::get<double>()) return static_cast<double>(*number);
+				if (target == rttr::type::get<int>()) return static_cast<int>(*number);
+			}
+			if (const auto* color = std::get_if<Color>(&resource))
+			{
+				if (target == rttr::type::get<Color>()) return *color;
+				if (target == rttr::type::get<std::wstring>()) return Colors::ToHex(*color);
+				if (target == rttr::type::get<std::string>()) return Util::convertToStr(Colors::ToHex(*color));
+			}
+			return {};
+		}
+
 	} // namespace
 
 	//====================================================================
@@ -153,6 +184,11 @@ namespace gui
 
 	Control::~Control()
 	{
+		if (m_themeBindingSubscribed)
+		{
+			ThemeResources::Instance().ThemeChanged(m_themeBindingToken);
+		}
+
 		// 控件可能在离树状态下被销毁（页面缓存、临时控件），此时宿主不会回调 OnControlDetached，
 		// 需要在这里注销以裸指针为键的侧表（右键菜单），避免留下悬空键。
 
@@ -214,7 +250,8 @@ namespace gui
 
 		m_hasAppliedLayout = false;
 		m_renderSubtreeDirty = false;
-		// 新创建或离树后重挂的控件也要拿到当前主题默认值；本地值优先，不会覆盖用户设置。
+		// 重挂后父链可能已变化，先按新作用域重放资源，再更新主题默认值。
+		ApplyThemeBindings();
 		ApplyThemeDefaults();
 		OnAttached();
 		ApplyStyle();
@@ -259,9 +296,161 @@ namespace gui
 		m_chromeGeometry = nullptr;
 		m_backgroundBrush = nullptr;
 		m_borderBrush = nullptr;
-		m_parent = nullptr;
+		// Detach 只脱离宿主，不拆逻辑树；UnlinkChild 才会清除 m_parent。
 		m_hasAppliedLayout = false;
 		m_renderSubtreeDirty = false;
+	}
+
+	//====================================================================
+	// 控件级资源与 ThemeResource 绑定
+	//====================================================================
+
+	void Control::Resources(ResourceMap value)
+	{
+		m_resources = std::move(value);
+	}
+
+	void Control::ThemeDictionaries(ThemeDictionaryMap value)
+	{
+		m_themes = std::move(value);
+	}
+
+	std::optional<ResourceValue> Control::FindStaticResource(const std::wstring& key) const
+	{
+		for (const Control* scope = this; scope; scope = scope->Parent())
+		{
+			if (const auto it = scope->m_resources.find(key); it != scope->m_resources.end())
+			{
+				return it->second;
+			}
+		}
+		return std::nullopt;
+	}
+
+	std::optional<ResourceValue> Control::FindThemeResource(const std::wstring& key) const
+	{
+		const std::wstring& current = ThemeResources::Instance().CurrentThemeKey();
+		for (const Control* scope = this; scope; scope = scope->Parent())
+		{
+			if (const auto theme = scope->m_themes.find(current); theme != scope->m_themes.end())
+			{
+				if (const auto it = theme->second.find(key); it != theme->second.end())
+				{
+					return it->second;
+				}
+			}
+			if (const auto fallback = scope->m_themes.find(L"Default"); fallback != scope->m_themes.end())
+			{
+				if (const auto it = fallback->second.find(key); it != fallback->second.end())
+				{
+					return it->second;
+				}
+			}
+		}
+
+		// Fluent 是全局兜底字典，值已在 ThemeResources::Apply 中切到新主题。
+		for (const fluent::FluentColorEntry& entry : fluent::FluentColorTable())
+		{
+			if (key == entry.name)
+			{
+				return ResourceValue{ std::in_place_type<Color>, *entry.value };
+			}
+		}
+		return std::nullopt;
+	}
+
+	bool Control::ApplyResourceValue(const std::wstring& property, ThemeResourceTarget target,
+		const ResourceValue& value)
+	{
+		if (target != ThemeResourceTarget::Property)
+		{
+			if (target == ThemeResourceTarget::Opacity)
+			{
+				const rttr::variant converted = ResourceToVariant(value, rttr::type::get<float>());
+				if (!converted.is_valid()) return false;
+				Opacity(PseudoClass::None, converted.get_value<float>());
+				return true;
+			}
+			const rttr::variant converted = ResourceToVariant(value, rttr::type::get<Color>());
+			if (!converted.is_valid()) return false;
+			if (target == ThemeResourceTarget::BorderColor)
+			{
+				BorderColor(PseudoClass::None, converted.get_value<Color>());
+			}
+			else
+			{
+				Background(PseudoClass::None, converted.get_value<Color>());
+			}
+			return true;
+		}
+
+		const rttr::property prop = rttr::type::get(*this).get_property(Util::convertToStr(property));
+		if (!prop.is_valid()) return false;
+		const rttr::variant converted = ResourceToVariant(value, prop.get_type());
+		if (!converted.is_valid()) return false;
+		Control* instance = this;
+		return prop.set_value(instance, converted);
+	}
+
+	void Control::SetThemeBinding(std::wstring property, std::wstring key, ThemeResourceTarget target)
+	{
+		const auto it = std::find_if(m_themeBindings.begin(), m_themeBindings.end(),
+			[&property](const ThemeBinding& binding) { return binding.property == property; });
+		if (it != m_themeBindings.end())
+		{
+			it->key = std::move(key);
+			it->target = target;
+		}
+		else
+		{
+			m_themeBindings.push_back(ThemeBinding{ std::move(property), std::move(key), target });
+		}
+		EnsureThemeBindingSubscription();
+	}
+
+	void Control::ClearThemeBinding(const std::wstring& property)
+	{
+		const auto it = std::find_if(m_themeBindings.begin(), m_themeBindings.end(),
+			[&property](const ThemeBinding& binding) { return binding.property == property; });
+		if (it == m_themeBindings.end()) return;
+		m_themeBindings.erase(it);
+		if (m_themeBindings.empty() && m_themeBindingSubscribed)
+		{
+			ThemeResources::Instance().ThemeChanged(m_themeBindingToken);
+			m_themeBindingToken = {};
+			m_themeBindingSubscribed = false;
+		}
+	}
+
+	void Control::EnsureThemeBindingSubscription()
+	{
+		if (m_themeBindingSubscribed) return;
+		m_themeBindingToken = ThemeResources::Instance().ThemeChanged([this](ThemeMode)
+		{
+			// 已挂载树由 CompositionHost 逐控件通知，避免同一次切换重复应用。
+			if (!IsAttached()) OnThemeChanged();
+		});
+		m_themeBindingSubscribed = true;
+	}
+
+	void Control::ApplyThemeBindings()
+	{
+		for (const ThemeBinding& binding : m_themeBindings)
+		{
+			const auto value = FindThemeResource(binding.key);
+			if (!value)
+			{
+				const std::wstring warning = L"[resource] 主题资源不存在：" + binding.key + L"\n";
+				::OutputDebugStringW(warning.c_str());
+				continue;
+			}
+			if (!ApplyResourceValue(binding.property, binding.target, *value))
+			{
+				const std::wstring warning = L"[resource] 主题资源写入失败：" +
+					binding.property + L" = " + binding.key + L"\n";
+				::OutputDebugStringW(warning.c_str());
+			}
+		}
 	}
 
 	//====================================================================
@@ -596,14 +785,15 @@ namespace gui
 	void Control::OnThemeChanged()
 	{
 		// fluent:: 的颜色变量此时已是新主题的值：
-		//   1. 先更新依赖属性的实例默认值（本地值优先，用户设置不会被覆盖），
-		//      子类的 ApplyThemeDefaults 既写属性默认值，也写四态样式默认值；
-		//   2. 重新解析样式表，把背景 / 描边 / 透明度同步到合成视觉；
-		//   3. 标记自己重画（自绘内容如文字 / 图标用的是页面级颜色）。
+		//   1. 重放 ThemeResource 绑定（本地值按新主题重写）；
+		//   2. 更新依赖属性的实例默认值，用户显式设置的其它本地值不受影响；
+		//   3. 已挂载时同步背景 / 描边 / 透明度到合成视觉；
+		//   4. 标记自己重画（自绘内容如文字 / 图标用的是页面级颜色）。
 		// 整棵树的重绘由宿主负责：它对主树与浮层各做一次 VisitTree、逐控件调用本函数，
-		// 所以这里不必再向下遍历（避免 O(n²)）。
+		// 所以这里不必再向下遍历（避免 O(n²)）。未挂载的绑定控件由自己的订阅进入这里。
+		ApplyThemeBindings();
 		ApplyThemeDefaults();
-		ApplyStyle();
+		if (IsAttached()) ApplyStyle();
 		InvalidateRender();
 	}
 

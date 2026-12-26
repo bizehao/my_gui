@@ -1,25 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 文件级资源字典：先在 <Resources> 里起业务名，布局里用 {StaticResource X} 引用。
-     优先级：Fluent 令牌 < 这里的 Resources < LoadFile 的 extraResources。 -->
-<Resources>
-  <Color Key="ButtonBorderTint">#33808080</Color>
-  <Double Key="ButtonRadius">8</Double>
-</Resources>
+<!-- 任意控件都能声明 Resources / ThemeDictionaries，子控件沿 Parent 链查找。
+     这里的根 Panel 资源可被三个按钮通过 StaticResource 直接引用；
+     ThemeResource 则引用 Fluent 令牌或命名主题字典，切换主题时自动刷新。
+     标题颜色来自本控件的 <ThemeDictionaries>，点「浅色 / 深色」即可看到变化。 -->
 
 <!-- 最小 XML 布局：一个标题 + 三个按钮 -->
 <Panel Name="Root" FlexDirection="Column" RowGap="20" Padding="24"
-       Background="{ThemeResource SolidBackgroundFillColorBase}">
-  <TextBlock Name="Title" FontSize="20" FontWeight="SemiBold"
-             Foreground="{ThemeResource TextFillColorPrimary}">三个按钮</TextBlock>
-  <Panel Name="Actions" FlexDirection="Row" ColumnGap="12">
-    <Button Name="Ok"
-            BorderColor="{StaticResource ButtonBorderTint}"
-            CornerRadius="{StaticResource ButtonRadius}">确定</Button>
-    <Button Name="Cancel"
-            BorderColor="{StaticResource ButtonBorderTint}"
-            CornerRadius="{StaticResource ButtonRadius}">取消</Button>
-    <Button Name="About"
-            BorderColor="{StaticResource ButtonBorderTint}"
-            CornerRadius="{StaticResource ButtonRadius}">关于</Button>
-  </Panel>
+	   Background="{ThemeResource SolidBackgroundFillColorBase}">
+	<Resources>
+		<Color Key="ButtonBorderTint">#33808080</Color>
+		<Double Key="ButtonRadius">8</Double>
+	</Resources>
+	<ThemeDictionaries>
+		<Dictionary Theme="Light">
+			<Color Key="TitleColor">#FF1A1A1A</Color>
+		</Dictionary>
+		<Dictionary Theme="Dark">
+			<Color Key="TitleColor">#FFF2F2F2</Color>
+		</Dictionary>
+	</ThemeDictionaries>
+
+	<TextBlock Name="Title" FontSize="20" FontWeight="SemiBold"
+			 Foreground="{ThemeResource TitleColor}">三个按钮</TextBlock>
+	<Panel Name="Actions" FlexDirection="Row" ColumnGap="12">
+		<Button Name="Light"
+				BorderColor="{StaticResource ButtonBorderTint}"
+				CornerRadius="{StaticResource ButtonRadius}">浅色</Button>
+		<Button Name="Dark"
+				BorderColor="{StaticResource ButtonBorderTint}"
+				CornerRadius="{StaticResource ButtonRadius}">深色</Button>
+		<Button Name="About"
+				BorderColor="{StaticResource ButtonBorderTint}"
+				CornerRadius="{StaticResource ButtonRadius}">关于</Button>
+	</Panel>
 </Panel>

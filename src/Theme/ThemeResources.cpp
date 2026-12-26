@@ -410,7 +410,18 @@ namespace gui
 
     void ThemeResources::Apply(ThemeMode mode)
     {
-        m_current = mode;
+        Apply(mode == ThemeMode::Dark ? L"Dark" : L"Light");
+    }
+
+    void ThemeResources::Apply(std::wstring themeName)
+    {
+        if (themeName.empty())
+        {
+            Warn(L"主题名不能为空");
+            return;
+        }
+        m_currentThemeKey = std::move(themeName);
+        m_current = m_currentThemeKey == L"Dark" ? ThemeMode::Dark : ThemeMode::Light;
 
         // 1. 回到编译期初值（Fluent 浅色）：XML 缺键时自然保留这份默认值
     #define GUI_FLUENT_COLOR_RESET_DEFAULT(name, a, r, g, b) \
@@ -418,16 +429,31 @@ namespace gui
         GUI_FLUENT_COLOR_LIST(GUI_FLUENT_COLOR_RESET_DEFAULT)
     #undef GUI_FLUENT_COLOR_RESET_DEFAULT
 
-        // 2. 两主题共用的基线，3. 对应主题字典的覆盖
+        // 2. 共用基线 → Default 回退 → 当前主题覆盖
         ApplyMap(m_common);
-        ApplyMap(mode == ThemeMode::Dark ? m_dark : m_light);
+        if (const auto it = m_themes.find(L"Default"); it != m_themes.end())
+        {
+            ApplyMap(it->second);
+        }
+        if (const auto it = m_themes.find(m_currentThemeKey); it != m_themes.end())
+        {
+            ApplyMap(it->second);
+        }
 
-        // 4. 尺寸 / 内边距令牌：先回编译期初值，再叠加 XML（跨主题共用）
+        // 3. 尺寸令牌按相同顺序叠加
         ResetMetrics();
         ApplyMetrics(m_metrics);
+        if (const auto it = m_themeMetrics.find(L"Default"); it != m_themeMetrics.end())
+        {
+            ApplyMetrics(it->second);
+        }
+        if (const auto it = m_themeMetrics.find(m_currentThemeKey); it != m_themeMetrics.end())
+        {
+            ApplyMetrics(it->second);
+        }
 
-        // 5. 广播：控件树据此重新解析样式并重绘
-        m_themeChanged(mode);
+        // 4. 广播：控件用 CurrentThemeKey() 查找自己的命名资源字典
+        m_themeChanged(m_current);
     }
 
     bool ThemeResources::LoadFromFile(const std::filesystem::path &path)
@@ -471,9 +497,9 @@ namespace gui
 
         // 先解析到临时字典：任一环节失败都整体放弃，保留旧值
         ColorMap common;
-        ColorMap light;
-        ColorMap dark;
+        std::unordered_map<std::wstring, ColorMap> themes;
         ThemeMetricMap metrics;
+        std::unordered_map<std::wstring, ThemeMetricMap> themeMetrics;
         for (const auto &child : root.children)
         {
             if (child.name == L"Resources")
@@ -496,26 +522,17 @@ namespace gui
                         continue;
                     }
                     const std::wstring *themeName = Attr(dict, L"Theme");
-                    if (!themeName)
+                    if (!themeName || Trim(*themeName).empty())
                     {
-                        Warn(L"<Dictionary> 缺少 Theme 属性，主题文件按无效处理");
+                        Warn(L"<Dictionary> 缺少非空 Theme 属性，主题文件按无效处理");
                         return false;
                     }
-                    ColorMap *target = nullptr;
-                    if (*themeName == L"Light")
+                    const std::wstring key = Trim(*themeName);
+                    if (!ParseResourceList(dict, themes[key]))
                     {
-                        target = &light;
+                        return false;
                     }
-                    else if (*themeName == L"Dark")
-                    {
-                        target = &dark;
-                    }
-                    else
-                    {
-                        Warn(L"未知主题字典已忽略：" + *themeName);
-                        continue;
-                    }
-                    if (!ParseResourceList(dict, *target))
+                    if (!ParseMetricList(dict, themeMetrics[key]))
                     {
                         return false;
                     }
@@ -524,12 +541,12 @@ namespace gui
         }
 
         m_common = std::move(common);
-        m_light = std::move(light);
-        m_dark = std::move(dark);
+        m_themes = std::move(themes);
         m_metrics = std::move(metrics);
+        m_themeMetrics = std::move(themeMetrics);
 
-        // 解析成功后立刻以当前主题生效
-        Apply(m_current);
+        // 解析成功后立刻以当前命名主题生效
+        Apply(m_currentThemeKey);
         return true;
     }
 

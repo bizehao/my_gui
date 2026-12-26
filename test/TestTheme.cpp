@@ -64,10 +64,31 @@ namespace
   <ThemeDictionaries>
     <Dictionary Theme="Light">
       <Color Key="TextFillColorPrimary">#AABBCCDD</Color>
+      <Length Key="ControlCornerRadius">5</Length>
+      <Thickness Key="ButtonPadding">10,4,10,5</Thickness>
     </Dictionary>
     <Dictionary Theme="Dark">
       <Color Key="TextFillColorPrimary">#445566</Color>
       <Color Key="AccentFillColorDefault">#FF60CDFF</Color>
+      <Length Key="ControlCornerRadius">7</Length>
+    </Dictionary>
+  </ThemeDictionaries>
+</Theme>
+)";
+
+	/// 任意主题名与 Default 回退字典
+	const char *kNamedDictionaries = R"(<?xml version="1.0" encoding="utf-8"?>
+<Theme xmlns="gui.theme">
+  <Resources><Color Key="TextFillColorPrimary">#112233</Color></Resources>
+  <ThemeDictionaries>
+    <Dictionary Theme="Default">
+      <Color Key="TextFillColorPrimary">#445566</Color>
+      <Length Key="ControlCornerRadius">4</Length>
+    </Dictionary>
+    <Dictionary Theme="Light"><Color Key="TextFillColorPrimary">#AABBCC</Color></Dictionary>
+    <Dictionary Theme="HighContrast">
+      <Color Key="TextFillColorPrimary">#FFFFFF</Color>
+      <Length Key="ControlCornerRadius">9</Length>
     </Dictionary>
   </ThemeDictionaries>
 </Theme>
@@ -211,6 +232,10 @@ int main()
 			"Light dictionary overrides Resources");
 		Check(fluent::SameColor(fluent::DividerStrokeColorDefault, Colors::FromArgb(0x01, 0x02, 0x03, 0x04)),
 			"Resources baseline applied");
+		Check(fluent::ControlCornerRadius == 5.0f, "Light metric override applied");
+		Check(fluent::ButtonPadding.Left == 10.0f && fluent::ButtonPadding.Top == 4.0f,
+			"Light thickness override applied");
+		Check(fluent::TreeViewRowCornerRadius == 5.0f, "derived metric follows Light override");
 
 		const int beforeDark = changedCount;
 		theme.Apply(ThemeMode::Dark);
@@ -223,6 +248,9 @@ int main()
 			"Dark accent applied");
 		Check(fluent::SameColor(fluent::DividerStrokeColorDefault, Colors::FromArgb(0x01, 0x02, 0x03, 0x04)),
 			"Resources baseline still applied in Dark");
+		Check(fluent::ControlCornerRadius == 7.0f, "Dark metric override applied");
+		Check(fluent::ButtonPadding.Left == 11.0f,
+			"metric uncovered by Dark falls back to compiled default");
 
 		const int beforeLight = changedCount;
 		theme.Apply(ThemeMode::Light);
@@ -230,6 +258,7 @@ int main()
 			"ThemeChanged fired once with the new mode on Apply(Light)");
 		Check(fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromArgb(0xAA, 0xBB, 0xCC, 0xDD)),
 			"switching back to Light restores Light values");
+		Check(fluent::ControlCornerRadius == 5.0f, "switching back restores Light metric");
 	}
 
 	// 3. 只有 Dark 的覆盖：Light 回落到编译期初值
@@ -246,6 +275,30 @@ int main()
 		theme.Apply(ThemeMode::Light);
 		Check(fluent::SameColor(fluent::TextFillColorPrimary, defaultPrimary),
 			"Apply(Light) restores the compile-time default");
+	}
+
+	// 3.5 任意主题名 + Default 回退（颜色与尺寸遵循同一顺序）
+	{
+		WriteXml(file, kNamedDictionaries);
+		theme.Apply(ThemeMode::Light);
+		Check(theme.LoadFromFile(file), "named dictionaries load ok");
+		Check(theme.CurrentThemeKey() == L"Light" &&
+			fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromRgb(0xAA, 0xBB, 0xCC)),
+			"Light overrides Default");
+		Check(fluent::ControlCornerRadius == 4.0f, "Default metric applies under Light");
+
+		theme.Apply(L"HighContrast");
+		Check(theme.CurrentThemeKey() == L"HighContrast", "custom theme name becomes current");
+		Check(fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromRgb(0xFF, 0xFF, 0xFF))
+			&& fluent::ControlCornerRadius == 9.0f,
+			"custom theme overrides Default color and metric");
+
+		theme.Apply(L"Sepia");
+		Check(theme.CurrentThemeKey() == L"Sepia" &&
+			fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromRgb(0x44, 0x55, 0x66))
+			&& fluent::ControlCornerRadius == 4.0f,
+			"unknown named theme falls back to Default");
+		theme.Apply(ThemeMode::Light);
 	}
 
 	// 4. 非法文件：保持当前值不变

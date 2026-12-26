@@ -15,6 +15,7 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <vector>
 
 namespace gui
 {
@@ -23,6 +24,14 @@ namespace gui
 	/// 表示“不限”，用于最大尺寸
 	constexpr double PositiveInfinity = std::numeric_limits<double>::infinity();
 
+	/// 资源值写入位置：普通 rttr 属性或 Normal 态样式属性。
+	enum class ThemeResourceTarget
+	{
+		Property,
+		Background,
+		BorderColor,
+		Opacity,
+	};
 
 	/// 控件基类，参考 WinUI3 的 Control。
 	///
@@ -155,6 +164,27 @@ namespace gui
 		/// 控件名称（供父容器按名查找），默认空
 		void Name(std::wstring value);
 		std::wstring Name() const;
+
+		//==================== 控件级资源 ====================
+
+		/// 静态资源与命名主题字典；子控件沿 Parent() 链查找。
+		void Resources(ResourceMap value);
+		const ResourceMap& Resources() const noexcept { return m_resources; }
+		void ThemeDictionaries(ThemeDictionaryMap value);
+		const ThemeDictionaryMap& ThemeDictionaries() const noexcept { return m_themes; }
+
+		/// StaticResource 只查 Resources；ThemeResource 只查主题字典与 Fluent 令牌。
+		/// 主题字典每级的查找顺序为：当前主题名 → Default → 父控件。
+		std::optional<ResourceValue> FindStaticResource(const std::wstring& key) const;
+		std::optional<ResourceValue> FindThemeResource(const std::wstring& key) const;
+
+		/// 把资源值写入普通属性或 Normal 态样式属性，类型不符返回 false。
+		bool ApplyResourceValue(const std::wstring& property, ThemeResourceTarget target,
+			const ResourceValue& value);
+
+		/// 登记 / 更新一条 ThemeResource 绑定；初始值由调用方写入，之后主题切换自动重放。
+		void SetThemeBinding(std::wstring property, std::wstring key, ThemeResourceTarget target);
+		void ClearThemeBinding(const std::wstring& property);
 
 		/// 内边距：四边各自 像素 / 百分比（0..100，相对父内容区对应边长）
 		void Padding(gui::LengthThickness value);
@@ -453,7 +483,7 @@ namespace gui
 		virtual void OnPseudoClassChanged(PseudoClass value, bool on) { (void)value; (void)on; }
 
 		/// 主题切换通知：fluent:: 的颜色变量已经被主题模块改写完毕。
-		/// 基类依次调用 ApplyThemeDefaults、重新解析样式并标脏。
+		/// 基类依次重放 ThemeResource 绑定、调用 ApplyThemeDefaults、同步样式并标脏。
 		/// 子类通常只 override ApplyThemeDefaults 写依赖属性与四态样式默认值。
 		virtual void OnThemeChanged();
 
@@ -488,6 +518,17 @@ namespace gui
 		/// 按 CornerRadius 与当前视觉尺寸设置圆角（超过短边一半时钳制）
 		void SyncCornerRadius();
 		void RaisePointer(PointerArgs& args, void (Control::* handler)(PointerArgs&));
+
+		struct ThemeBinding
+		{
+			std::wstring property;
+			std::wstring key;
+			ThemeResourceTarget target;
+		};
+
+		/// 重放本控件的 ThemeResource 绑定；未挂载控件由自己的主题订阅触发。
+		void ApplyThemeBindings();
+		void EnsureThemeBindingSubscription();
 
 		/// 样式槽：四态 × 三属性映射到 12 个依赖属性
 		enum class StyleSlot { Background, BorderColor, Opacity };
@@ -552,6 +593,13 @@ namespace gui
 		Point m_scrollOffset{}; // 滚动容器施加的滚动偏移
 
 		// Flex 子项属性已迁移为依赖属性（FlexGrowProperty 等），此处不再缓存成员
+
+		// 控件级资源与 ThemeResource 绑定
+		ResourceMap m_resources;
+		ThemeDictionaryMap m_themes;
+		std::vector<ThemeBinding> m_themeBindings;
+		winrt::event_token m_themeBindingToken{};
+		bool m_themeBindingSubscribed = false;
 
 		// 伪类 / 样式
 		PseudoClass m_pseudoClasses = PseudoClass::None;

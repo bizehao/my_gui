@@ -7,6 +7,8 @@
 #include <cassert>
 #include <cmath>
 #include <string>
+#include <unordered_map>
+#include <variant>
 
 namespace gui
 {
@@ -14,6 +16,11 @@ namespace gui
     using winrt::Windows::Foundation::Rect;
     using winrt::Windows::Foundation::Size;
     using winrt::Windows::UI::Color;
+
+    /// 控件资源值与字典。主题字典以任意主题名索引，Default 表示回退字典。
+    using ResourceValue = std::variant<Color, float, std::wstring>;
+    using ResourceMap = std::unordered_map<std::wstring, ResourceValue>;
+    using ThemeDictionaryMap = std::unordered_map<std::wstring, ResourceMap>;
 
     /// DIP → 物理像素。布局统一 DIP，视觉树统一物理像素、根视觉不缩放；
     /// 取整让视觉落在整数像素上，合成器对 surface 才是 1:1 采样，文字不会被二次插值。

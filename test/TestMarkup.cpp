@@ -11,6 +11,7 @@
 #include <gui/Controls/TextBlock.h>
 #include <gui/Controls/TextBox.h>
 #include <gui/Theme/Fluent.h>
+#include <gui/Theme/ThemeResources.h>
 #include <gui/Rendering/D2D.h>
 
 #include <winrt/base.h>
@@ -327,13 +328,14 @@ int main()
 	//============================================================
 	{
 		const std::wstring xml = LR"(
-<Resources>
-  <Color Key="HintColor">#FF336699</Color>
-  <Double Key="HintSize">18</Double>
-</Resources>
-
-<TextBlock Name="Hint" FontSize="{StaticResource HintSize}"
-           Foreground="{StaticResource HintColor}">提示</TextBlock>
+<Page>
+  <Resources>
+    <Color Key="HintColor">#FF336699</Color>
+    <Double Key="HintSize">18</Double>
+  </Resources>
+  <TextBlock Name="Hint" FontSize="{StaticResource HintSize}"
+             Foreground="{StaticResource HintColor}">提示</TextBlock>
+</Page>
 )";
 		auto doc = mu::Load(xml, L"inline-resources");
 		auto &hint = doc.Find<TextBlock>(L"Hint");
@@ -344,8 +346,10 @@ int main()
 		try
 		{
 			(void)mu::Load(LR"(
-<Resources><Color>#FF000000</Color></Resources>
-<TextBlock Name="X">x</TextBlock>
+<Page>
+  <Resources><Color>#FF000000</Color></Resources>
+  <TextBlock Name="X">x</TextBlock>
+</Page>
 )", L"inline-bad-key");
 			Check(false, "resources: 缺少 Key 报错");
 		}
@@ -354,18 +358,191 @@ int main()
 			Check(Contains(e, L"缺少 Key"), "resources: 缺少 Key 报错");
 		}
 
-		// 两个布局根：报错
+		// <Page> 里两个布局根：报错
 		try
 		{
 			(void)mu::Load(LR"(
-<TextBlock Name="A">a</TextBlock>
-<TextBlock Name="B">b</TextBlock>
-)", L"inline-multi-root");
+<Page>
+  <TextBlock Name="A">a</TextBlock>
+  <TextBlock Name="B">b</TextBlock>
+</Page>
+)", L"inline-multi-layout");
 			Check(false, "resources: 多个布局根报错");
 		}
 		catch (const mu::MarkupError &e)
 		{
 			Check(Contains(e, L"只能有一个布局根元素"), "resources: 多个布局根报错");
+		}
+
+		// 多个根元素：不是合法 XML 文档结构，明确报错并提示用 <Page>
+		try
+		{
+			(void)mu::Load(LR"(
+<Resources><Color Key="C">#FF000000</Color></Resources>
+<TextBlock Name="X">x</TextBlock>
+)", L"inline-multi-root");
+			Check(false, "resources: 多根文档报错");
+		}
+		catch (const mu::MarkupError &e)
+		{
+			Check(Contains(e, L"只能有一个根元素"), "resources: 多根文档报错");
+		}
+	}
+
+	//============================================================
+	// 主题字典资源：按当前主题解析，切换主题自动刷新已加载界面
+	//============================================================
+	{
+		const std::wstring path = ExeDir() + L"\\ThemeSample.xml";
+		const auto writeFile = [&path](const std::wstring &xml)
+		{
+			std::ofstream out(path, std::ios::binary | std::ios::trunc);
+			const std::string bytes = Narrow(xml);
+			out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+		};
+
+		writeFile(LR"(<Page>
+  <Resources><Color Key="CardBg">#FF101010</Color></Resources>
+  <ThemeDictionaries>
+    <Dictionary Theme="Light"><Color Key="CardBg">#FFFFFFFF</Color></Dictionary>
+    <Dictionary Theme="Dark"><Color Key="CardBg">#FF202020</Color></Dictionary>
+  </ThemeDictionaries>
+  <TextBlock Name="T" Foreground="{ThemeResource CardBg}">主题</TextBlock>
+</Page>)");
+
+		auto &theme = ThemeResources::Instance();
+		theme.Apply(ThemeMode::Light);
+		auto doc = mu::LoadFile(path);
+		auto *block = dynamic_cast<TextBlock *>(doc.Find(L"T"));
+		Check(block && block->Foreground() == Colors::FromHex(L"#FFFFFFFF"),
+			"theme resources: Light value");
+
+		theme.Apply(ThemeMode::Dark);
+		Check(block && block->Foreground() == Colors::FromHex(L"#FF202020"),
+			"theme resources: Dark value after switch");
+		Check(doc.Find(L"T") == block, "theme resources: control identity kept");
+
+		theme.Apply(ThemeMode::Light);
+		Check(block && block->Foreground() == Colors::FromHex(L"#FFFFFFFF"),
+			"theme resources: Light value restored");
+
+		// 主题字典里的资源只能用 {ThemeResource} 引用
+		try
+		{
+			(void)mu::Load(LR"(<Page>
+  <ThemeDictionaries>
+    <Dictionary Theme="Light"><Color Key="OnlyThemed">#FF000000</Color></Dictionary>
+  </ThemeDictionaries>
+  <TextBlock Foreground="{StaticResource OnlyThemed}">x</TextBlock>
+</Page>)", L"inline-static-of-themed");
+			Check(false, "resources: StaticResource 不能引用主题字典");
+		}
+		catch (const mu::MarkupError &e)
+		{
+			Check(Contains(e, L"StaticResource"), "resources: StaticResource 不能引用主题字典");
+		}
+
+		// <Resources> 里的自定义资源不能用 {ThemeResource} 引用
+		try
+		{
+			(void)mu::Load(LR"(<Page>
+  <Resources><Color Key="OnlyStatic">#FF000000</Color></Resources>
+  <TextBlock Foreground="{ThemeResource OnlyStatic}">x</TextBlock>
+</Page>)", L"inline-themed-of-static");
+			Check(false, "resources: ThemeResource 不能引用 Resources 自定义资源");
+		}
+		catch (const mu::MarkupError &e)
+		{
+			Check(Contains(e, L"ThemeResource"), "resources: ThemeResource 不能引用 Resources 自定义资源");
+		}
+	}
+
+	//============================================================
+	// 控件级资源：内存 Load、父链查找、Default 回退与任意命名主题
+	//============================================================
+	{
+		auto &theme = ThemeResources::Instance();
+		theme.Apply(ThemeMode::Light);
+		auto doc = mu::Load(LR"(<Panel Name="Root" Background="{StaticResource RootBg}">
+  <Resources>
+    <Color Key="RootBg">#FF010203</Color>
+    <Color Key="Shared">#FF0A0B0C</Color>
+  </Resources>
+  <ThemeDictionaries>
+    <Dictionary Theme="Default">
+      <Color Key="Shared">#FF101010</Color>
+      <Double Key="ThemeSize">10</Double>
+    </Dictionary>
+    <Dictionary Theme="Light"><Color Key="Shared">#FFFFFFFF</Color></Dictionary>
+    <Dictionary Theme="Dark"><Color Key="Shared">#FF202020</Color></Dictionary>
+    <Dictionary Theme="HighContrast"><Color Key="Shared">#FF000000</Color></Dictionary>
+  </ThemeDictionaries>
+  <TextBlock Name="ParentScope" Foreground="{ThemeResource Shared}"
+             FontSize="{ThemeResource ThemeSize}">父级资源</TextBlock>
+  <TextBlock Name="StaticScope" Foreground="{StaticResource Shared}">静态资源</TextBlock>
+  <TextBlock Name="OwnStatic" Foreground="{StaticResource Own}">
+    <Resources><Color Key="Own">#FFABCDEF</Color></Resources>
+  </TextBlock>
+  <Panel Name="LocalScope">
+    <ThemeDictionaries>
+      <Dictionary Theme="Default"><Color Key="Shared">#FF404040</Color></Dictionary>
+      <Dictionary Theme="Dark"><Color Key="Shared">#FF606060</Color></Dictionary>
+    </ThemeDictionaries>
+    <TextBlock Name="Local" Foreground="{ThemeResource Shared}">局部资源</TextBlock>
+  </Panel>
+</Panel>)", L"control-resources");
+
+		auto &root = doc.Find<Panel>(L"Root");
+		auto &parentScope = doc.Find<TextBlock>(L"ParentScope");
+		auto &staticScope = doc.Find<TextBlock>(L"StaticScope");
+		auto &ownStatic = doc.Find<TextBlock>(L"OwnStatic");
+		auto &local = doc.Find<TextBlock>(L"Local");
+		Check(root.Background(PseudoClass::None) == Colors::FromHex(L"#FF010203"),
+			"control resources: 控件引用自己的 Resources");
+		Check(root.Children().size() == 4, "control resources: 资源节点不算布局子项");
+		Check(parentScope.Parent() == &root && local.Parent() && local.Parent()->Parent() == &root,
+			"control resources: 未挂载树已建立 Parent 链");
+		Check(parentScope.Foreground() == Colors::FromHex(L"#FFFFFFFF")
+			&& parentScope.FontSize() == 10.f,
+			"control resources: 子控件继承父级主题资源");
+		Check(local.Foreground() == Colors::FromHex(L"#FF404040"),
+			"control resources: 当前主题缺失时本级 Default 优先于父级字典");
+		Check(staticScope.Foreground() == Colors::FromHex(L"#FF0A0B0C")
+			&& ownStatic.Foreground() == Colors::FromHex(L"#FFABCDEF"),
+			"control resources: 父级与自身 StaticResource");
+
+		theme.Apply(ThemeMode::Dark);
+		Check(parentScope.Foreground() == Colors::FromHex(L"#FF202020")
+			&& local.Foreground() == Colors::FromHex(L"#FF606060"),
+			"control resources: Dark 按各自作用域刷新");
+		Check(staticScope.Foreground() == Colors::FromHex(L"#FF0A0B0C"),
+			"control resources: StaticResource 不随主题刷新");
+
+		theme.Apply(L"HighContrast");
+		Check(theme.CurrentThemeKey() == L"HighContrast"
+			&& parentScope.Foreground() == Colors::FromHex(L"#FF000000"),
+			"control resources: 第三套命名主题");
+		Check(local.Foreground() == Colors::FromHex(L"#FF404040"),
+			"control resources: 第三套主题仍走局部 Default");
+
+		theme.Apply(L"Sepia");
+		Check(parentScope.Foreground() == Colors::FromHex(L"#FF101010")
+			&& local.Foreground() == Colors::FromHex(L"#FF404040"),
+			"control resources: 未声明主题回退 Default");
+		theme.Apply(ThemeMode::Light);
+		Check(parentScope.Foreground() == Colors::FromHex(L"#FFFFFFFF"),
+			"control resources: 内存 Load 切回 Light");
+
+		try
+		{
+			(void)mu::Load(LR"(<Panel><ThemeDictionaries>
+  <Dictionary Theme=""><Color Key="X">#FF000000</Color></Dictionary>
+</ThemeDictionaries></Panel>)", L"empty-theme-name");
+			Check(false, "control resources: 空主题名报错");
+		}
+		catch (const mu::MarkupError &e)
+		{
+			Check(Contains(e, L"非空主题名"), "control resources: 空主题名报错");
 		}
 	}
 
