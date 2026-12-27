@@ -17,11 +17,6 @@ namespace gui
     using winrt::Windows::Foundation::Size;
     using winrt::Windows::UI::Color;
 
-    /// 控件资源值与字典。主题字典以任意主题名索引，Default 表示回退字典。
-    using ResourceValue = std::variant<Color, float, std::wstring>;
-    using ResourceMap = std::unordered_map<std::wstring, ResourceValue>;
-    using ThemeDictionaryMap = std::unordered_map<std::wstring, ResourceMap>;
-
     /// DIP → 物理像素。布局统一 DIP，视觉树统一物理像素、根视觉不缩放；
     /// 取整让视觉落在整数像素上，合成器对 surface 才是 1:1 采样，文字不会被二次插值。
     inline float DipToPx(double dip, float scale) noexcept
@@ -384,5 +379,18 @@ namespace gui
     };
 
     
+
+    /// 控件与 Fluent 共用的资源值和字典：
+    ///   float             —— <Double> / <Float>，纯数值
+    ///   LengthValue       —— <LengthValue>，数值或百分比
+    ///   DimensionValue    —— <DimensionValue>，数值 / 百分比 / Auto
+    ///   Thickness         —— <Thickness>，四边纯数值
+    ///   LengthThickness   —— <LengthThickness>，四边 LengthValue
+    ///   DimensionThickness—— <DimensionThickness>，四边 DimensionValue
+    /// 主题字典以任意主题名索引，Default 表示回退字典。
+    using ResourceValue = std::variant<Color, float, std::wstring,
+        LengthValue, DimensionValue, Thickness, LengthThickness, DimensionThickness>;
+    using ResourceMap = std::unordered_map<std::wstring, ResourceValue>;
+    using ThemeDictionaryMap = std::unordered_map<std::wstring, ResourceMap>;
 
 } // namespace gui

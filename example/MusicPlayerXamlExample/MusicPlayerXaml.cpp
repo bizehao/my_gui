@@ -373,16 +373,7 @@ namespace music
                 case 'O': Choose(); break;
                 case 'E': if (!m_systemMode) ToggleEqualizer(); break;
                 case 'L': if (!m_systemMode) Favorite(); break;
-                // Alt+F12：开关调试检视窗口（工具条上有「热重载」，改完 MusicPlayer.xml 直接点）。
-                // 不用单独 F12：在 VS 里 F12 会被「转到定义 / 调试中断」抢走。
-                // Alt 是否按下用 GetAsyncKeyState：Alt 组合键走 WM_SYSKEYDOWN，
-                // 而 KeyDown 回调只给 vk，拿不到 LPARAM 里的 context 位。
-                case VK_F12:
-                    if (::GetAsyncKeyState(VK_MENU) & 0x8000)
-                    {
-                        gui::App::Get().SetDebugHighlightEnabled(!gui::App::Get().DebugHighlightEnabled());
-                    }
-                    break;
+                // 调试检视窗口由库的全局热键 Ctrl+Alt+F12 开关，这里不再单独处理。
                 default:
                     const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
                     for (int i = 0; i < StyleCount; ++i)

@@ -24,7 +24,7 @@ namespace
     /// 界面文件与 exe 同级；ctest 的工作目录不是 bin，必须按 exe 目录拼路径。
     std::wstring XmlPath()
     {
-        wchar_t buffer[MAX_PATH]{};
+        /*wchar_t buffer[MAX_PATH]{};
         ::GetModuleFileNameW(nullptr, buffer, MAX_PATH);
         std::wstring path(buffer);
         const auto slash = path.find_last_of(L"\\/");
@@ -32,7 +32,8 @@ namespace
         {
             path.resize(slash + 1);
         }
-        return path + L"buttons.xml";
+        return path + L"buttons.xml";*/
+        return L"D:\\SharedProject\\my_gui\\example\\ButtonXmlExample\\buttons.xml";
     }
 }
 

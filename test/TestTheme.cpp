@@ -2,7 +2,7 @@
 //  主题资源（Theme.xml → fluent:: 颜色变量）验证：
 //    * 4 种颜色写法（#RGB / #ARGB / #RRGGBB / #AARRGGBB）
 //    * <Resources> 基线 + Light / Dark 字典的覆盖顺序
-//    * 未知键忽略、非法文件不破坏当前值
+//    * 未登记键保留为 App 资源、非法文件不破坏当前值
 //    * Apply(Dark) 改变颜色、切回 Light 恢复编译期初值
 //    * 热重载：文件 mtime 变化后重新加载并应用
 //  控制台断言程序，不开窗口。
@@ -64,13 +64,13 @@ namespace
   <ThemeDictionaries>
     <Dictionary Theme="Light">
       <Color Key="TextFillColorPrimary">#AABBCCDD</Color>
-      <Length Key="ControlCornerRadius">5</Length>
+      <Float Key="ControlCornerRadius">5</Float>
       <Thickness Key="ButtonPadding">10,4,10,5</Thickness>
     </Dictionary>
     <Dictionary Theme="Dark">
       <Color Key="TextFillColorPrimary">#445566</Color>
       <Color Key="AccentFillColorDefault">#FF60CDFF</Color>
-      <Length Key="ControlCornerRadius">7</Length>
+      <Float Key="ControlCornerRadius">7</Float>
     </Dictionary>
   </ThemeDictionaries>
 </Theme>
@@ -83,12 +83,12 @@ namespace
   <ThemeDictionaries>
     <Dictionary Theme="Default">
       <Color Key="TextFillColorPrimary">#445566</Color>
-      <Length Key="ControlCornerRadius">4</Length>
+      <Float Key="ControlCornerRadius">4</Float>
     </Dictionary>
     <Dictionary Theme="Light"><Color Key="TextFillColorPrimary">#AABBCC</Color></Dictionary>
     <Dictionary Theme="HighContrast">
       <Color Key="TextFillColorPrimary">#FFFFFF</Color>
-      <Length Key="ControlCornerRadius">9</Length>
+      <Float Key="ControlCornerRadius">9</Float>
     </Dictionary>
   </ThemeDictionaries>
 </Theme>
@@ -119,10 +119,10 @@ namespace
 	const char *kMetrics = R"(<?xml version="1.0" encoding="utf-8"?>
 <Theme xmlns="gui.theme">
   <Resources>
-    <Length Key="ControlCornerRadius">6</Length>
-    <Length Key="ControlBorderThickness">2</Length>
+    <Float Key="ControlCornerRadius">6</Float>
+    <Float Key="ControlBorderThickness">2</Float>
     <Thickness Key="ButtonPadding">12,3</Thickness>
-    <Length Key="TextBlockFontSize">15</Length>
+    <Float Key="TextBlockFontSize">15</Float>
   </Resources>
 </Theme>
 )";
@@ -201,9 +201,10 @@ int main()
 			"#RGB parsed");
 		Check(fluent::SameColor(fluent::ControlFillColorDefault, Colors::FromArgb(0x80, 0x11, 0x22, 0x33)),
 			"#AARRGGBB parsed");
-		// 未知键被忽略，但不影响同一份文件里其它键
-		Check(fluent::SameColor(fluent::DividerStrokeColorDefault, Colors::FromArgb(0x0F, 0x00, 0x00, 0x00)),
-			"unknown key ignored");
+		// 未登记键保留为 App 资源，但不写任何 fluent:: 变量
+		Check(theme.StaticResources().find(L"NotARegisteredToken") != theme.StaticResources().end()
+			&& fluent::SameColor(fluent::DividerStrokeColorDefault, Colors::FromArgb(0x0F, 0x00, 0x00, 0x00)),
+			"unregistered key retained without changing fluent tokens");
 	}
 
 	// 1.5 尺寸 / 内边距令牌
@@ -222,6 +223,45 @@ int main()
 		WriteXml(file, kBadMetric);
 		Check(theme.LoadFromFile(file) == false, "metric type mismatch rejected");
 		Check(fluent::ControlCornerRadius == 6.0f, "failed load keeps previous metrics");
+	}
+
+	// 1.6 标签与 C++ 类型一一对应：float 变量用 <Float>，四值变量用 <Thickness>；
+	//     换成 <LengthValue> / <LengthThickness> 等其它类型按不匹配处理。
+	{
+		const char *kTypedTokens = R"(<?xml version="1.0" encoding="utf-8"?>
+<Theme>
+  <Resources>
+    <Float Key="ControlCornerRadius">7</Float>
+    <Thickness Key="ButtonPadding">4,2</Thickness>
+  </Resources>
+</Theme>
+)";
+		WriteXml(file, kTypedTokens);
+		Check(theme.LoadFromFile(file), "Float / Thickness accepted for fluent tokens");
+		Check(fluent::ControlCornerRadius == 7.0f && fluent::ButtonPadding == (Thickness{ 4, 2 }),
+			"Float / Thickness written to fluent tokens");
+
+		const char *kLengthValueToken = R"(<?xml version="1.0" encoding="utf-8"?>
+<Theme>
+  <Resources>
+    <LengthValue Key="ControlCornerRadius">7</LengthValue>
+  </Resources>
+</Theme>
+)";
+		WriteXml(file, kLengthValueToken);
+		Check(theme.LoadFromFile(file) == false, "LengthValue rejected for float token");
+		Check(fluent::ControlCornerRadius == 7.0f, "rejected LengthValue keeps previous token");
+
+		const char *kPercentToken = R"(<?xml version="1.0" encoding="utf-8"?>
+<Theme>
+  <Resources>
+    <Float Key="ControlCornerRadius">50%</Float>
+  </Resources>
+</Theme>
+)";
+		WriteXml(file, kPercentToken);
+		Check(theme.LoadFromFile(file) == false, "percent rejected even on Float token");
+		Check(fluent::ControlCornerRadius == 7.0f, "rejected percent keeps previous token");
 	}
 
 	// 2. Resources 基线 + Light / Dark 字典的覆盖顺序
@@ -392,6 +432,36 @@ int main()
 		const ControlStyle snapshot = button.Style();
 		Check(snapshot.pressed.background && *snapshot.pressed.background == green,
 			"style: Style() 快照读有效值");
+	}
+
+	// Fluent 文件与控件标记共用 StaticResource 标签。
+	{
+		const char *kStaticResourceTag = R"(<?xml version="1.0" encoding="utf-8"?>
+<Theme>
+  <Resources>
+    <Color Key="TextFillColorPrimary">#FF345678</Color>
+    <Thickness Key="ButtonPadding">2,4</Thickness>
+  </Resources>
+  <ThemeDictionaries>
+    <Dictionary Theme="Light">
+      <StaticResource Key="TextFillColorSecondary" ResourceKey="TextFillColorPrimary"/>
+      <StaticResource ResourceKey="ButtonPadding"/>
+    </Dictionary>
+    <Dictionary Theme="Dark">
+      <StaticResource Key="TextFillColorSecondary" ResourceKey="TextFillColorPrimary"/>
+      <StaticResource ResourceKey="ButtonPadding"/>
+    </Dictionary>
+  </ThemeDictionaries>
+</Theme>)";
+		WriteXml(file, kStaticResourceTag);
+		Check(theme.LoadFromFile(file), "xml: Fluent StaticResource 标签加载");
+		theme.Apply(ThemeMode::Light);
+		Check(fluent::TextFillColorSecondary == Colors::FromHex(L"#FF345678"),
+			"xml: Fluent StaticResource 支持 Key 别名");
+		theme.Apply(ThemeMode::Dark);
+		Check(fluent::TextFillColorSecondary == Colors::FromHex(L"#FF345678")
+			&& fluent::ButtonPadding == (Thickness{ 2, 4 }),
+			"xml: Fluent Light 与 Dark 共用 Resources 值");
 	}
 
 	theme.ThemeChanged(token);

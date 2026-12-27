@@ -174,6 +174,7 @@ namespace gui
 		const ThemeDictionaryMap& ThemeDictionaries() const noexcept { return m_themes; }
 
 		/// StaticResource 只查 Resources；ThemeResource 只查主题字典与 Fluent 令牌。
+		/// 两种查找都在控件链之后回退到 Fluent.xml 的 App 顶层同名资源表。
 		/// 主题字典每级的查找顺序为：当前主题名 → Default → 父控件。
 		std::optional<ResourceValue> FindStaticResource(const std::wstring& key) const;
 		std::optional<ResourceValue> FindThemeResource(const std::wstring& key) const;

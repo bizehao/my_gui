@@ -13,6 +13,19 @@ namespace gui
 {
     static std::unique_ptr<App> g_app;
 
+    namespace
+    {
+        /// Ctrl+Alt+F12：调试检视窗口的全局开关键
+        constexpr int kDebugHighlightHotkeyId = 0xAC01;
+
+#ifdef _DEBUG
+        /// 调试工具（Ctrl+Alt+F12 检视窗口 + Alt 悬浮高亮）只在 Debug 构建里存在
+        constexpr bool kDebugToolsEnabled = true;
+#else
+        constexpr bool kDebugToolsEnabled = false;
+#endif
+    }
+
     App::App()
     {
         InitDispatcherQueueCtrl();
@@ -61,6 +74,11 @@ namespace gui
 
     void App::SetDebugHighlightEnabled(bool enabled) noexcept
     {
+        if (!kDebugToolsEnabled)
+        {
+            // Release 构建没有调试检视窗口与高亮
+            return;
+        }
         if (m_debugHighlightEnabled == enabled)
         {
             return;
@@ -92,6 +110,10 @@ namespace gui
 
     void App::EnsureDebugWindow()
     {
+        if (!kDebugToolsEnabled)
+        {
+            return;
+        }
         if (m_debugWindow && m_debugWindow->IsValid())
         {
             return;
@@ -104,7 +126,8 @@ namespace gui
         {
             m_debugWindow->SetOnClose([this]() { SetDebugHighlightEnabled(false); });
             m_debugWindow->SetOnReload(m_markupReloadHandler);
-            m_debugWindow->SetContent(L"按住 Alt 并将鼠标悬浮到任意控件上，即可查看该控件的属性；左侧为窗口控件树。");
+            m_debugWindow->SetContent(L"按住 Alt 并将鼠标悬浮到任意控件上，即可查看该控件的属性；左侧为窗口控件树。"
+                                      L"再按一次 Ctrl+Alt+F12 可隐藏本窗口。");
             // 启动时若已有主窗口，立即把它的控件树画出来（内容根 + 覆盖层）
             const auto roots = ResolveInspectedRoots(InspectableRoot());
             m_debugWindow->SetInspectedRoot(roots.first, roots.second);
@@ -129,7 +152,7 @@ namespace gui
 
     void App::UpdateDebugHighlightTarget(Control* target)
     {
-        if (!m_debugHighlightEnabled)
+        if (!kDebugToolsEnabled || !m_debugHighlightEnabled)
         {
             return;
         }
@@ -179,6 +202,10 @@ namespace gui
 
     void App::ApplyDebugHighlight()
     {
+        if (!kDebugToolsEnabled)
+        {
+            return;
+        }
         // 悬浮优先，其次树选中
         auto hover = m_hoverHighlightTarget.lock();
         auto tree = m_treeHighlightTarget.lock();
@@ -202,13 +229,30 @@ namespace gui
 
     int App::Run()
     {
+        // 调试检视默认关闭，用全局快捷键 Ctrl+Alt+F12 打开 / 隐藏；
+        // hwnd 传 nullptr 表示注册到本线程，WM_HOTKEY 由下面的消息循环取到。
+        // Release 构建不注册热键，整套调试工具都不存在。
+        const bool hotkey = kDebugToolsEnabled &&
+            ::RegisterHotKey(nullptr, kDebugHighlightHotkeyId,
+                             MOD_CONTROL | MOD_ALT, VK_F12) != FALSE;
+
         MSG msg{};
         while (::GetMessage(&msg, nullptr, 0, 0))
         {
+            if (msg.message == WM_HOTKEY &&
+                static_cast<int>(msg.wParam) == kDebugHighlightHotkeyId)
+            {
+                SetDebugHighlightEnabled(!m_debugHighlightEnabled);
+                continue;
+            }
             // 屏蔽 Alt 键访问菜单（无菜单的窗口留着也无害）
             if (msg.message == WM_SYSCOMMAND && msg.wParam == SC_KEYMENU) continue;
             ::TranslateMessage(&msg);
             ::DispatchMessage(&msg);
+        }
+        if (hotkey)
+        {
+            ::UnregisterHotKey(nullptr, kDebugHighlightHotkeyId);
         }
         return static_cast<int>(msg.wParam);
     }

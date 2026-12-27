@@ -7,12 +7,10 @@
 //
 // 只收录当前控件用到的那部分；需要更多资源时按同样方式补。
 //
-// 颜色与尺寸的区别：
-//   * 尺寸 / 圆角 / 厚度仍是编译期常量（constexpr），本阶段不数据化；
-//   * 颜色是可变变量（inline Color）：初值是 Fluent 浅色主题的值，
-//     运行期由 gui::ThemeResources 从 res/Theme/Fluent.xml 覆盖，
-//     这样全库 fluent::Xxx 的调用点不需要改就能跟随主题（含明暗切换）。
-//     任何把颜色放进常量表达式的位置（static_assert / 数组长度）都是错误的。
+// 颜色与已登记的尺寸令牌都是可变变量：初值是 Fluent 浅色主题的值，
+// 运行期由 gui::ThemeResources 从 res/Theme/Fluent.xml 覆盖，
+// 这样全库 fluent::Xxx 的调用点不需要改就能跟随主题（含明暗切换）。
+// 任何把可变令牌放进常量表达式的位置（static_assert / 数组长度）都是错误的。
 
 #include "gui/Core/Types.h"
 #include "gui/Core/Style.h"
@@ -724,7 +722,7 @@ namespace gui::fluent
     }
     //==================== 尺寸 / 内边距令牌表 ====================
     // 公共度量（圆角、边框厚度、最小尺寸、内边距、字号）可由 res/Theme/Fluent.xml 覆盖：
-    //   <Length Key="ControlCornerRadius">4</Length>
+    //   <Float Key="ControlCornerRadius">4</Float>
     //   <Thickness Key="ButtonPadding">11,5,11,6</Thickness>
     // 控件专属度量（滚动条、日历、色板等）仍是编译期常量，需要时再逐项纳管。
 

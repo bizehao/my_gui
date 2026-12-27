@@ -5,6 +5,7 @@
      标题颜色来自本控件的 <ThemeDictionaries>，点「浅色 / 深色」即可看到变化。 -->
 
 <!-- 最小 XML 布局：一个标题 + 三个按钮 -->
+<!--  -->
 <Panel Name="Root" FlexDirection="Column" RowGap="20" Padding="24"
 	   Background="{ThemeResource SolidBackgroundFillColorBase}">
 	<Resources>
@@ -13,10 +14,10 @@
 	</Resources>
 	<ThemeDictionaries>
 		<Dictionary Theme="Light">
-			<Color Key="TitleColor">#FF1A1A1A</Color>
+			<Color Key="TitleColor">#FF1A1A</Color>
 		</Dictionary>
 		<Dictionary Theme="Dark">
-			<Color Key="TitleColor">#FFF2F2F2</Color>
+			<Color Key="TitleColor">#52FFF2</Color>
 		</Dictionary>
 	</ThemeDictionaries>
 

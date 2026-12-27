@@ -7,6 +7,7 @@
 #include "gui/Controls/Card.h"
 #include "gui/Util/Colors.h"
 #include "XmlParser.h"
+#include "ResourceParser.h"
 
 #include <windows.h>
 // windows.h 的 min/max 宏污染防护
@@ -40,8 +41,8 @@ namespace gui::markup
 	//====================================================================
 
 	/// 解析期可用的两张资源表：
-	///   statics：{StaticResource} 专用，来自 <Resources> 与调用方覆盖，不随主题变化
-	///   themes：{ThemeResource} 专用，来自 Fluent 令牌与 <ThemeDictionaries>，随主题重算
+	///   statics：{StaticResource} 专用，来自 Fluent 全局 Resources、调用方覆盖与控件 Resources
+	///   themes：{ThemeResource} 专用，来自编译期 Fluent 令牌、全局与控件 ThemeDictionaries
 	struct ResourceSet
 	{
 		ResourceMap statics;
@@ -56,6 +57,17 @@ namespace gui::markup
 		for (const fluent::FluentColorEntry &entry : fluent::FluentColorTable())
 		{
 			map[entry.name] = ResourceValue{ std::in_place_type<Color>, *entry.value };
+		}
+		for (const fluent::FluentMetricEntry &entry : fluent::FluentMetricTable())
+		{
+			if (entry.kind == fluent::FluentMetricKind::Length)
+			{
+				map[entry.name] = *static_cast<float *>(entry.value);
+			}
+			else
+			{
+				map[entry.name] = *static_cast<Thickness *>(entry.value);
+			}
 		}
 		return map;
 	}
@@ -168,34 +180,22 @@ namespace gui::markup
 			}
 		}
 
-		/// "10" / "10,5"（左右/上下）/ "10,5,8,2"（左,上,右,下）→ 四个浮点
-		std::optional<std::array<float, 4>> ParseBoxValues(const std::wstring &text)
+		/// 逗号分隔的 1 / 2 / 4 段 → 固定 4 段：1 = 四边；2 = 左右, 上下；4 = 左,上,右,下
+		std::optional<std::array<std::wstring, 4>> SplitBoxComponents(const std::wstring &text)
 		{
-			std::array<float, 4> out{};
+			std::array<std::wstring, 4> out{};
 			size_t index = 0;
 			size_t pos = 0;
-			while (pos < text.size() && index < 4)
+			for (;;)
 			{
 				const size_t comma = text.find(L',', pos);
 				const std::wstring part = Trim(text.substr(pos,
 					comma == std::wstring::npos ? std::wstring::npos : comma - pos));
-				if (part.empty()) return std::nullopt;
-				try
-				{
-					out[index++] = std::stof(part);
-				}
-				catch (...)
-				{
-					return std::nullopt;
-				}
+				if (part.empty() || index >= 4) return std::nullopt;
+				out[index++] = part;
 				if (comma == std::wstring::npos) break;
 				pos = comma + 1;
 			}
-			if (pos < text.size() && text.find(L',', pos) != std::wstring::npos)
-			{
-				return std::nullopt; // 多于 4 段
-			}
-			// 1 个 = 四边；2 个 = 左右 / 上下；4 个 = 左,上,右,下（3 个非法）
 			if (index == 3) return std::nullopt;
 			if (index == 1)
 			{
@@ -205,6 +205,44 @@ namespace gui::markup
 			{
 				out[2] = out[0];
 				out[3] = out[1];
+			}
+			return out;
+		}
+
+		/// "10" 或 "10%" → LengthValue；百分比限定在 0..100
+		std::optional<LengthValue> ParseLengthComponent(const std::wstring &text)
+		{
+			std::wstring number = Trim(text);
+			const bool percent = !number.empty() && number.back() == L'%';
+			if (percent) number.pop_back();
+			const auto value = ParseFloat(number);
+			if (!value) return std::nullopt;
+			if (!percent) return LengthValue::Point(*value);
+			if (*value < 0.0f || *value > 100.0f) return std::nullopt;
+			return LengthValue::Percent(*value);
+		}
+
+		/// "10" / "10%" / "auto" → DimensionValue
+		std::optional<DimensionValue> ParseDimensionComponent(const std::wstring &text)
+		{
+			const std::wstring trimmed = Trim(text);
+			if (trimmed == L"auto" || trimmed == L"Auto") return DimensionValue::Auto();
+			const auto value = ParseLengthComponent(trimmed);
+			if (!value) return std::nullopt;
+			return DimensionValue{ *value };
+		}
+
+		/// "10" / "10,5"（左右/上下）/ "10,5,8,2"（左,上,右,下）→ 四个浮点
+		std::optional<std::array<float, 4>> ParseBoxValues(const std::wstring &text)
+		{
+			const auto parts = SplitBoxComponents(text);
+			if (!parts) return std::nullopt;
+			std::array<float, 4> out{};
+			for (size_t i = 0; i < out.size(); ++i)
+			{
+				const auto value = ParseFloat((*parts)[i]);
+				if (!value) return std::nullopt;
+				out[i] = *value;
 			}
 			return out;
 		}
@@ -400,7 +438,8 @@ namespace gui::markup
 		}
 
 		void ConfigureResources(Control &control, const XmlNode &node,
-								const ResourceMap &extraResources, const std::wstring &source);
+								const ResourceMap &inheritedStatics, const ResourceMap &extraResources,
+								const std::wstring &source);
 		ResourceSet ScopeFor(const Control &control, const ResourceSet &inherited);
 
 		std::shared_ptr<Control> Inflate(const XmlNode &node, const ResourceSet &resources,
@@ -420,7 +459,7 @@ namespace gui::markup
 			}
 
 			// 资源必须先于属性解析：控件可以引用自己或任一祖先声明的资源。
-			ConfigureResources(*control, node, extraResources, source);
+			ConfigureResources(*control, node, resources.statics, extraResources, source);
 			const ResourceSet scoped = ScopeFor(*control, resources);
 
 			for (const auto &[attrName, attrValue] : node.attrs)
@@ -662,20 +701,21 @@ namespace gui::markup
 		}
 
 		/// 校验节点树：元素名、属性名与资源声明都必须认识。
-		/// <Page> 上的资源声明归并到实际布局根，后续与控件内资源走同一条路径。
-		XmlNode ExtractResources(std::vector<XmlNode> roots, const std::wstring &sourceName);
+		/// 根节点必须直接是布局控件，资源声明只能位于控件内部。
+		XmlNode ValidateLayoutRoot(XmlNode root, const std::wstring &sourceName);
 		void ParseResourceDeclarations(const XmlNode &node, ResourceMap &resources,
-			ThemeDictionaryMap &themes, const std::wstring &sourceName);
+			ThemeDictionaryMap &themes, const std::wstring &sourceName,
+			const ResourceMap &inheritedStatics, const ResourceMap &extraResources);
 
-		void ValidateNode(const XmlNode &node, const std::wstring &source)
+		void ValidateNode(const XmlNode &node, const std::wstring &source,
+			const ResourceMap &inheritedStatics, const ResourceMap &extraResources = {})
 		{
-			if (IsResourceDeclaration(node))
-			{
-				ResourceMap resources;
-				ThemeDictionaryMap themes;
-				ParseResourceDeclarations(node, resources, themes, source);
-				return;
-			}
+			ResourceMap resources;
+			ThemeDictionaryMap themes;
+			ParseResourceDeclarations(node, resources, themes, source, inheritedStatics, extraResources);
+			ResourceMap scopedStatics = inheritedStatics;
+			for (const auto &[name, value] : resources) scopedStatics[name] = value;
+
 			const rttr::type elementType = FindElementType(node.name);
 			if (!elementType.is_valid())
 			{
@@ -697,7 +737,7 @@ namespace gui::markup
 			}
 			for (const XmlNode &child : node.children)
 			{
-				ValidateNode(child, source);
+				if (!IsResourceDeclaration(child)) ValidateNode(child, source, scopedStatics);
 			}
 		}
 
@@ -719,7 +759,7 @@ namespace gui::markup
 			ResourceSet scoped = resources;
 			try
 			{
-				ConfigureResources(live, node, extraResources, source);
+				ConfigureResources(live, node, resources.statics, extraResources, source);
 				scoped = ScopeFor(live, resources);
 				for (const auto &[attrName, attrValue] : node.attrs)
 				{
@@ -866,9 +906,10 @@ namespace gui::markup
 			try
 			{
 				// 只有文件热重载才重新读取并解析 XML；主题切换不走这里。
-				node = ExtractResources(ParseXmlDocument(ReadTextFile(tracked.path)), tracked.path);
+				node = ValidateLayoutRoot(ParseXml(ReadTextFile(tracked.path)), tracked.path);
 				// 先整棵校验：写错元素 / 属性时直接报错，不半途改动已存在的界面
-				ValidateNode(node, tracked.path);
+				ValidateNode(node, tracked.path,
+					ThemeResources::Instance().StaticResources(), tracked.resources);
 			}
 			catch (const ParseError &e)
 			{
@@ -881,8 +922,14 @@ namespace gui::markup
 				return;
 			}
 
+			auto &appResources = ThemeResources::Instance();
 			ResourceSet resources;
+			resources.statics = appResources.StaticResources();
 			resources.themes = FluentResources();
+			for (const auto &[name, value] : appResources.CurrentThemeResources())
+			{
+				resources.themes[name] = value;
+			}
 			const XmlNode *previous = tracked.hasBaseline ? &tracked.previous : nullptr;
 			if (!Reconcile(*root, node, previous, resources, tracked.path, report, tracked.resources))
 			{
@@ -949,104 +996,63 @@ namespace gui::markup
 			return text;
 		}
 
-		/// 从文档里提取 <Resources> 声明的键，返回唯一的布局根。
-		/// 解析 <Resources> 或 <Dictionary> 里的资源项
-		void ParseResourceItems(const XmlNode &parent, ResourceMap &out, const std::wstring &sourceName)
+		/// 控件标记沿用共享资源解析，失败时转换为带位置标记的 MarkupError。
+		void ParseResourceItems(const XmlNode &parent, ResourceMap &out, const std::wstring &sourceName,
+			const ResourceMap *staticResources = nullptr)
 		{
-			for (const XmlNode &item : parent.children)
+			std::wstring error;
+			if (!ParseResourceValues(parent, out, sourceName, error, staticResources))
 			{
-				std::wstring key;
-				for (const auto &[name, value] : item.attrs)
-				{
-					if (name == L"Key" || name == L"x:Key")
-					{
-						key = value;
-					}
-				}
-				const std::wstring at = sourceName + L":" + std::to_wstring(item.line);
-				if (key.empty())
-				{
-					throw MarkupError(at + L"：资源 '" + item.name + L"' 缺少 Key");
-				}
-				const std::wstring text = Trim(item.text);
-				if (item.name == L"Color")
-				{
-					if (!IsHexColor(text))
-					{
-						throw MarkupError(at + L"：资源 '" + key + L"' 的颜色值无效：" + text);
-					}
-					out[key] = Colors::FromHex(text);
-				}
-				else if (item.name == L"Double" || item.name == L"Float")
-				{
-					const auto value = ParseFloat(text);
-					if (!value)
-					{
-						throw MarkupError(at + L"：资源 '" + key + L"' 的数值无效：" + text);
-					}
-					out[key] = *value;
-				}
-				else if (item.name == L"String" || item.name == L"sys:String")
-				{
-					out[key] = text;
-				}
-				else
-				{
-					throw MarkupError(at + L"：不支持的资源类型 '" + item.name +
-									  L"'（可用 Color / Double / Float / String）");
-				}
+				throw MarkupError(error);
 			}
 		}
 
-		/// 解析一个资源声明节点，或控件节点下的全部资源声明。
+		/// 先建立当前控件的静态作用域，再解析主题字典里的 StaticResource 标签。
+		/// staticScope 与属性 {StaticResource} 使用同一条自身 → 祖先 → Fluent 查找链。
 		void ParseResourceDeclarations(const XmlNode &node, ResourceMap &resources,
-			ThemeDictionaryMap &themes, const std::wstring &sourceName)
+			ThemeDictionaryMap &themes, const std::wstring &sourceName,
+			const ResourceMap &inheritedStatics, const ResourceMap &extraResources)
 		{
-			if (node.name == L"Resources")
+			for (const XmlNode &child : node.children)
 			{
-				ParseResourceItems(node, resources, sourceName);
-				return;
-			}
-			if (node.name != L"ThemeDictionaries")
-			{
-				for (const XmlNode &child : node.children)
+				if (child.name == L"Resources")
 				{
-					if (IsResourceDeclaration(child))
-					{
-						ParseResourceDeclarations(child, resources, themes, sourceName);
-					}
+					ParseResourceItems(child, resources, sourceName);
 				}
-				return;
 			}
+			// 调用方额外资源覆盖根控件同名静态资源；子控件仍可局部遮蔽它们。
+			for (const auto &[name, value] : extraResources) resources[name] = value;
 
-			for (const XmlNode &dict : node.children)
+			ResourceMap staticScope = inheritedStatics;
+			for (const auto &[name, value] : resources) staticScope[name] = value;
+			for (const XmlNode &child : node.children)
 			{
-				if (dict.name != L"Dictionary") continue;
-				std::wstring theme;
-				for (const auto &[name, value] : dict.attrs)
+				if (child.name != L"ThemeDictionaries") continue;
+				for (const XmlNode &dict : child.children)
 				{
-					if (name == L"Theme") theme = Trim(value);
+					if (dict.name != L"Dictionary") continue;
+					std::wstring theme;
+					for (const auto &[name, value] : dict.attrs)
+					{
+						if (name == L"Theme") theme = Trim(value);
+					}
+					if (theme.empty())
+					{
+						throw MarkupError(Where(sourceName, dict.line)
+							+ L"<Dictionary> 的 Theme 必须是非空主题名");
+					}
+					ParseResourceItems(dict, themes[theme], sourceName, &staticScope);
 				}
-				if (theme.empty())
-				{
-					throw MarkupError(Where(sourceName, dict.line)
-						+ L"<Dictionary> 的 Theme 必须是非空主题名");
-				}
-				ParseResourceItems(dict, themes[theme], sourceName);
 			}
 		}
 
 		void ConfigureResources(Control &control, const XmlNode &node,
-								const ResourceMap &extraResources, const std::wstring &source)
+								const ResourceMap &inheritedStatics, const ResourceMap &extraResources,
+								const std::wstring &source)
 		{
 			ResourceMap resources;
 			ThemeDictionaryMap themes;
-			ParseResourceDeclarations(node, resources, themes, source);
-			// 调用方额外资源覆盖根控件同名静态资源；子控件仍可局部遮蔽它们。
-			for (const auto &[name, value] : extraResources)
-			{
-				resources[name] = value;
-			}
+			ParseResourceDeclarations(node, resources, themes, source, inheritedStatics, extraResources);
 			control.Resources(std::move(resources));
 			control.ThemeDictionaries(std::move(themes));
 		}
@@ -1073,74 +1079,38 @@ namespace gui::markup
 			return scoped;
 		}
 
-		/// 文档形态：裸布局根，或 <Page> 包裹资源声明与唯一布局根。
-		/// Page 资源最终归并到实际根控件，和其它控件的资源语义完全一致。
-		XmlNode ExtractResources(std::vector<XmlNode> roots, const std::wstring &sourceName)
+		/// 根节点必须直接是布局控件；资源声明只能位于控件内部。
+		XmlNode ValidateLayoutRoot(XmlNode root, const std::wstring &sourceName)
 		{
-			if (roots.size() != 1)
+			if (IsResourceDeclaration(root))
 			{
-				throw MarkupError(sourceName +
-					L"：文档只能有一个根元素；资源和布局请包在 <Page> 里");
+				throw MarkupError(sourceName + L"：资源声明必须写在布局根控件内部");
 			}
-			if (roots.front().name == L"Page")
-			{
-				XmlNode page = std::move(roots.front());
-				roots.clear();
-				for (XmlNode &child : page.children)
-				{
-					roots.push_back(std::move(child));
-				}
-			}
-			else if (IsResourceDeclaration(roots.front()))
-			{
-				throw MarkupError(sourceName + L"：资源声明必须和布局根一起包在 <Page> 里");
-			}
-
-			XmlNode layout;
-			std::vector<XmlNode> declarations;
-			bool hasLayout = false;
-			for (XmlNode &root : roots)
-			{
-				if (IsResourceDeclaration(root))
-				{
-					declarations.push_back(std::move(root));
-					continue;
-				}
-				if (hasLayout)
-				{
-					throw MarkupError(sourceName + L"：除了资源声明之外只能有一个布局根元素");
-				}
-				layout = std::move(root);
-				hasLayout = true;
-			}
-			if (!hasLayout)
-			{
-				throw MarkupError(sourceName + L"：缺少布局根元素");
-			}
-			for (auto it = declarations.rbegin(); it != declarations.rend(); ++it)
-			{
-				layout.children.insert(layout.children.begin(), std::move(*it));
-			}
-			return layout;
+			return root;
 		}
 
 		/// 解析 + 实例化。parsed 带回解析出的节点树，仅供文件热重载记录基线。
 		Document LoadInternal(const std::wstring &xml, const std::wstring &sourceName,
 							  const ResourceMap &extraResources, XmlNode &parsed)
 		{
-			std::vector<XmlNode> roots;
 			try
 			{
-				roots = ParseXmlDocument(xml);
+				parsed = ParseXml(xml);
 			}
 			catch (const ParseError &e)
 			{
 				throw MarkupError(sourceName + L"：" + e.Message());
 			}
 
-			parsed = ExtractResources(std::move(roots), sourceName);
+			parsed = ValidateLayoutRoot(std::move(parsed), sourceName);
+			auto &appResources = ThemeResources::Instance();
 			ResourceSet resources;
+			resources.statics = appResources.StaticResources();
 			resources.themes = FluentResources();
+			for (const auto &[name, value] : appResources.CurrentThemeResources())
+			{
+				resources.themes[name] = value;
+			}
 
 			std::unordered_map<std::wstring, Control *> names;
 			Document document;
@@ -1181,6 +1151,164 @@ namespace gui::markup
 			tracked.push_back(std::move(entry));
 		}
 	} // namespace
+
+	bool ParseResourceValues(const XmlNode &parent, ResourceMap &out,
+							 const std::wstring &sourceName, std::wstring &error,
+							 const ResourceMap *staticResources)
+	{
+		error.clear();
+		for (const XmlNode &item : parent.children)
+		{
+			std::wstring key;
+			std::wstring resourceKey;
+			for (const auto &[name, value] : item.attrs)
+			{
+				if (name == L"Key" || name == L"x:Key") key = value;
+				else if (name == L"ResourceKey") resourceKey = value;
+			}
+			const std::wstring at = sourceName + L":" + std::to_wstring(item.line);
+			if (item.name == L"StaticResource")
+			{
+				if (resourceKey.empty()) resourceKey = key; // <StaticResource Key="X"/> 简写
+				if (resourceKey.empty())
+				{
+					error = at + L"：<StaticResource> 缺少 ResourceKey";
+					return false;
+				}
+				if (!staticResources)
+				{
+					error = at + L"：<StaticResource> 标签只能用于 <Dictionary>，引用同级 <Resources>";
+					return false;
+				}
+				const auto found = staticResources->find(resourceKey);
+				if (found == staticResources->end())
+				{
+					error = at + L"：静态资源 '" + resourceKey
+						+ L"' 不存在于当前作用域（自身、祖先或 Fluent 全局 <Resources>）";
+					return false;
+				}
+				if (key.empty()) key = resourceKey;
+				out[key] = found->second;
+				continue;
+			}
+			if (key.empty())
+			{
+				error = at + L"：资源 '" + item.name + L"' 缺少 Key";
+				return false;
+			}
+
+			const std::wstring text = Trim(item.text);
+			if (item.name == L"Color")
+			{
+				if (!IsHexColor(text))
+				{
+					error = at + L"：资源 '" + key + L"' 的颜色值无效：" + text;
+					return false;
+				}
+				out[key] = Colors::FromHex(text);
+			}
+			else if (item.name == L"Double" || item.name == L"Float")
+			{
+				const auto value = ParseFloat(text);
+				if (!value)
+				{
+					error = at + L"：资源 '" + key + L"' 的数值无效：" + text;
+					return false;
+				}
+				out[key] = *value;
+			}
+			else if (item.name == L"LengthValue")
+			{
+				const auto value = ParseLengthComponent(text);
+				if (!value)
+				{
+					error = at + L"：资源 '" + key + L"' 的 LengthValue 无效：" + text
+						+ L"（数值或 0..100 的百分比）";
+					return false;
+				}
+				out[key] = *value;
+			}
+			else if (item.name == L"DimensionValue")
+			{
+				const auto value = ParseDimensionComponent(text);
+				if (!value)
+				{
+					error = at + L"：资源 '" + key + L"' 的 DimensionValue 无效：" + text
+						+ L"（数值 / 0..100 的百分比 / auto）";
+					return false;
+				}
+				out[key] = *value;
+			}
+			else if (item.name == L"LengthThickness")
+			{
+				const auto parts = SplitBoxComponents(text);
+				if (!parts)
+				{
+					error = at + L"：资源 '" + key + L"' 的 LengthThickness 需要 1 / 2 / 4 段：" + text;
+					return false;
+				}
+				std::vector<LengthValue> edges;
+				edges.reserve(4);
+				for (size_t i = 0; i < parts->size(); ++i)
+				{
+					const auto value = ParseLengthComponent((*parts)[i]);
+					if (!value)
+					{
+						error = at + L"：资源 '" + key + L"' 的第 " + std::to_wstring(i + 1)
+							+ L" 段无效：" + (*parts)[i];
+						return false;
+					}
+					edges.push_back(*value);
+				}
+				out[key] = LengthThickness{ edges[0], edges[1], edges[2], edges[3] };
+			}
+			else if (item.name == L"DimensionThickness")
+			{
+				const auto parts = SplitBoxComponents(text);
+				if (!parts)
+				{
+					error = at + L"：资源 '" + key + L"' 的 DimensionThickness 需要 1 / 2 / 4 段：" + text;
+					return false;
+				}
+				std::vector<DimensionValue> edges;
+				edges.reserve(4);
+				for (size_t i = 0; i < parts->size(); ++i)
+				{
+					const auto value = ParseDimensionComponent((*parts)[i]);
+					if (!value)
+					{
+						error = at + L"：资源 '" + key + L"' 的第 " + std::to_wstring(i + 1)
+							+ L" 段无效：" + (*parts)[i];
+						return false;
+					}
+					edges.push_back(*value);
+				}
+				out[key] = DimensionThickness{ edges[0], edges[1], edges[2], edges[3] };
+			}
+			else if (item.name == L"Thickness")
+			{
+				const auto box = ParseBoxValues(text);
+				if (!box)
+				{
+					error = at + L"：资源 '" + key + L"' 的 Thickness 值无效：" + text;
+					return false;
+				}
+				out[key] = Thickness{ (*box)[0], (*box)[1], (*box)[2], (*box)[3] };
+			}
+			else if (item.name == L"String" || item.name == L"sys:String")
+			{
+				out[key] = text;
+			}
+			else
+			{
+				error = at + L"：不支持的资源类型 '" + item.name
+					+ L"'（可用 Color / Double / Float / LengthValue / DimensionValue"
+					+ L" / Thickness / LengthThickness / DimensionThickness / String）";
+				return false;
+			}
+		}
+		return true;
+	}
 
 	//====================================================================
 	// 公开 API

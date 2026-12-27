@@ -38,28 +38,28 @@
 
     <!-- 尺寸 / 内边距：跨主题共用。改完热重载即写入 fluent:: 变量；
          已创建的控件需要重建才会重新布局（尺寸不参与明暗切换）。 -->
-    <Length Key="ControlCornerRadius">4</Length>
-    <Length Key="ControlBorderThickness">1</Length>
-    <Length Key="ControlMinWidth">32</Length>
-    <Length Key="ControlMinHeight">32</Length>
+    <Float Key="ControlCornerRadius">4</Float>
+    <Float Key="ControlBorderThickness">1</Float>
+    <Float Key="ControlMinWidth">32</Float>
+    <Float Key="ControlMinHeight">32</Float>
     <!-- 顺序：Left, Top, Right, Bottom -->
     <Thickness Key="ButtonPadding">11,5,11,6</Thickness>
-    <Length Key="FlyoutBorderThickness">1</Length>
-    <Length Key="FlyoutCornerRadius">8</Length>
-    <Length Key="ToolTipCornerRadius">4</Length>
-    <Length Key="ToolTipFontSize">12</Length>
+    <Float Key="FlyoutBorderThickness">1</Float>
+    <Float Key="FlyoutCornerRadius">8</Float>
+    <Float Key="ToolTipCornerRadius">4</Float>
+    <Float Key="ToolTipFontSize">12</Float>
     <Thickness Key="ToolTipPadding">9,5,9,8</Thickness>
-    <Length Key="ToolTipMaxWidth">320</Length>
-    <Length Key="CardCornerRadius">8</Length>
-    <Length Key="TextBlockFontSize">14</Length>
-    <Length Key="PickerHeight">32</Length>
-    <Length Key="PickerMinWidth">150</Length>
-    <Length Key="PickerFontSize">14</Length>
-    <Length Key="PickerTextInset">11</Length>
-    <Length Key="PickerTextPaddingY">6</Length>
-    <Length Key="PickerGlyphSize">16</Length>
-    <Length Key="PickerGlyphGap">8</Length>
-    <Length Key="PickerFlyoutGap">4</Length>
+    <Float Key="ToolTipMaxWidth">320</Float>
+    <Float Key="CardCornerRadius">8</Float>
+    <Float Key="TextBlockFontSize">14</Float>
+    <Float Key="PickerHeight">32</Float>
+    <Float Key="PickerMinWidth">150</Float>
+    <Float Key="PickerFontSize">14</Float>
+    <Float Key="PickerTextInset">11</Float>
+    <Float Key="PickerTextPaddingY">6</Float>
+    <Float Key="PickerGlyphSize">16</Float>
+    <Float Key="PickerGlyphGap">8</Float>
+    <Float Key="PickerFlyoutGap">4</Float>
   </Resources>
 
   <ThemeDictionaries>
@@ -177,18 +177,18 @@
       <Color Key="ColorPickerBackground">#F9F9F9</Color>
       <!-- ColorPickerBorderColor ← SurfaceStrokeColorFlyout -->
       <Color Key="ColorPickerBorderColor">#0F000000</Color>
-      <!-- ColorPickerThumbOutline ← ColorPickerThumbBorderBrush（深浅同值） -->
-      <Color Key="ColorPickerThumbOutline">#E6000000</Color>
+      <!-- 引用 Resources 中的共用描边色 -->
+      <StaticResource ResourceKey="ColorPickerThumbOutline"/>
       <!-- ColorPickerBarThumbFill ← ColorPickerSliderThumbBackground（深浅同值） -->
-      <Color Key="ColorPickerBarThumbFill">#FFFFFF</Color>
+      <StaticResource ResourceKey="ColorPickerBarThumbFill"/>
       <!-- ColorPickerBarThumbBorder ← ColorPickerSliderThumbBorderBrush（深浅同值） -->
-      <Color Key="ColorPickerBarThumbBorder">#0F000000</Color>
+      <StaticResource ResourceKey="ColorPickerBarThumbBorder"/>
       <!-- ColorPickerCheckerLight ← 棋盘格浅格（深浅同值） -->
-      <Color Key="ColorPickerCheckerLight">#FFFFFF</Color>
+      <StaticResource ResourceKey="ColorPickerCheckerLight"/>
       <!-- ColorPickerCheckerDark ← 棋盘格深格（深浅同值） -->
-      <Color Key="ColorPickerCheckerDark">#CCCCCC</Color>
+      <StaticResource ResourceKey="ColorPickerCheckerDark"/>
       <!-- ColorPickerDisabledOverlay ← 禁用遮罩（深浅同值） -->
-      <Color Key="ColorPickerDisabledOverlay">#66FFFFFF</Color>
+      <StaticResource ResourceKey="ColorPickerDisabledOverlay"/>
       <!-- ClockDialFill ← ControlFillColorDefault（表盘面） -->
       <Color Key="ClockDialFill">#B3FFFFFF</Color>
       <!-- ClockDialStroke ← ControlStrokeColorDefault -->
@@ -451,18 +451,18 @@
       <Color Key="ColorPickerBackground">#FF2C2C2C</Color>
       <!-- ColorPickerBorderColor ← SurfaceStrokeColorFlyout -->
       <Color Key="ColorPickerBorderColor">#1FFFFFFF</Color>
-      <!-- ColorPickerThumbOutline ← ColorPickerThumbBorderBrush（深浅同值） -->
-      <Color Key="ColorPickerThumbOutline">#E6000000</Color>
+      <!-- 引用 Resources 中的共用描边色 -->
+      <StaticResource ResourceKey="ColorPickerThumbOutline"/>
       <!-- ColorPickerBarThumbFill ← ColorPickerSliderThumbBackground（深浅同值） -->
-      <Color Key="ColorPickerBarThumbFill">#FFFFFFFF</Color>
+      <StaticResource ResourceKey="ColorPickerBarThumbFill"/>
       <!-- ColorPickerBarThumbBorder ← ColorPickerSliderThumbBorderBrush（深浅同值） -->
-      <Color Key="ColorPickerBarThumbBorder">#0F000000</Color>
+      <StaticResource ResourceKey="ColorPickerBarThumbBorder"/>
       <!-- ColorPickerCheckerLight ← 棋盘格浅格（深浅同值） -->
-      <Color Key="ColorPickerCheckerLight">#FFFFFFFF</Color>
+      <StaticResource ResourceKey="ColorPickerCheckerLight"/>
       <!-- ColorPickerCheckerDark ← 棋盘格深格（深浅同值） -->
-      <Color Key="ColorPickerCheckerDark">#FFCCCCCC</Color>
+      <StaticResource ResourceKey="ColorPickerCheckerDark"/>
       <!-- ColorPickerDisabledOverlay ← 禁用遮罩（深浅同值） -->
-      <Color Key="ColorPickerDisabledOverlay">#66FFFFFF</Color>
+      <StaticResource ResourceKey="ColorPickerDisabledOverlay"/>
 
       <!-- ========== Clock ========== -->
       <!-- ClockDialFill ← ControlFillColorDefault（表盘面） -->

@@ -70,16 +70,23 @@ namespace gui
                 else return Color{ 0, 0, 0, 0 };  // 非法字符
             }
 
-            // 位数归一：#RGB → #AARRGGBB（每字符重复一次）
-            switch (hex.size() - (hex[0] == L'#'))
+            // 位数归一：#RGB / #ARGB → #AARRGGBB（每个分量重复一次）
+            const size_t digits = hex.size() - (hex[0] == L'#');
+            switch (digits)
             {
-            case 3: // RGB
-                raw = ((raw & 0xF00) << 12) | ((raw & 0x0F0) << 8) | ((raw & 0x00F) << 4) | raw;
-                raw |= 0xFF000000u;
+            case 3:
+            case 4:
+            {
+                uint32_t expanded = 0;
+                for (size_t remaining = digits; remaining > 0; --remaining)
+                {
+                    const uint32_t nibble = (raw >> ((remaining - 1) * 4)) & 0xFu;
+                    expanded = (expanded << 8) | (nibble << 4) | nibble;
+                }
+                raw = expanded;
+                if (digits == 3) raw |= 0xFF000000u;
                 break;
-            case 4: // ARGB
-                raw = ((raw & 0xF000) << 16) | ((raw & 0x0F00) << 12) | ((raw & 0x00F0) << 8) | ((raw & 0x000F) << 4) | raw;
-                break;
+            }
             case 6: // RRGGBB
                 raw |= 0xFF000000u;
                 break;

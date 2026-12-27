@@ -351,7 +351,7 @@ namespace gui::markup
 		};
 	} // namespace
 
-	std::vector<XmlNode> ParseXmlDocument(const std::wstring &source)
+	XmlNode ParseXml(const std::wstring &source)
 	{
 		Parser parser{ source.data(), source.data() + source.size() };
 		parser.SkipMisc();
@@ -359,22 +359,13 @@ namespace gui::markup
 		{
 			parser.Fail(L"文档为空");
 		}
-		std::vector<XmlNode> roots;
-		do
-		{
-			roots.push_back(parser.ParseElement());
-			parser.SkipMisc();
-		} while (!parser.AtEnd());
-		return roots;
-	}
 
-	XmlNode ParseXml(const std::wstring &source)
-	{
-		std::vector<XmlNode> roots = ParseXmlDocument(source);
-		if (roots.size() != 1)
+		XmlNode root = parser.ParseElement();
+		parser.SkipMisc();
+		if (!parser.AtEnd())
 		{
-			throw ParseError(L"文档只允许一个根元素");
+			parser.Fail(L"文档只允许一个根元素");
 		}
-		return std::move(roots.front());
+		return root;
 	}
 } // namespace gui::markup

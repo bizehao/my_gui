@@ -158,6 +158,72 @@ namespace gui
 				if (target == rttr::type::get<float>()) return *number;
 				if (target == rttr::type::get<double>()) return static_cast<double>(*number);
 				if (target == rttr::type::get<int>()) return static_cast<int>(*number);
+				if (target == rttr::type::get<DimensionValue>()) return DimensionValue::Point(*number);
+				if (target == rttr::type::get<LengthValue>()) return LengthValue::Point(*number);
+			}
+			if (const auto* length = std::get_if<LengthValue>(&resource))
+			{
+				if (target == rttr::type::get<LengthValue>()) return *length;
+				if (target == rttr::type::get<DimensionValue>()) return DimensionValue(*length);
+				// 不做 LengthValue → float 的降级：百分比会丢失单位。
+				// 目标是 float 属性时，资源应声明成 <Float>。
+			}
+			if (const auto* dimension = std::get_if<DimensionValue>(&resource))
+			{
+				if (target == rttr::type::get<DimensionValue>()) return *dimension;
+				// Auto 没有 LengthValue 对应态，属于类型不匹配
+				if (target == rttr::type::get<LengthValue>() && !dimension->IsAuto())
+				{
+					return dimension->IsPercent()
+						? LengthValue::Percent(dimension->Value())
+						: LengthValue::Point(dimension->Value());
+				}
+			}
+			if (const auto* thickness = std::get_if<Thickness>(&resource))
+			{
+				if (target == rttr::type::get<Thickness>()) return *thickness;
+				if (target == rttr::type::get<LengthThickness>())
+				{
+					return LengthThickness{
+						LengthValue::Point(thickness->Left), LengthValue::Point(thickness->Top),
+						LengthValue::Point(thickness->Right), LengthValue::Point(thickness->Bottom) };
+				}
+				if (target == rttr::type::get<DimensionThickness>())
+				{
+					return DimensionThickness{
+						DimensionValue::Point(thickness->Left), DimensionValue::Point(thickness->Top),
+						DimensionValue::Point(thickness->Right), DimensionValue::Point(thickness->Bottom) };
+				}
+			}
+			if (const auto* lengths = std::get_if<LengthThickness>(&resource))
+			{
+				if (target == rttr::type::get<LengthThickness>()) return *lengths;
+				if (target == rttr::type::get<DimensionThickness>())
+				{
+					return DimensionThickness{
+						DimensionValue((*lengths)[Edge::Left]), DimensionValue((*lengths)[Edge::Top]),
+						DimensionValue((*lengths)[Edge::Right]), DimensionValue((*lengths)[Edge::Bottom]) };
+				}
+			}
+			if (const auto* dimensions = std::get_if<DimensionThickness>(&resource))
+			{
+				if (target == rttr::type::get<DimensionThickness>()) return *dimensions;
+				if (target == rttr::type::get<LengthThickness>())
+				{
+					// 任一边是 Auto 就不能写进 LengthThickness
+					LengthThickness out{
+						LengthValue::Point(0), LengthValue::Point(0),
+						LengthValue::Point(0), LengthValue::Point(0) };
+					for (const Edge edge : { Edge::Left, Edge::Top, Edge::Right, Edge::Bottom })
+					{
+						const DimensionValue &value = (*dimensions)[edge];
+						if (value.IsAuto()) return {};
+						out[edge] = value.IsPercent()
+							? LengthValue::Percent(value.Value())
+							: LengthValue::Point(value.Value());
+					}
+					return out;
+				}
 			}
 			if (const auto* color = std::get_if<Color>(&resource))
 			{
@@ -324,6 +390,8 @@ namespace gui
 				return it->second;
 			}
 		}
+		const ResourceMap& globals = ThemeResources::Instance().StaticResources();
+		if (const auto it = globals.find(key); it != globals.end()) return it->second;
 		return std::nullopt;
 	}
 
@@ -348,13 +416,23 @@ namespace gui
 			}
 		}
 
-		// Fluent 是全局兜底字典，值已在 ThemeResources::Apply 中切到新主题。
+		// Fluent.xml 是 App 顶层主题字典；未提供对应资源时再回退编译期令牌。
+		if (auto value = ThemeResources::Instance().FindThemeResource(key)) return value;
 		for (const fluent::FluentColorEntry& entry : fluent::FluentColorTable())
 		{
 			if (key == entry.name)
 			{
 				return ResourceValue{ std::in_place_type<Color>, *entry.value };
 			}
+		}
+		for (const fluent::FluentMetricEntry& entry : fluent::FluentMetricTable())
+		{
+			if (key != entry.name) continue;
+			if (entry.kind == fluent::FluentMetricKind::Length)
+			{
+				return ResourceValue{ *static_cast<float*>(entry.value) };
+			}
+			return ResourceValue{ *static_cast<Thickness*>(entry.value) };
 		}
 		return std::nullopt;
 	}

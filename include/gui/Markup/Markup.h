@@ -12,9 +12,18 @@
 //     查不到 → 加载报错（source:line 定位）
 //   * 值转换：数字 / bool / 字符串 / 颜色 / DimensionValue / Thickness /
 //     枚举（rttr enumeration 注册的名字）
-//   * {StaticResource X}：只查 <Resources> 与 LoadFile 的 extraResources，不随主题变化
-//   * {ThemeResource X}：只查 Fluent 令牌与 <ThemeDictionaries>，主题切换时自动重放
+//   * {StaticResource X}：查自身 / 祖先 Resources、LoadFile extraResources，
+//     最后回退到 Fluent.xml 的全局 Resources；只在解析或标记热重载时求值
+//   * {ThemeResource X}：查自身 / 祖先 ThemeDictionaries、Fluent.xml 全局主题字典，
+//     最后回退到编译期 Fluent 令牌；主题切换时自动重放
 //     两种引用各查各的表，跨表引用会报“资源不存在”
+//   * 资源标签与 C++ 类型一一对应，Fluent 主题文件共用同一套解析：
+//     Color / Double / Float / String / LengthValue / DimensionValue /
+//     Thickness / LengthThickness / DimensionThickness
+//     float 属性用 Float 或 Double；LengthValue 是数值或百分比，
+//     DimensionValue 还接受 auto；两种 Thickness 的四边分别按这两种分量写。
+//   * Dictionary 内可用 <StaticResource ResourceKey="Shared"/> 沿同一静态查找链引入资源；
+//     加 Key="Alias" 可另起别名，只写 Key="Shared" 则是同名引用简写
 //   * 任意控件都能声明资源；子控件沿 Parent() 链向上查找，局部资源遮蔽父级同名项：
 //     <Panel>
 //       <Resources><Color Key="CardBg">#FF202020</Color></Resources>
@@ -27,7 +36,7 @@
 //       <Button Background="{ThemeResource CardBg}"/>
 //     </Panel>
 //     每级主题查找顺序：当前主题名 → Default → 父控件；主题名不限于 Light / Dark。
-//     也保留 <Page><Resources/>...<布局根/></Page> 写法，Page 资源归并到实际根控件。
+//     文档根节点直接是 Panel / TextBlock 等控件，资源作为控件子节点声明，无需 Page 包装。
 //   * ThemeResource 在控件上登记「属性 + 资源键」绑定，切换主题只重放绑定：
 //     Load(xml) 与 LoadFile(path) 都不重新解析 XML，控件身份与事件绑定保持不变。
 //   * Name → Document::Find 按名取句柄（也写进 Control::Name）

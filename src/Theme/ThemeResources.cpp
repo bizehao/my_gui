@@ -2,17 +2,13 @@
 
 #include "gui/Util/Util.h"
 
-// 复用标记语言那套零依赖 XML 子集解析器（仅不对外暴露的实现细节）
-#include "../Markup/XmlParser.h"
+// 控件资源与主题文件共用 XML 和资源项解析
+#include "../Markup/ResourceParser.h"
 
 #include <windows.h>
 
 #include <algorithm>
-#include <cstdint>
-#include <cwchar>
-#include <cwctype>
 #include <utility>
-#include <vector>
 
 namespace gui
 {
@@ -38,65 +34,6 @@ namespace gui
             while (begin != end && isSpace(*begin)) ++begin;
             while (begin != end && isSpace(*(end - 1))) --end;
             return std::wstring(begin, end);
-        }
-
-        /// 颜色文本 → Color。支持 #RGB / #ARGB / #RRGGBB / #AARRGGBB（'#' 可省略）。
-        /// 位数与字符都做严格校验：无法解析时返回 false，由调用方判定整个文件失败。
-        bool ParseColor(const std::wstring &text, Color &out)
-        {
-            std::wstring value = Trim(text);
-            if (!value.empty() && value.front() == L'#')
-            {
-                value.erase(0, 1);
-            }
-            for (wchar_t c : value)
-            {
-                if (!std::iswxdigit(static_cast<wint_t>(c)))
-                {
-                    return false;
-                }
-            }
-
-            // 归一成 8 位 AARRGGBB：短写法按「每位重复一次」展开
-            std::wstring normalized;
-            switch (value.size())
-            {
-            case 3: // RGB
-                normalized = L"FF";
-                for (wchar_t c : value) { normalized += c; normalized += c; }
-                break;
-            case 4: // ARGB
-                for (wchar_t c : value) { normalized += c; normalized += c; }
-                break;
-            case 6: // RRGGBB
-                normalized = L"FF" + value;
-                break;
-            case 8: // AARRGGBB
-                normalized = value;
-                break;
-            default:
-                return false;
-            }
-
-            uint32_t argb = 0;
-            for (wchar_t c : normalized)
-            {
-                argb <<= 4;
-                if (c >= L'0' && c <= L'9')
-                {
-                    argb |= static_cast<uint32_t>(c - L'0');
-                }
-                else if (c >= L'a' && c <= L'f')
-                {
-                    argb |= static_cast<uint32_t>(c - L'a' + 10);
-                }
-                else
-                {
-                    argb |= static_cast<uint32_t>(c - L'A' + 10);
-                }
-            }
-            out = Colors::FromArgb(argb);
-            return true;
         }
 
         /// 读属性；没有该属性返回 nullptr
@@ -125,112 +62,6 @@ namespace gui
                 return map;
             }();
             return registry;
-        }
-
-        /// <Resources> / <Dictionary> 共用：解析其中的 <Color Key="X">#AARRGGBB</Color>。
-        /// 未知键忽略并告警；颜色值非法则整个文件按失败处理。
-        bool ParseResourceList(const markup::XmlNode &parent,
-            std::unordered_map<std::wstring, Color> &out)
-        {
-            const auto &registry = ColorRegistry();
-            for (const auto &child : parent.children)
-            {
-                if (child.name != L"Color")
-                {
-                    continue;
-                }
-                const std::wstring *key = Attr(child, L"Key");
-                if (!key || key->empty())
-                {
-                    Warn(L"<Color> 缺少 Key，主题文件按无效处理");
-                    return false;
-                }
-                if (registry.find(*key) == registry.end())
-                {
-                    Warn(L"未知颜色令牌已忽略：" + *key);
-                    continue;
-                }
-                Color color{};
-                if (!ParseColor(child.text, color))
-                {
-                    Warn(L"颜色值无法解析：" + *key + L" = \"" + Trim(child.text) + L"\"");
-                    return false;
-                }
-                out[*key] = color;
-            }
-            return true;
-        }
-
-        /// 尺寸文本 → float；整串必须是单个数字（允许首尾空白）
-        bool ParseFloatText(const std::wstring &text, float &out)
-        {
-            const std::wstring value = Trim(text);
-            if (value.empty())
-            {
-                return false;
-            }
-            wchar_t *end = nullptr;
-            const float parsed = std::wcstof(value.c_str(), &end);
-            if (end == value.c_str())
-            {
-                return false;
-            }
-            while (end && *end != L'\0')
-            {
-                if (!std::iswspace(static_cast<wint_t>(*end)))
-                {
-                    return false;
-                }
-                ++end;
-            }
-            out = parsed;
-            return true;
-        }
-
-        /// 内边距文本 → Thickness。支持 1 / 2 / 4 个分量：
-        ///   1 个：四边相同；2 个：水平, 垂直；4 个：Left, Top, Right, Bottom
-        bool ParseThickness(const std::wstring &text, Thickness &out)
-        {
-            std::vector<float> parts;
-            std::wstring token;
-            for (const wchar_t c : Trim(text))
-            {
-                if (c == L',')
-                {
-                    float value = 0.0f;
-                    if (!ParseFloatText(token, value))
-                    {
-                        return false;
-                    }
-                    parts.push_back(value);
-                    token.clear();
-                }
-                else
-                {
-                    token += c;
-                }
-            }
-            float last = 0.0f;
-            if (!ParseFloatText(token, last))
-            {
-                return false;
-            }
-            parts.push_back(last);
-
-            switch (parts.size())
-            {
-            case 1:
-                out = Thickness{ parts[0] };
-                return true;
-            case 2:
-                out = Thickness{ parts[0], parts[1] };
-                return true;
-            case 4:
-                out = Thickness{ parts[0], parts[1], parts[2], parts[3] };
-                return true;
-            default:
-                return false;
-            }
         }
 
         struct MetricSlot
@@ -286,57 +117,39 @@ namespace gui
             SyncDerivedMetrics();
         }
 
-        /// <Resources>：解析 <Length Key="X">4</Length> / <Thickness Key="X">11,5,11,6</Thickness>
-        bool ParseMetricList(const markup::XmlNode &parent, ThemeMetricMap &out)
+        /// 共用解析器读出完整 App 资源；已登记令牌额外校验 fluent:: 写回类型。
+        /// 标签与 C++ 类型一一对应：float 变量用 <Float> / <Double>，四值用 <Thickness>。
+        bool ParseFluentResources(const markup::XmlNode &parent, ResourceMap &out,
+            const std::wstring &source, const ResourceMap *staticResources = nullptr)
         {
-            const auto &registry = MetricRegistry();
-            for (const auto &child : parent.children)
+            ResourceMap parsed;
+            std::wstring error;
+            if (!markup::ParseResourceValues(parent, parsed, source, error, staticResources))
             {
-                const bool isLength = child.name == L"Length";
-                const bool isThickness = child.name == L"Thickness";
-                if (!isLength && !isThickness)
+                Warn(error);
+                return false;
+            }
+
+            for (auto &[key, value] : parsed)
+            {
+                bool valid = true;
+                if (ColorRegistry().find(key) != ColorRegistry().end())
                 {
-                    continue;
+                    valid = std::holds_alternative<Color>(value);
                 }
-                const std::wstring *key = Attr(child, L"Key");
-                if (!key || key->empty())
+                else if (const auto metric = MetricRegistry().find(key); metric != MetricRegistry().end())
                 {
-                    Warn(L"尺寸令牌缺少 Key，主题文件按无效处理");
+                    valid = metric->second.kind == fluent::FluentMetricKind::Length
+                        ? std::holds_alternative<float>(value)
+                        : std::holds_alternative<Thickness>(value);
+                }
+                if (!valid)
+                {
+                    Warn(L"已登记 Fluent 令牌类型不匹配：" + key);
                     return false;
                 }
-                const auto it = registry.find(*key);
-                if (it == registry.end())
-                {
-                    Warn(L"未知尺寸令牌已忽略：" + *key);
-                    continue;
-                }
-                const bool wantThickness =
-                    it->second.kind == fluent::FluentMetricKind::Thickness;
-                if (wantThickness != isThickness)
-                {
-                    Warn(L"尺寸令牌类型不匹配：" + *key);
-                    return false;
-                }
-                if (isLength)
-                {
-                    float value = 0.0f;
-                    if (!ParseFloatText(child.text, value))
-                    {
-                        Warn(L"尺寸值无法解析：" + *key + L" = \"" + Trim(child.text) + L"\"");
-                        return false;
-                    }
-                    out[*key] = value;
-                }
-                else
-                {
-                    Thickness value{};
-                    if (!ParseThickness(child.text, value))
-                    {
-                        Warn(L"内边距值无法解析：" + *key + L" = \"" + Trim(child.text) + L"\"");
-                        return false;
-                    }
-                    out[*key] = value;
-                }
+                // 未登记键也是合法 App 资源，只是不写 fluent:: 变量。
+                out[key] = std::move(value);
             }
             return true;
         }
@@ -370,42 +183,62 @@ namespace gui
         return instance;
     }
 
-    void ThemeResources::ApplyMap(const ColorMap &values)
+    void ThemeResources::ApplyResources(const ResourceMap &values)
     {
-        const auto &registry = ColorRegistry();
-        for (const auto &[key, color] : values)
-        {
-            const auto it = registry.find(key);
-            if (it == registry.end())
-            {
-                // 解析阶段已告警过；这里兜底，避免运行期崩溃
-                continue;
-            }
-            *it->second = color;
-        }
-    }
-
-    void ThemeResources::ApplyMetrics(const ThemeMetricMap &values)
-    {
-        const auto &registry = MetricRegistry();
         for (const auto &[key, value] : values)
         {
-            const auto it = registry.find(key);
-            if (it == registry.end())
+            if (const auto *color = std::get_if<Color>(&value))
             {
-                // 解析阶段已告警过；这里兜底
+                if (const auto it = ColorRegistry().find(key); it != ColorRegistry().end())
+                {
+                    *it->second = *color;
+                }
                 continue;
             }
-            if (const auto *length = std::get_if<float>(&value))
+
+            const auto metric = MetricRegistry().find(key);
+            if (metric == MetricRegistry().end()) continue;
+            if (metric->second.kind == fluent::FluentMetricKind::Length)
             {
-                *static_cast<float *>(it->second.value) = *length;
+                if (const auto *number = std::get_if<float>(&value))
+                {
+                    *static_cast<float *>(metric->second.value) = *number;
+                }
             }
             else if (const auto *thickness = std::get_if<Thickness>(&value))
             {
-                *static_cast<Thickness *>(it->second.value) = *thickness;
+                *static_cast<Thickness *>(metric->second.value) = *thickness;
             }
         }
         SyncDerivedMetrics();
+    }
+
+    ResourceMap ThemeResources::CurrentThemeResources() const
+    {
+        ResourceMap values;
+        const auto overlay = [&](const std::wstring &theme)
+        {
+            const auto it = m_themes.find(theme);
+            if (it == m_themes.end()) return;
+            for (const auto &[key, value] : it->second) values[key] = value;
+        };
+        overlay(L"Default");
+        overlay(m_currentThemeKey);
+        return values;
+    }
+
+    std::optional<ResourceValue> ThemeResources::FindThemeResource(const std::wstring &key) const
+    {
+        const auto find = [&](const std::wstring &theme) -> std::optional<ResourceValue>
+        {
+            const auto dict = m_themes.find(theme);
+            if (dict == m_themes.end()) return std::nullopt;
+            const auto value = dict->second.find(key);
+            return value == dict->second.end()
+                ? std::nullopt : std::optional<ResourceValue>{ value->second };
+        };
+        if (auto value = find(m_currentThemeKey)) return value;
+        return find(L"Default");
     }
 
     void ThemeResources::Apply(ThemeMode mode)
@@ -429,30 +262,19 @@ namespace gui
         GUI_FLUENT_COLOR_LIST(GUI_FLUENT_COLOR_RESET_DEFAULT)
     #undef GUI_FLUENT_COLOR_RESET_DEFAULT
 
-        // 2. 共用基线 → Default 回退 → 当前主题覆盖
-        ApplyMap(m_common);
+        // 2. 尺寸令牌回到编译期初值，再按共用基线 → Default → 当前主题叠加所有资源
+        ResetMetrics();
+        ApplyResources(m_common);
         if (const auto it = m_themes.find(L"Default"); it != m_themes.end())
         {
-            ApplyMap(it->second);
+            ApplyResources(it->second);
         }
         if (const auto it = m_themes.find(m_currentThemeKey); it != m_themes.end())
         {
-            ApplyMap(it->second);
+            ApplyResources(it->second);
         }
 
-        // 3. 尺寸令牌按相同顺序叠加
-        ResetMetrics();
-        ApplyMetrics(m_metrics);
-        if (const auto it = m_themeMetrics.find(L"Default"); it != m_themeMetrics.end())
-        {
-            ApplyMetrics(it->second);
-        }
-        if (const auto it = m_themeMetrics.find(m_currentThemeKey); it != m_themeMetrics.end())
-        {
-            ApplyMetrics(it->second);
-        }
-
-        // 4. 广播：控件用 CurrentThemeKey() 查找自己的命名资源字典
+        // 3. 广播：控件用 CurrentThemeKey() 查找自己的命名资源字典
         m_themeChanged(m_current);
     }
 
@@ -496,54 +318,39 @@ namespace gui
         }
 
         // 先解析到临时字典：任一环节失败都整体放弃，保留旧值
-        ColorMap common;
-        std::unordered_map<std::wstring, ColorMap> themes;
-        ThemeMetricMap metrics;
-        std::unordered_map<std::wstring, ThemeMetricMap> themeMetrics;
+        ResourceMap common;
+        std::unordered_map<std::wstring, ResourceMap> themes;
+        // 第一遍先建立完整静态作用域，第二遍再解析主题字典里的 StaticResource。
         for (const auto &child : root.children)
         {
-            if (child.name == L"Resources")
+            if (child.name == L"Resources"
+                && !ParseFluentResources(child, common, path.wstring()))
             {
-                if (!ParseResourceList(child, common))
-                {
-                    return false;
-                }
-                if (!ParseMetricList(child, metrics))
-                {
-                    return false;
-                }
+                return false;
             }
-            else if (child.name == L"ThemeDictionaries")
+        }
+        for (const auto &child : root.children)
+        {
+            if (child.name != L"ThemeDictionaries") continue;
+            for (const auto &dict : child.children)
             {
-                for (const auto &dict : child.children)
+                if (dict.name != L"Dictionary") continue;
+                const std::wstring *themeName = Attr(dict, L"Theme");
+                if (!themeName || Trim(*themeName).empty())
                 {
-                    if (dict.name != L"Dictionary")
-                    {
-                        continue;
-                    }
-                    const std::wstring *themeName = Attr(dict, L"Theme");
-                    if (!themeName || Trim(*themeName).empty())
-                    {
-                        Warn(L"<Dictionary> 缺少非空 Theme 属性，主题文件按无效处理");
-                        return false;
-                    }
-                    const std::wstring key = Trim(*themeName);
-                    if (!ParseResourceList(dict, themes[key]))
-                    {
-                        return false;
-                    }
-                    if (!ParseMetricList(dict, themeMetrics[key]))
-                    {
-                        return false;
-                    }
+                    Warn(L"<Dictionary> 缺少非空 Theme 属性，主题文件按无效处理");
+                    return false;
+                }
+                const std::wstring key = Trim(*themeName);
+                if (!ParseFluentResources(dict, themes[key], path.wstring(), &common))
+                {
+                    return false;
                 }
             }
         }
 
         m_common = std::move(common);
         m_themes = std::move(themes);
-        m_metrics = std::move(metrics);
-        m_themeMetrics = std::move(themeMetrics);
 
         // 解析成功后立刻以当前命名主题生效
         Apply(m_currentThemeKey);

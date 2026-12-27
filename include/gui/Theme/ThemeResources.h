@@ -1,15 +1,18 @@
 #pragma once
 
 //====================================================================
-// 主题资源：把 res/Theme/Fluent.xml 里的颜色覆盖值应用到 gui::fluent:: 的颜色变量。
+// 主题资源：把 res/Theme/Fluent.xml 里的资源覆盖值应用到 gui::fluent:: 变量。
 //
 // 设计要点（与 docs/ThemeXml-Plan.md 的阶段 0 + 颜色部分对应）：
 //   * Fluent.h 的颜色令牌已改成可变变量，本模块直接改写它们，
 //     因此全库 fluent::Xxx 的调用点不需要任何改动就能跟随主题；
 //   * XML 只存值，不存逻辑：SwitchTrackFill / ButtonStyle 这类「按状态取色」
 //     的派生规则仍留在 C++ 里，读到的自然是当前主题值；
-//   * 尺寸 / 内边距走 <Length> / <Thickness>，与 <Color> 一样既能写在
+//   * Fluent.xml 同时是 App 顶层资源字典：未登记键完整保留，供控件 XML 就近查找；
+//     已登记键额外写回 fluent:: 变量，文件缺失时仍由编译期默认值提供内置样式；
+//   * 尺寸 / 内边距走 <Float> / <Thickness>（标签对应 C++ 变量类型），与 <Color> 一样既能写在
 //     <Resources>（跨主题共用），也能写在任意命名主题字典里按主题覆盖；
+//   * Dictionary 内可用 StaticResource 标签引用同级 Resources，供多个主题复用；
 //   * 未加载 / 加载失败时保持编译期默认值（Fluent 浅色），行为与改造前一致。
 //
 // 全局单例，非线程安全：所有接口都必须在 UI 线程调用。
@@ -22,9 +25,9 @@
 
 #include <chrono>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <unordered_map>
-#include <variant>
 
 namespace gui
 {
@@ -35,12 +38,7 @@ namespace gui
         Dark,
     };
 
-    /// 尺寸令牌值：单值（Length）或四边内边距（Thickness）
-    using ThemeMetricValue = std::variant<float, Thickness>;
-    /// XML 键名 → 尺寸值
-    using ThemeMetricMap = std::unordered_map<std::wstring, ThemeMetricValue>;
-
-    /// 主题资源：解析 Theme.xml、应用到 fluent:: 颜色变量、广播变更。
+    /// 主题资源：解析 Theme.xml、应用到 fluent:: 变量、广播变更。
     ///
     ///   ThemeResources::Instance().EnableHotReload(exe目录 / L"res/Theme/Fluent.xml");
     ///   gui::theme::SetDark(true);   // 切深色
@@ -72,6 +70,15 @@ namespace gui
         /// 当前资源主题名；Light / Dark 之外也可以是任意自定义名称。
         const std::wstring &CurrentThemeKey() const noexcept { return m_currentThemeKey; }
 
+        /// App 顶层静态资源：控件链、extraResources 都找不到时回退到这里。
+        const ResourceMap &StaticResources() const noexcept { return m_common; }
+
+        /// App 顶层当前主题资源：Default 先垫底，当前主题覆盖；供标记首次求值使用。
+        ResourceMap CurrentThemeResources() const;
+
+        /// 动态查找 App 顶层主题资源：当前主题 → Default。
+        std::optional<ResourceValue> FindThemeResource(const std::wstring &key) const;
+
         /// 开启热重载：记录路径与文件时间戳，并立即加载一次。
         /// 之后由 Poll() 检测文件变化自动重新 Load + Apply。
         void EnableHotReload(const std::filesystem::path &path);
@@ -85,24 +92,16 @@ namespace gui
         void ThemeChanged(winrt::event_token token);
 
     private:
-        /// XML 键名 → 颜色值
-        using ColorMap = std::unordered_map<std::wstring, Color>;
-
         ThemeResources() = default;
 
-        /// 把一张字典叠加到 fluent:: 颜色变量上（未知键忽略并告警）
-        static void ApplyMap(const ColorMap &values);
-
-        /// 把尺寸令牌叠加到 fluent:: 度量变量上，并同步派生度量
-        static void ApplyMetrics(const ThemeMetricMap &values);
+        /// 把共用基线或主题字典叠加到 fluent:: 颜色 / 尺寸变量上。
+        static void ApplyResources(const ResourceMap &values);
 
         /// 读热重载文件的时间戳；失败返回 file_time_type::min()
         std::filesystem::file_time_type ReadTimestamp() const;
 
-        ColorMap m_common;  ///< 所有主题共用的基线值
-        std::unordered_map<std::wstring, ColorMap> m_themes; ///< 主题名 → 颜色覆盖
-        ThemeMetricMap m_metrics; ///< <Resources> 里的尺寸 / 内边距令牌（跨主题共用）
-        std::unordered_map<std::wstring, ThemeMetricMap> m_themeMetrics; ///< 主题名 → 尺寸覆盖
+        ResourceMap m_common;  ///< 所有主题共用的基线值
+        std::unordered_map<std::wstring, ResourceMap> m_themes; ///< 主题名 → 资源覆盖
 
         ThemeMode m_current = ThemeMode::Light;
         std::wstring m_currentThemeKey = L"Light";

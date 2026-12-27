@@ -35,7 +35,9 @@ namespace gui
 
 		winrt::Windows::System::DispatcherQueue DispatcherQueue() const noexcept { return m_dq; }
 
-        /// 调试设置：是否启用「Alt + 鼠标悬浮」红色高亮 + 调试检视窗口（默认关闭）。
+        /// 调试设置：是否启用「Alt + 鼠标悬浮」红色高亮 + 调试检视窗口。
+        /// 只在 Debug 构建可用（Release 下该接口与 Ctrl+Alt+F12 热键都不生效）；
+        /// 默认关闭，Debug 下运行时按 Ctrl+Alt+F12 全局切换，再按一次隐藏。
         void SetDebugHighlightEnabled(bool enabled) noexcept;
         bool DebugHighlightEnabled() const noexcept;
         /// 由 CompositionHost 在 Alt+悬浮目标变化时调用；nullptr 时保留上次显示。
@@ -58,6 +60,7 @@ namespace gui
         /// 返回首个失败信息，空 = 全部成功。
         static std::wstring ReloadMarkup();
         /// 进入消息循环，直到所有顶级窗口销毁或显式 Quit。
+        /// Debug 构建期间注册 Ctrl+Alt+F12 全局热键，用于显示 / 隐藏调试检视窗口。
         /// 返回退出码（PostQuitMessage 的 wParam）。
         int Run();
 

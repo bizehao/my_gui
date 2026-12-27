@@ -112,7 +112,7 @@ add_library(gui STATIC
     # Markup：运行时标记加载器（WinUI3 XAML 子集）
     "src/Markup/Markup.cpp"
     "src/Markup/XmlParser.cpp"
-    # Theme：主题资源（Theme.xml → fluent:: 颜色变量，含明暗切换与热重载）
+    # Theme：主题资源（Theme.xml → fluent 变量，含明暗切换与热重载）
     src/Theme/ThemeResources.cpp
     # Util：工具
     src/Util/Util.cpp)

@@ -41,10 +41,6 @@ namespace gui::markup
 		std::wstring m_message;
 	};
 
-	/// 解析整个文档，返回所有顶层元素。常规文件只有 1 个；
-	/// 允许「<Resources> + 布局根」这种两段式写法（顺序不限）。
-	std::vector<XmlNode> ParseXmlDocument(const std::wstring &source);
-
-	/// 解析整个文档（要求恰有一个根元素）。
+	/// 解析整个文档，要求恰有一个根元素；空文档或多根都会报错。
 	XmlNode ParseXml(const std::wstring &source);
 } // namespace gui::markup
