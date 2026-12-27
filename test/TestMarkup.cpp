@@ -202,8 +202,8 @@ int main()
 	{
 		const std::wstring xml =
 			L"<Panel Background=\"{StaticResource Brand}\"></Panel>";
-		mu::ResourceMap extra;
-		extra[L"Brand"] = mu::ResourceValue{ std::in_place_type<Color>, Colors::FromRgb(0x33, 0x44, 0x55) };
+		gui::ResourceMap extra;
+		extra[L"Brand"] = gui::ResourceValue{ std::in_place_type<Color>, Colors::FromRgb(0x33, 0x44, 0x55) };
 		auto doc = mu::Load(xml, L"test4", extra);
 		auto *panel = static_cast<Panel *>(doc.root.get());
 		Check(panel->Background(gui::PseudoClass::None) == Colors::FromRgb(0x33, 0x44, 0x55), "StaticResource lookup");
@@ -410,18 +410,18 @@ int main()
 </Panel>)");
 
 		auto &theme = ThemeResources::Instance();
-		theme.Apply(ThemeMode::Light);
+		theme.Apply(L"Light");
 		auto doc = mu::LoadFile(path);
 		auto *block = dynamic_cast<TextBlock *>(doc.Find(L"T"));
 		Check(block && block->Foreground() == Colors::FromHex(L"#FFFFFFFF"),
 			"theme resources: Light value");
 
-		theme.Apply(ThemeMode::Dark);
+		theme.Apply(L"Dark");
 		Check(block && block->Foreground() == Colors::FromHex(L"#FF202020"),
 			"theme resources: Dark value after switch");
 		Check(doc.Find(L"T") == block, "theme resources: control identity kept");
 
-		theme.Apply(ThemeMode::Light);
+		theme.Apply(L"Light");
 		Check(block && block->Foreground() == Colors::FromHex(L"#FFFFFFFF"),
 			"theme resources: Light value restored");
 
@@ -461,7 +461,7 @@ int main()
 	//============================================================
 	{
 		auto &theme = ThemeResources::Instance();
-		theme.Apply(ThemeMode::Light);
+		theme.Apply(L"Light");
 		auto doc = mu::Load(LR"(<Panel Name="Root" Background="{StaticResource RootBg}">
   <Resources>
     <Color Key="RootBg">#FF010203</Color>
@@ -522,7 +522,7 @@ int main()
 			&& ownStatic.Foreground() == Colors::FromHex(L"#FFABCDEF"),
 			"control resources: 父级与自身 StaticResource");
 
-		theme.Apply(ThemeMode::Dark);
+		theme.Apply(L"Dark");
 		Check(parentScope.Foreground() == Colors::FromHex(L"#FF202020")
 			&& local.Foreground() == Colors::FromHex(L"#FF606060"),
 			"control resources: Dark 按各自作用域刷新");
@@ -545,7 +545,7 @@ int main()
 		Check(parentScope.Foreground() == Colors::FromHex(L"#FF101010")
 			&& local.Foreground() == Colors::FromHex(L"#FF404040"),
 			"control resources: 未声明主题回退 Default");
-		theme.Apply(ThemeMode::Light);
+		theme.Apply(L"Light");
 		Check(parentScope.Foreground() == Colors::FromHex(L"#FFFFFFFF"),
 			"control resources: 内存 Load 切回 Light");
 
@@ -606,11 +606,11 @@ int main()
 			LengthValue::Point(3), LengthValue::Point(6),
 			LengthValue::Point(3), LengthValue::Point(6) }),
 			"StaticResource 标签: 复制 Thickness");
-		gui::ThemeResources::Instance().Apply(ThemeMode::Dark);
+		gui::ThemeResources::Instance().Apply(L"Dark");
 		Check(text.Foreground() == Colors::FromHex(L"#FF123456")
 			&& text.Width() == DimensionValue::Point(123),
 			"StaticResource 标签: Light 与 Dark 共用 Resources 值");
-		gui::ThemeResources::Instance().Apply(ThemeMode::Light);
+		gui::ThemeResources::Instance().Apply(L"Light");
 	}
 
 	// 引用不存在的静态资源时给出明确错误。
@@ -679,19 +679,19 @@ int main()
   <TextBlock Name="Box" Width="{ThemeResource BoxWidth}" Margin="{ThemeResource BoxMargin}"/>
 </Panel>)", L"inline-value-theme-resources");
 		auto &box = doc.Find<TextBlock>(L"Box");
-		gui::ThemeResources::Instance().Apply(ThemeMode::Light);
+		gui::ThemeResources::Instance().Apply(L"Light");
 		Check(box.Width() == DimensionValue::Percent(40)
 			&& box.Margin() == (DimensionThickness{
 				DimensionValue::Point(4), DimensionValue::Auto(),
 				DimensionValue::Point(4), DimensionValue::Auto() }),
 			"value resources: Light 主题值");
-		gui::ThemeResources::Instance().Apply(ThemeMode::Dark);
+		gui::ThemeResources::Instance().Apply(L"Dark");
 		Check(box.Width() == DimensionValue::Percent(25)
 			&& box.Margin() == (DimensionThickness{
 				DimensionValue::Point(8), DimensionValue::Auto(),
 				DimensionValue::Point(8), DimensionValue::Auto() }),
 			"value resources: Dark 主题值重放");
-		gui::ThemeResources::Instance().Apply(ThemeMode::Light);
+		gui::ThemeResources::Instance().Apply(L"Light");
 	}
 
 	// 旧的 <Length> 已移除；百分比越界也按错误处理。
@@ -723,7 +723,7 @@ int main()
 	// Fluent.xml 是 App 顶层资源：自身 / 祖先优先，最后回退到全局。
 	{
 		auto &appTheme = ThemeResources::Instance();
-		appTheme.Apply(ThemeMode::Light);
+		appTheme.Apply(L"Light");
 		const std::wstring globalPath = ExeDir() + L"\\GlobalResources.xml";
 		const std::wstring markupPath = ExeDir() + L"\\GlobalResourceConsumer.xml";
 		const auto writeXml = [](const std::wstring &path, const std::wstring &xml)
@@ -779,7 +779,7 @@ int main()
 			&& nearestTheme.Foreground() == Colors::FromHex(L"#FF999999"),
 			"global resources: 控件资源优先于 Fluent 全局值");
 
-		appTheme.Apply(ThemeMode::Dark);
+		appTheme.Apply(L"Dark");
 		Check(themeGlobal.Foreground() == Colors::FromHex(L"#FF010203")
 			&& themeGlobal.Text() == L"默认主题"
 			&& nearestTheme.Foreground() == Colors::FromHex(L"#FF010203"),
@@ -787,7 +787,7 @@ int main()
 		Check(staticGlobal.Foreground() == Colors::FromHex(L"#FF102030"),
 			"global resources: 主题切换不重算 StaticResource");
 
-		appTheme.Apply(ThemeMode::Light);
+		appTheme.Apply(L"Light");
 		writeGlobal(L"#FF203040", L"#FF556677");
 		Check(appTheme.LoadFromFile(globalPath), "global resources: Fluent 文件重新加载");
 		Check(themeGlobal.Foreground() == Colors::FromHex(L"#FF556677")

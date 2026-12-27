@@ -16,7 +16,9 @@
 #include "gui/Core/Style.h"
 #include "gui/Util/Colors.h"
 
+#include <array>
 #include <span>
+#include <variant>
 
 namespace gui::fluent
 {
@@ -726,50 +728,46 @@ namespace gui::fluent
     //   <Thickness Key="ButtonPadding">11,5,11,6</Thickness>
     // 控件专属度量（滚动条、日历、色板等）仍是编译期常量，需要时再逐项纳管。
 
-    /// 尺寸令牌的值类型
-    enum class FluentMetricKind
-    {
-        Length,    ///< 单个 float
-        Thickness, ///< 四边内边距（Left, Top, Right, Bottom）
-    };
+    // 全部可配置尺寸令牌只在这里登记一次。资源读取使用下面的类型安全值表，
+    // ThemeResources 复用同一列表绑定对应的全局变量，完成主题写回。
+    #define GUI_FLUENT_METRIC_LIST(X) \
+        X(ControlCornerRadius) \
+        X(ControlBorderThickness) \
+        X(ControlMinWidth) \
+        X(ControlMinHeight) \
+        X(ButtonPadding) \
+        X(FlyoutBorderThickness) \
+        X(FlyoutCornerRadius) \
+        X(ToolTipCornerRadius) \
+        X(ToolTipFontSize) \
+        X(ToolTipPadding) \
+        X(ToolTipMaxWidth) \
+        X(CardCornerRadius) \
+        X(TextBlockFontSize) \
+        X(PickerHeight) \
+        X(PickerMinWidth) \
+        X(PickerFontSize) \
+        X(PickerTextInset) \
+        X(PickerTextPaddingY) \
+        X(PickerGlyphSize) \
+        X(PickerGlyphGap) \
+        X(PickerFlyoutGap)
 
-    /// 尺寸令牌表中的一项：XML 键名 + 类型 + 变量地址
+    /// 尺寸令牌表中的一项：XML 键名 + 当前值
     struct FluentMetricEntry
     {
-        const wchar_t *name;
-        FluentMetricKind kind;
-        void *value;
+        std::wstring name;
+        std::variant<float, Thickness> value;
     };
 
-    /// 全部可配置的尺寸令牌
-    inline std::span<const FluentMetricEntry> FluentMetricTable()
+    /// 全部可配置的尺寸令牌；按调用时的当前值生成，主题切换后不会返回旧快照。
+    inline auto FluentMetricTable()
     {
-        static const FluentMetricEntry table[] = {
-    #define GUI_FLUENT_METRIC_ENTRY(name, kind) { L## #name, FluentMetricKind::kind, &name },
-            GUI_FLUENT_METRIC_ENTRY(ControlCornerRadius, Length)
-            GUI_FLUENT_METRIC_ENTRY(ControlBorderThickness, Length)
-            GUI_FLUENT_METRIC_ENTRY(ControlMinWidth, Length)
-            GUI_FLUENT_METRIC_ENTRY(ControlMinHeight, Length)
-            GUI_FLUENT_METRIC_ENTRY(ButtonPadding, Thickness)
-            GUI_FLUENT_METRIC_ENTRY(FlyoutBorderThickness, Length)
-            GUI_FLUENT_METRIC_ENTRY(FlyoutCornerRadius, Length)
-            GUI_FLUENT_METRIC_ENTRY(ToolTipCornerRadius, Length)
-            GUI_FLUENT_METRIC_ENTRY(ToolTipFontSize, Length)
-            GUI_FLUENT_METRIC_ENTRY(ToolTipPadding, Thickness)
-            GUI_FLUENT_METRIC_ENTRY(ToolTipMaxWidth, Length)
-            GUI_FLUENT_METRIC_ENTRY(CardCornerRadius, Length)
-            GUI_FLUENT_METRIC_ENTRY(TextBlockFontSize, Length)
-            GUI_FLUENT_METRIC_ENTRY(PickerHeight, Length)
-            GUI_FLUENT_METRIC_ENTRY(PickerMinWidth, Length)
-            GUI_FLUENT_METRIC_ENTRY(PickerFontSize, Length)
-            GUI_FLUENT_METRIC_ENTRY(PickerTextInset, Length)
-            GUI_FLUENT_METRIC_ENTRY(PickerTextPaddingY, Length)
-            GUI_FLUENT_METRIC_ENTRY(PickerGlyphSize, Length)
-            GUI_FLUENT_METRIC_ENTRY(PickerGlyphGap, Length)
-            GUI_FLUENT_METRIC_ENTRY(PickerFlyoutGap, Length)
+        return std::array{
+    #define GUI_FLUENT_METRIC_ENTRY(name) FluentMetricEntry{ L## #name, name },
+            GUI_FLUENT_METRIC_LIST(GUI_FLUENT_METRIC_ENTRY)
     #undef GUI_FLUENT_METRIC_ENTRY
         };
-        return table;
     }
 } // namespace gui::fluent
 

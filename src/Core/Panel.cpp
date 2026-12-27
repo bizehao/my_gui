@@ -46,6 +46,17 @@ namespace gui
 		InvalidateLayout();
 	}
 
+	bool Panel::TryAddChild(std::shared_ptr<Control> child)
+	{
+		if (!child || child.get() == this || child->IsAttached()
+			|| std::ranges::find(m_children, child) != m_children.end())
+		{
+			return false;
+		}
+		AddChild(std::move(child));
+		return true;
+	}
+
 	void Panel::RemoveChild(Control* child)
 	{
 		if (!child)

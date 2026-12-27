@@ -348,7 +348,7 @@ namespace
         {
             // 主题变化（含 Fluent.xml 热重载）→ 请求重建整页
             m_themeToken = gui::ThemeResources::Instance().ThemeChanged(
-                [this](gui::ThemeMode) { RequestRebuild(); });
+                [this](const std::wstring&) { RequestRebuild(); });
             // 窗口销毁时先注销订阅，避免重建回调访问已失效的窗口
             m_destroyedToken = m_window.Destroyed([this] { Detach(); });
 

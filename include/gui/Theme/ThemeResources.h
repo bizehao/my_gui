@@ -31,13 +31,6 @@
 
 namespace gui
 {
-    /// 窗口配色模式。资源字典使用任意主题名，不受这两个窗口模式限制。
-    enum class ThemeMode
-    {
-        Light,
-        Dark,
-    };
-
     /// 主题资源：解析 Theme.xml、应用到 fluent:: 变量、广播变更。
     ///
     ///   ThemeResources::Instance().EnableHotReload(exe目录 / L"res/Theme/Fluent.xml");
@@ -57,24 +50,15 @@ namespace gui
         /// 文件不存在 / 读取失败 / 解析失败时保持当前值并返回 false。
         bool LoadFromFile(const std::filesystem::path &path);
 
-        /// 应用 Light / Dark 主题到 fluent:: 变量，最后广播 ThemeChanged。
-        void Apply(ThemeMode mode);
-
         /// 应用任意命名主题：先重置编译期初值，再依次叠加 <Resources>、
-        /// Default 字典与指定主题字典。窗口配色仅按是否为 Dark 区分明暗。
+        /// Default 字典与指定主题字典。
         void Apply(std::wstring themeName);
-
-        /// 当前窗口配色模式，默认 Light
-        ThemeMode Current() const noexcept { return m_current; }
 
         /// 当前资源主题名；Light / Dark 之外也可以是任意自定义名称。
         const std::wstring &CurrentThemeKey() const noexcept { return m_currentThemeKey; }
 
         /// App 顶层静态资源：控件链、extraResources 都找不到时回退到这里。
         const ResourceMap &StaticResources() const noexcept { return m_common; }
-
-        /// App 顶层当前主题资源：Default 先垫底，当前主题覆盖；供标记首次求值使用。
-        ResourceMap CurrentThemeResources() const;
 
         /// 动态查找 App 顶层主题资源：当前主题 → Default。
         std::optional<ResourceValue> FindThemeResource(const std::wstring &key) const;
@@ -87,8 +71,8 @@ namespace gui
         /// 文件变化 → 重新加载并以当前主题应用；解析失败保留旧主题并告警。
         void Poll();
 
-        /// 主题变更通知（参数为变更后的主题）
-        winrt::event_token ThemeChanged(winrt::delegate<ThemeMode> handler);
+        /// 主题变更通知（参数为变更后的主题名）
+        winrt::event_token ThemeChanged(winrt::delegate<const std::wstring &> handler);
         void ThemeChanged(winrt::event_token token);
 
     private:
@@ -103,7 +87,6 @@ namespace gui
         ResourceMap m_common;  ///< 所有主题共用的基线值
         std::unordered_map<std::wstring, ResourceMap> m_themes; ///< 主题名 → 资源覆盖
 
-        ThemeMode m_current = ThemeMode::Light;
         std::wstring m_currentThemeKey = L"Light";
 
         /// 热重载状态
@@ -111,10 +94,10 @@ namespace gui
         std::filesystem::file_time_type m_lastWrite{};
         std::chrono::steady_clock::time_point m_lastPoll{};
 
-        winrt::event<winrt::delegate<ThemeMode>> m_themeChanged;
+        winrt::event<winrt::delegate<const std::wstring &>> m_themeChanged;
     };
 
-    /// 便捷入口：切换明暗（等价于 Apply(ThemeMode::Dark / Light)）
+    /// 便捷入口：切换明暗（等价于 Apply(L"Dark" / L"Light")）
     namespace theme
     {
         void SetDark(bool dark);

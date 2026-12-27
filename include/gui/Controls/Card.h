@@ -40,6 +40,7 @@ namespace gui
         /// 设置唯一的内容子元素（旧内容会被移除）
         void Content(std::shared_ptr<Control> content);
         Control *Content() const noexcept { return m_content.get(); }
+        bool TryAddChild(std::shared_ptr<Control> child) override;
 
         //==================== 投影 ====================
 

@@ -73,14 +73,6 @@ namespace gui
 
 	namespace markup
 	{
-		/// 资源类型由 Core 提供，控件与标记加载器共用同一套字典。
-		using ResourceValue = gui::ResourceValue;
-		using ResourceMap = gui::ResourceMap;
-
-		/// Fluent 主题令牌默认表（名字与 include/gui/Theme/Fluent.h 的常量一致）。
-		/// LoadFile / Load 默认把这张表作为 ThemeResource 的全局兜底。
-		ResourceMap FluentResources();
-
 		/// 加载 / 查找失败。message 已带 "source:line" 前缀。
 		class MarkupError : public std::runtime_error
 		{

@@ -169,7 +169,7 @@ int main()
 
 	// 初始状态：编译期初值（Fluent 浅色）
 	const Color defaultPrimary = fluent::TextFillColorPrimary;
-	Check(theme.Current() == ThemeMode::Light, "initial mode is Light");
+	Check(theme.CurrentThemeKey() == L"Light", "initial theme is Light");
 	Check(fluent::SameColor(defaultPrimary, Colors::FromArgb(0xE4, 0x00, 0x00, 0x00)),
 		"initial TextFillColorPrimary is the compile-time default");
 	Check(theme.LoadFromFile(L"definitely-missing-theme.xml") == false,
@@ -177,11 +177,11 @@ int main()
 
 	// 主题变更事件：每次 Apply 广播一次（LoadFromFile 成功后也会 Apply 一次）
 	int changedCount = 0;
-	ThemeMode lastMode = ThemeMode::Light;
-	const auto token = theme.ThemeChanged([&changedCount, &lastMode](ThemeMode mode)
+	std::wstring lastTheme = L"Light";
+	const auto token = theme.ThemeChanged([&changedCount, &lastTheme](const std::wstring &themeName)
 	{
 		++changedCount;
-		lastMode = mode;
+		lastTheme = themeName;
 	});
 
 	const std::filesystem::path dir =
@@ -278,10 +278,10 @@ int main()
 		Check(fluent::TreeViewRowCornerRadius == 5.0f, "derived metric follows Light override");
 
 		const int beforeDark = changedCount;
-		theme.Apply(ThemeMode::Dark);
-		Check(theme.Current() == ThemeMode::Dark, "Current() reports Dark");
-		Check(changedCount == beforeDark + 1 && lastMode == ThemeMode::Dark,
-			"ThemeChanged fired once with the new mode on Apply(Dark)");
+		theme.Apply(L"Dark");
+		Check(theme.CurrentThemeKey() == L"Dark", "CurrentThemeKey() reports Dark");
+		Check(changedCount == beforeDark + 1 && lastTheme == L"Dark",
+			"ThemeChanged fired once with the new theme name on Apply(Dark)");
 		Check(fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromRgb(0x44, 0x55, 0x66)),
 			"Dark dictionary overrides Light");
 		Check(fluent::SameColor(fluent::AccentFillColorDefault, Colors::FromArgb(0xFF, 0x60, 0xCD, 0xFF)),
@@ -293,9 +293,9 @@ int main()
 			"metric uncovered by Dark falls back to compiled default");
 
 		const int beforeLight = changedCount;
-		theme.Apply(ThemeMode::Light);
-		Check(changedCount == beforeLight + 1 && lastMode == ThemeMode::Light,
-			"ThemeChanged fired once with the new mode on Apply(Light)");
+		theme.Apply(L"Light");
+		Check(changedCount == beforeLight + 1 && lastTheme == L"Light",
+			"ThemeChanged fired once with the new theme name on Apply(Light)");
 		Check(fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromArgb(0xAA, 0xBB, 0xCC, 0xDD)),
 			"switching back to Light restores Light values");
 		Check(fluent::ControlCornerRadius == 5.0f, "switching back restores Light metric");
@@ -308,11 +308,11 @@ int main()
 		Check(fluent::SameColor(fluent::TextFillColorPrimary, defaultPrimary),
 			"Light keeps the compile-time default when XML has no Light value");
 
-		theme.Apply(ThemeMode::Dark);
+		theme.Apply(L"Dark");
 		Check(fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromRgb(0xFF, 0xFF, 0xFF)),
 			"Apply(Dark) changes TextFillColorPrimary");
 
-		theme.Apply(ThemeMode::Light);
+		theme.Apply(L"Light");
 		Check(fluent::SameColor(fluent::TextFillColorPrimary, defaultPrimary),
 			"Apply(Light) restores the compile-time default");
 	}
@@ -320,7 +320,7 @@ int main()
 	// 3.5 任意主题名 + Default 回退（颜色与尺寸遵循同一顺序）
 	{
 		WriteXml(file, kNamedDictionaries);
-		theme.Apply(ThemeMode::Light);
+		theme.Apply(L"Light");
 		Check(theme.LoadFromFile(file), "named dictionaries load ok");
 		Check(theme.CurrentThemeKey() == L"Light" &&
 			fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromRgb(0xAA, 0xBB, 0xCC)),
@@ -338,7 +338,7 @@ int main()
 			fluent::SameColor(fluent::TextFillColorPrimary, Colors::FromRgb(0x44, 0x55, 0x66))
 			&& fluent::ControlCornerRadius == 4.0f,
 			"unknown named theme falls back to Default");
-		theme.Apply(ThemeMode::Light);
+		theme.Apply(L"Light");
 	}
 
 	// 4. 非法文件：保持当前值不变
@@ -455,10 +455,10 @@ int main()
 </Theme>)";
 		WriteXml(file, kStaticResourceTag);
 		Check(theme.LoadFromFile(file), "xml: Fluent StaticResource 标签加载");
-		theme.Apply(ThemeMode::Light);
+		theme.Apply(L"Light");
 		Check(fluent::TextFillColorSecondary == Colors::FromHex(L"#FF345678"),
 			"xml: Fluent StaticResource 支持 Key 别名");
-		theme.Apply(ThemeMode::Dark);
+		theme.Apply(L"Dark");
 		Check(fluent::TextFillColorSecondary == Colors::FromHex(L"#FF345678")
 			&& fluent::ButtonPadding == (Thickness{ 2, 4 }),
 			"xml: Fluent Light 与 Dark 共用 Resources 值");

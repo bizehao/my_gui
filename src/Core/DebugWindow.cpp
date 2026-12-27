@@ -9,6 +9,7 @@
 #include "gui/Controls/TextBlock.h"
 #include "gui/Controls/TreeView.h"
 #include "gui/Core/Types.h"
+#include "gui/Theme/Fluent.h"
 #include "gui/Dsl.h"
 
 #include <windows.h>
@@ -269,7 +270,7 @@ namespace gui
 		m_tree = tree.self;
 		m_tree->SelectionChanged([this](gui::TreeViewNode* node) { OnNodeSelected(node); });
 
-		auto details = Text_(kHintText).FontSize(12).Foreground("#FF111827");
+		auto details = Text_(kHintText).FontSize(12);
 		m_text = details.self;
 		m_contentText = kHintText;
 
@@ -286,7 +287,6 @@ namespace gui
 			.Height(kToolbarHeight)
 			.Padding(6)
 			.AlignItems(gui::FlexAlign::Center)
-			.Background("#FFF3F4F6")
 			.Children({
 				Button_(L"刷新").FontSize(12).OnClick([this]() {
 					RebuildTree();
@@ -324,6 +324,9 @@ namespace gui
 					if (m_tree) m_tree->SelectedNode(nullptr);
 					}),
 			});
+		toolbar.self->Background(PseudoClass::None, fluent::SolidBackgroundFillColorBase);
+		toolbar.self->SetThemeBinding(L"Background", L"SolidBackgroundFillColorBase",
+			ThemeResourceTarget::Background);
 
 		// 主方向尺寸由 SplitContainer 接管，不再给 tree / detailsScroll 设固定高度。
 		// 初始给详情区留 240（与改造前一致），两栏各保留 120 的最小高度。
@@ -336,10 +339,11 @@ namespace gui
 			.Pane2(detailsScroll.self);
 
 		auto bg = Flex_(gui::FlexDirection::Column, 0)
-			.Background("#FFFFFFFF")
 			.Width(DimensionValue::Percent(100))
 			.Height(DimensionValue::Percent(100))
 			.Children({ FlexItem(toolbar), FlexItem(split).Grow(1) });
+		bg.self->Background(PseudoClass::None, fluent::LayerFillColorAlt);
+		bg.self->SetThemeBinding(L"Background", L"LayerFillColorAlt", ThemeResourceTarget::Background);
 
 		m_window->RootPanel()->AddChild(bg);
 

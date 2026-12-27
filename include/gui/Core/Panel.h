@@ -39,6 +39,7 @@ namespace gui
 
         /// 添加子元素（已存在则忽略）；若 Panel 已挂载，会把该子元素视觉挂到自身视觉下
         void AddChild(std::shared_ptr<Control> child);
+        bool TryAddChild(std::shared_ptr<Control> child) override;
         /// 按指针移除子元素（释放其视觉父子关系）
         void RemoveChild(Control *child);
         /// 移除所有子元素

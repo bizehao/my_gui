@@ -195,14 +195,14 @@ namespace gui
 
 		// 主题变更：每个窗口 / 对话框各订阅一次，各自刷新自己的控件树与标题栏
 		m_themeChangedToken = ThemeResources::Instance().ThemeChanged(
-			[this](ThemeMode mode) { OnThemeChanged(mode); });
+			[this](const std::wstring &themeName) { OnThemeChanged(themeName); });
 	}
 
 	//====================================================================
 	// 主题：控件树重解析 + 窗口层外观
 	//====================================================================
 
-	void CompositionHost::OnThemeChanged(ThemeMode mode)
+	void CompositionHost::OnThemeChanged(const std::wstring &themeName)
 	{
 		// fluent:: 的颜色变量已经是新主题的值：逐控件通知，让控件刷新
 		// 构造期缓存的颜色 / 样式快照，并按新颜色重画。
@@ -220,14 +220,14 @@ namespace gui
 			m_overlayPanel->VisitTree(notify);
 		}
 
-		ApplyWindowTheme(mode);
+		ApplyWindowTheme(themeName);
 		RequestRenderRoot();
 		RequestRenderOverlay();
 	}
 
-	void CompositionHost::ApplyWindowTheme(ThemeMode mode)
+	void CompositionHost::ApplyWindowTheme(const std::wstring &themeName)
 	{
-		const bool dark = mode == ThemeMode::Dark;
+		const bool dark = themeName == L"Dark";
 
 		if (m_hwnd)
 		{

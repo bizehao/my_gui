@@ -1,10 +1,8 @@
 #include "gui/Markup/Markup.h"
 #include "gui/Core/Reflection.h"
-#include "gui/Theme/Fluent.h"
 #include "gui/Theme/ThemeResources.h"
-#include "gui/Core/Panel.h"
+#include "gui/Core/ContentControl.h"
 #include "gui/Core/Control.h"
-#include "gui/Controls/Card.h"
 #include "gui/Util/Colors.h"
 #include "XmlParser.h"
 #include "ResourceParser.h"
@@ -34,42 +32,6 @@ namespace gui::markup
 	MarkupError::MarkupError(std::wstring message)
 		: std::runtime_error("markup error"), m_message(std::move(message))
 	{
-	}
-
-	//====================================================================
-	// Fluent 资源表
-	//====================================================================
-
-	/// 解析期可用的两张资源表：
-	///   statics：{StaticResource} 专用，来自 Fluent 全局 Resources、调用方覆盖与控件 Resources
-	///   themes：{ThemeResource} 专用，来自编译期 Fluent 令牌、全局与控件 ThemeDictionaries
-	struct ResourceSet
-	{
-		ResourceMap statics;
-		ResourceMap themes;
-	};
-
-	ResourceMap FluentResources()
-	{
-		// 遍历 GUI_FLUENT_COLOR_LIST 的完整令牌表：新增令牌自动可被 {ThemeResource X} 引用，
-		// 不再需要在这张表里手工补名字。
-		ResourceMap map;
-		for (const fluent::FluentColorEntry &entry : fluent::FluentColorTable())
-		{
-			map[entry.name] = ResourceValue{ std::in_place_type<Color>, *entry.value };
-		}
-		for (const fluent::FluentMetricEntry &entry : fluent::FluentMetricTable())
-		{
-			if (entry.kind == fluent::FluentMetricKind::Length)
-			{
-				map[entry.name] = *static_cast<float *>(entry.value);
-			}
-			else
-			{
-				map[entry.name] = *static_cast<Thickness *>(entry.value);
-			}
-		}
-		return map;
 	}
 
 	//====================================================================
@@ -129,7 +91,7 @@ namespace gui::markup
 		// 资源引用：{ThemeResource X} / {StaticResource X}
 		//================================================================
 
-		bool TryResolveResource(const std::wstring &raw, const ResourceSet &resources,
+		bool TryResolveResource(const std::wstring &raw, const Control &control,
 								ResourceValue &out, std::wstring &key, bool &isTheme)
 		{
 			if (raw.size() < 2 || raw.front() != L'{' || raw.back() != L'}')
@@ -149,10 +111,10 @@ namespace gui::markup
 				return false;
 			}
 			isTheme = kind == L"ThemeResource";
-			const ResourceMap &table = isTheme ? resources.themes : resources.statics;
-			if (const auto it = table.find(key); it != table.end())
+			auto found = isTheme ? control.FindThemeResource(key) : control.FindStaticResource(key);
+			if (found)
 			{
-				out = it->second;
+				out = std::move(*found);
 				return true;
 			}
 			throw MarkupError(isTheme
@@ -335,7 +297,7 @@ namespace gui::markup
 
 		void ApplyAttribute(Control &control, const rttr::type &elementType,
 							const std::wstring &name, const std::wstring &raw,
-							const ResourceSet &resources, const std::wstring &source, int line)
+							const std::wstring &source, int line)
 		{
 			ResourceValue resource;
 			std::wstring resourceKey;
@@ -344,7 +306,7 @@ namespace gui::markup
 			{
 				try
 				{
-					return TryResolveResource(raw, resources, resource, resourceKey, isThemeResource);
+					return TryResolveResource(raw, control, resource, resourceKey, isThemeResource);
 				}
 				catch (const MarkupError &e)
 				{
@@ -438,13 +400,11 @@ namespace gui::markup
 		}
 
 		void ConfigureResources(Control &control, const XmlNode &node,
-								const ResourceMap &inheritedStatics, const ResourceMap &extraResources,
-								const std::wstring &source);
-		ResourceSet ScopeFor(const Control &control, const ResourceSet &inherited);
+								const ResourceMap &extraResources, const std::wstring &source);
 
-		std::shared_ptr<Control> Inflate(const XmlNode &node, const ResourceSet &resources,
+		std::shared_ptr<Control> Inflate(const XmlNode &node,
 										 std::unordered_map<std::wstring, Control *> &names,
-										 const std::wstring &source,
+										 const std::wstring &source, Control *parent = nullptr,
 										 const ResourceMap &extraResources = {})
 		{
 			const rttr::type elementType = FindElementType(node.name);
@@ -458,9 +418,19 @@ namespace gui::markup
 				throw MarkupError(Where(source, node.line) + L"元素 '" + node.name + L"' 实例化失败");
 			}
 
-			// 资源必须先于属性解析：控件可以引用自己或任一祖先声明的资源。
-			ConfigureResources(*control, node, resources.statics, extraResources, source);
-			const ResourceSet scoped = ScopeFor(*control, resources);
+			const std::vector<const XmlNode *> children = LayoutChildren(node);
+
+			// 先由容器接收并持有子控件，再解析本控件资源与属性；资源引用沿 Parent() 向上查找。
+			if (parent)
+			{
+				auto *container = dynamic_cast<ContentControl *>(parent);
+				if (!container || !container->TryAddChild(control))
+				{
+					throw MarkupError(Where(source, node.line)
+						+ L"父元素不支持子元素，或超出内容数量限制（单内容容器只允许一个内容子元素）");
+				}
+			}
+			ConfigureResources(*control, node, extraResources, source);
 
 			for (const auto &[attrName, attrValue] : node.attrs)
 			{
@@ -470,42 +440,19 @@ namespace gui::markup
 					names[attrValue] = control.get();
 					continue;
 				}
-				ApplyAttribute(*control, elementType, attrName, attrValue,
-							   scoped, source, node.line);
+				ApplyAttribute(*control, elementType, attrName, attrValue, source, node.line);
 			}
 
 			const std::wstring text = Trim(node.text);
 			if (!text.empty())
 			{
-				ApplyAttribute(*control, elementType, L"Text", text,
-							   scoped, source, node.line);
+				ApplyAttribute(*control, elementType, L"Text", text, source, node.line);
 			}
 
-			const std::vector<const XmlNode *> children = LayoutChildren(node);
-			if (!children.empty())
+			for (const XmlNode *child : children)
 			{
-				if (auto *panel = dynamic_cast<Panel *>(control.get()))
-				{
-					for (const XmlNode *child : children)
-					{
-						panel->AddChild(Inflate(*child, scoped, names, source));
-					}
-				}
-				else if (auto *card = dynamic_cast<Card *>(control.get()))
-				{
-					if (children.size() > 1)
-					{
-						throw MarkupError(Where(source, node.line) + L"Card 只允许一个内容子元素");
-					}
-					card->Content(Inflate(*children.front(), scoped, names, source));
-				}
-				else
-				{
-					throw MarkupError(Where(source, node.line)
-									  + L"元素 '" + node.name + L"' 不支持子元素");
-				}
+				(void)Inflate(*child, names, source, control.get());
 			}
-
 			return control;
 		}
 
@@ -703,18 +650,27 @@ namespace gui::markup
 		/// 校验节点树：元素名、属性名与资源声明都必须认识。
 		/// 根节点必须直接是布局控件，资源声明只能位于控件内部。
 		XmlNode ValidateLayoutRoot(XmlNode root, const std::wstring &sourceName);
-		void ParseResourceDeclarations(const XmlNode &node, ResourceMap &resources,
-			ThemeDictionaryMap &themes, const std::wstring &sourceName,
-			const ResourceMap &inheritedStatics, const ResourceMap &extraResources);
+		void ParseLocalResources(const XmlNode &node, ResourceMap &resources,
+			const std::wstring &sourceName, const ResourceMap &extraResources);
+		void ParseThemeDictionaries(const XmlNode &node, ThemeDictionaryMap &themes,
+			const std::wstring &sourceName, const StaticResourceLookup &resolveStatic);
 
 		void ValidateNode(const XmlNode &node, const std::wstring &source,
 			const ResourceMap &inheritedStatics, const ResourceMap &extraResources = {})
 		{
 			ResourceMap resources;
-			ThemeDictionaryMap themes;
-			ParseResourceDeclarations(node, resources, themes, source, inheritedStatics, extraResources);
+			ParseLocalResources(node, resources, source, extraResources);
 			ResourceMap scopedStatics = inheritedStatics;
 			for (const auto &[name, value] : resources) scopedStatics[name] = value;
+			const StaticResourceLookup resolveStatic = [&scopedStatics](const std::wstring &key)
+				-> std::optional<ResourceValue>
+			{
+				const auto it = scopedStatics.find(key);
+				if (it == scopedStatics.end()) return std::nullopt;
+				return it->second;
+			};
+			ThemeDictionaryMap themes;
+			ParseThemeDictionaries(node, themes, source, resolveStatic);
 
 			const rttr::type elementType = FindElementType(node.name);
 			if (!elementType.is_valid())
@@ -747,8 +703,8 @@ namespace gui::markup
 		/// 表示没有基线，此时刷新元素里写到的全部内容。
 		/// 文件里新增的元素不补建（只计数），根元素类型对不上时返回 false。
 		bool Reconcile(Control &live, const XmlNode &node, const XmlNode *previous,
-					   const ResourceSet &resources, const std::wstring &source,
-					   ReloadReport &report, const ResourceMap &extraResources = {})
+					   const std::wstring &source, ReloadReport &report,
+					   const ResourceMap &extraResources = {})
 		{
 			const rttr::type elementType = FindElementType(node.name);
 			if (!elementType.is_valid() || typeid(live) != ElementTypeInfo(node.name))
@@ -756,11 +712,9 @@ namespace gui::markup
 				return false;
 			}
 
-			ResourceSet scoped = resources;
 			try
 			{
-				ConfigureResources(live, node, resources.statics, extraResources, source);
-				scoped = ScopeFor(live, resources);
+				ConfigureResources(live, node, extraResources, source);
 				for (const auto &[attrName, attrValue] : node.attrs)
 				{
 					// Name 同时写进 Control::Name（调试窗口与后续对账都靠它）
@@ -777,7 +731,7 @@ namespace gui::markup
 					{
 						continue;
 					}
-					ApplyAttribute(live, elementType, attrName, attrValue, scoped, source, node.line);
+					ApplyAttribute(live, elementType, attrName, attrValue, source, node.line);
 				}
 				// 文件里删掉的属性：恢复默认值 —— 属性怎么改（改值 / 新增 / 删除）都算数
 				if (previous)
@@ -808,7 +762,7 @@ namespace gui::markup
 					|| (previous ? Trim(previous->text) != text : !text.empty());
 				if (textChanged)
 				{
-					ApplyAttribute(live, elementType, L"Text", text, scoped, source, node.line);
+					ApplyAttribute(live, elementType, L"Text", text, source, node.line);
 				}
 			}
 			catch (const MarkupError &e)
@@ -828,59 +782,40 @@ namespace gui::markup
 
 			try
 			{
-				if (auto *panel = dynamic_cast<Panel *>(&live))
+				auto *container = dynamic_cast<ContentControl *>(&live);
+				if (!container)
 				{
-					for (size_t i = 0; i < children.size(); ++i)
+					throw MarkupError(Where(source, node.line)
+						+ L"元素 '" + node.name + L"' 不支持子元素");
+				}
+				for (size_t i = 0; i < children.size(); ++i)
+				{
+					const XmlNode &childNode = *children[i];
+					const XmlNode *prevChild =
+						previous ? FindPreviousNode(*previous, childNode, i) : nullptr;
+					// 每轮重新取快照，避免递归处理重建 Children() 缓存后继续使用旧视图。
+					const auto liveChildren = container->Children();
+					const std::vector<Control *> snapshot(liveChildren.begin(), liveChildren.end());
+					Control *matched = FindMatchingChild(snapshot, childNode, i);
+					if (!matched)
 					{
-						const XmlNode &childNode = *children[i];
-						const XmlNode *prevChild =
-							previous ? FindPreviousNode(*previous, childNode, i) : nullptr;
-						// 每轮重新取快照：AddChild 会重建 Children() 的视图缓存，
-						// 之前拿到的 span 随之失效（后面按下标读会读到悬垂指针）
-						const auto liveChildren = panel->Children();
-						const std::vector<Control *> snapshot(liveChildren.begin(), liveChildren.end());
-						Control *matched = FindMatchingChild(snapshot, childNode, i);
-						if (!matched)
+						// 直接子节点里没有：按 Name 递归找（元素可能被代码挪到了别的父级）
+						for (const auto &[attrName, attrValue] : childNode.attrs)
 						{
-							// 直接子节点里没有：按 Name 递归找（元素可能被代码挪到了别的父级）
-							for (const auto &[attrName, attrValue] : childNode.attrs)
+							if (attrName == L"Name")
 							{
-								if (attrName == L"Name")
-								{
-									matched = FindByNameDeep(live, attrValue, ElementTypeInfo(childNode.name));
-									break;
-								}
+								matched = FindByNameDeep(live, attrValue, ElementTypeInfo(childNode.name));
+								break;
 							}
 						}
-						if (matched)
-						{
-							Reconcile(*matched, childNode, prevChild, scoped, source, report);
-							continue;
-						}
-						// 新元素不补建：控件与事件绑定都在代码里，凭空插一份只会有画面没有行为
-						++report.skipped;
 					}
-				}
-				else if (auto *card = dynamic_cast<Card *>(&live))
-				{
-					if (children.size() == 1)
+					if (matched)
 					{
-						const XmlNode &childNode = *children.front();
-						const XmlNode *prevChild =
-							previous ? FindPreviousNode(*previous, childNode, 0) : nullptr;
-						if (Control *content = card->Content())
-						{
-							Reconcile(*content, childNode, prevChild, scoped, source, report);
-						}
-						else
-						{
-							++report.skipped;
-						}
+						Reconcile(*matched, childNode, prevChild, source, report);
+						continue;
 					}
-					else
-					{
-						throw MarkupError(Where(source, node.line) + L"Card 只允许一个内容子元素");
-					}
+					// 新元素不补建：控件与事件绑定都在代码里，凭空插一份只会有画面没有行为
+					++report.skipped;
 				}
 			}
 			catch (const MarkupError &e)
@@ -922,16 +857,8 @@ namespace gui::markup
 				return;
 			}
 
-			auto &appResources = ThemeResources::Instance();
-			ResourceSet resources;
-			resources.statics = appResources.StaticResources();
-			resources.themes = FluentResources();
-			for (const auto &[name, value] : appResources.CurrentThemeResources())
-			{
-				resources.themes[name] = value;
-			}
 			const XmlNode *previous = tracked.hasBaseline ? &tracked.previous : nullptr;
-			if (!Reconcile(*root, node, previous, resources, tracked.path, report, tracked.resources))
+			if (!Reconcile(*root, node, previous, tracked.path, report, tracked.resources))
 			{
 				if (report.error.empty())
 				{
@@ -998,20 +925,17 @@ namespace gui::markup
 
 		/// 控件标记沿用共享资源解析，失败时转换为带位置标记的 MarkupError。
 		void ParseResourceItems(const XmlNode &parent, ResourceMap &out, const std::wstring &sourceName,
-			const ResourceMap *staticResources = nullptr)
+			const StaticResourceLookup &resolveStatic = {})
 		{
 			std::wstring error;
-			if (!ParseResourceValues(parent, out, sourceName, error, staticResources))
+			if (!ParseResourceValues(parent, out, sourceName, error, resolveStatic))
 			{
 				throw MarkupError(error);
 			}
 		}
 
-		/// 先建立当前控件的静态作用域，再解析主题字典里的 StaticResource 标签。
-		/// staticScope 与属性 {StaticResource} 使用同一条自身 → 祖先 → Fluent 查找链。
-		void ParseResourceDeclarations(const XmlNode &node, ResourceMap &resources,
-			ThemeDictionaryMap &themes, const std::wstring &sourceName,
-			const ResourceMap &inheritedStatics, const ResourceMap &extraResources)
+		void ParseLocalResources(const XmlNode &node, ResourceMap &resources,
+			const std::wstring &sourceName, const ResourceMap &extraResources)
 		{
 			for (const XmlNode &child : node.children)
 			{
@@ -1020,11 +944,13 @@ namespace gui::markup
 					ParseResourceItems(child, resources, sourceName);
 				}
 			}
-			// 调用方额外资源覆盖根控件同名静态资源；子控件仍可局部遮蔽它们。
+			// 调用方额外资源只写入根控件；子控件通过 Parent() 查找并可局部遮蔽。
 			for (const auto &[name, value] : extraResources) resources[name] = value;
+		}
 
-			ResourceMap staticScope = inheritedStatics;
-			for (const auto &[name, value] : resources) staticScope[name] = value;
+		void ParseThemeDictionaries(const XmlNode &node, ThemeDictionaryMap &themes,
+			const std::wstring &sourceName, const StaticResourceLookup &resolveStatic)
+		{
 			for (const XmlNode &child : node.children)
 			{
 				if (child.name != L"ThemeDictionaries") continue;
@@ -1041,42 +967,24 @@ namespace gui::markup
 						throw MarkupError(Where(sourceName, dict.line)
 							+ L"<Dictionary> 的 Theme 必须是非空主题名");
 					}
-					ParseResourceItems(dict, themes[theme], sourceName, &staticScope);
+					ParseResourceItems(dict, themes[theme], sourceName, resolveStatic);
 				}
 			}
 		}
 
 		void ConfigureResources(Control &control, const XmlNode &node,
-								const ResourceMap &inheritedStatics, const ResourceMap &extraResources,
-								const std::wstring &source)
+								const ResourceMap &extraResources, const std::wstring &source)
 		{
 			ResourceMap resources;
-			ThemeDictionaryMap themes;
-			ParseResourceDeclarations(node, resources, themes, source, inheritedStatics, extraResources);
+			ParseLocalResources(node, resources, source, extraResources);
 			control.Resources(std::move(resources));
-			control.ThemeDictionaries(std::move(themes));
-		}
-
-		/// 当前解析作用域只用于首次求值；动态绑定仍保存完整字典并沿 Parent() 重查。
-		ResourceSet ScopeFor(const Control &control, const ResourceSet &inherited)
-		{
-			ResourceSet scoped = inherited;
-			for (const auto &[name, value] : control.Resources())
+			const StaticResourceLookup resolveStatic = [&control](const std::wstring &key)
 			{
-				scoped.statics[name] = value;
-			}
-			const auto overlay = [&](const std::wstring &theme)
-			{
-				const auto dict = control.ThemeDictionaries().find(theme);
-				if (dict == control.ThemeDictionaries().end()) return;
-				for (const auto &[name, value] : dict->second)
-				{
-					scoped.themes[name] = value;
-				}
+				return control.FindStaticResource(key);
 			};
-			overlay(L"Default");
-			overlay(ThemeResources::Instance().CurrentThemeKey());
-			return scoped;
+			ThemeDictionaryMap themes;
+			ParseThemeDictionaries(node, themes, source, resolveStatic);
+			control.ThemeDictionaries(std::move(themes));
 		}
 
 		/// 根节点必须直接是布局控件；资源声明只能位于控件内部。
@@ -1103,18 +1011,10 @@ namespace gui::markup
 			}
 
 			parsed = ValidateLayoutRoot(std::move(parsed), sourceName);
-			auto &appResources = ThemeResources::Instance();
-			ResourceSet resources;
-			resources.statics = appResources.StaticResources();
-			resources.themes = FluentResources();
-			for (const auto &[name, value] : appResources.CurrentThemeResources())
-			{
-				resources.themes[name] = value;
-			}
 
 			std::unordered_map<std::wstring, Control *> names;
 			Document document;
-			document.root = Inflate(parsed, resources, names, sourceName, extraResources);
+			document.root = Inflate(parsed, names, sourceName, nullptr, extraResources);
 			document.names = std::move(names);
 			return document;
 		}
@@ -1154,7 +1054,7 @@ namespace gui::markup
 
 	bool ParseResourceValues(const XmlNode &parent, ResourceMap &out,
 							 const std::wstring &sourceName, std::wstring &error,
-							 const ResourceMap *staticResources)
+							 const StaticResourceLookup &resolveStatic)
 	{
 		error.clear();
 		for (const XmlNode &item : parent.children)
@@ -1163,7 +1063,7 @@ namespace gui::markup
 			std::wstring resourceKey;
 			for (const auto &[name, value] : item.attrs)
 			{
-				if (name == L"Key" || name == L"x:Key") key = value;
+				if (name == L"Key") key = value;
 				else if (name == L"ResourceKey") resourceKey = value;
 			}
 			const std::wstring at = sourceName + L":" + std::to_wstring(item.line);
@@ -1175,20 +1075,20 @@ namespace gui::markup
 					error = at + L"：<StaticResource> 缺少 ResourceKey";
 					return false;
 				}
-				if (!staticResources)
+				if (!resolveStatic)
 				{
 					error = at + L"：<StaticResource> 标签只能用于 <Dictionary>，引用同级 <Resources>";
 					return false;
 				}
-				const auto found = staticResources->find(resourceKey);
-				if (found == staticResources->end())
+				auto found = resolveStatic(resourceKey);
+				if (!found)
 				{
 					error = at + L"：静态资源 '" + resourceKey
 						+ L"' 不存在于当前作用域（自身、祖先或 Fluent 全局 <Resources>）";
 					return false;
 				}
 				if (key.empty()) key = resourceKey;
-				out[key] = found->second;
+				out[key] = std::move(*found);
 				continue;
 			}
 			if (key.empty())

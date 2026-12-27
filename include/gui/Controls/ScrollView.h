@@ -32,6 +32,7 @@ namespace gui
         /// 设置唯一的内容子元素（旧内容会被移除）
         void Content(std::shared_ptr<Control> content);
         std::shared_ptr<Control> Content() const noexcept;
+        bool TryAddChild(std::shared_ptr<Control> child) override;
 
         //==================== 滚动方向 / 滚动条 ====================
 

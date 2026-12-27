@@ -22,6 +22,11 @@ namespace gui
     public:
         ~ContentControl() override;
 
+        /// 接收并持有 child。多子容器可重复添加；单内容容器已有内容时返回 false。
+        /// 具体容器负责保存 shared_ptr，并通过 LinkChild 建立逻辑与视觉父子关系。
+        /// 默认拒绝：TreeView 等内部管理子结构的容器不开放任意标记子元素。
+        virtual bool TryAddChild(std::shared_ptr<Control>) { return false; }
+
         /// 是否裁剪超出容器边界的子元素，默认 true；纯视觉属性，不影响布局。
         static const DependencyProperty& ClipToBoundsProperty();
         void ClipToBounds(bool value);

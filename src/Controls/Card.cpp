@@ -60,6 +60,13 @@ namespace gui
         InvalidateLayout();
     }
 
+    bool Card::TryAddChild(std::shared_ptr<Control> child)
+    {
+        if (!child || m_content) return false;
+        Content(std::move(child));
+        return true;
+    }
+
     void Card::AttachContentVisual()
     {
         if (!m_content)

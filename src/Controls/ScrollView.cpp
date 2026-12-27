@@ -115,6 +115,13 @@ namespace gui
 		InvalidateLayout();
 	}
 
+	bool ScrollView::TryAddChild(std::shared_ptr<Control> child)
+	{
+		if (!child || m_content) return false;
+		Content(std::move(child));
+		return true;
+	}
+
 	std::shared_ptr<Control> ScrollView::Content() const noexcept
 	{
 		return m_content;

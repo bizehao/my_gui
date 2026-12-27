@@ -8,7 +8,9 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace gui
 {
@@ -66,10 +68,8 @@ namespace gui
 
         struct MetricSlot
         {
-            fluent::FluentMetricKind kind;
-            void *value;
-            float lengthDefault = 0.0f;     ///< 首次登记时的编译期初值
-            Thickness thicknessDefault{};   ///< 首次登记时的编译期初值
+            std::variant<float *, Thickness *> target;
+            std::variant<float, Thickness> defaultValue; ///< 首次登记时的编译期初值
         };
 
         /// 尺寸令牌名 → 槽位。启动时建一次，同时记下编译期初值供重置
@@ -78,19 +78,13 @@ namespace gui
             static const std::unordered_map<std::wstring, MetricSlot> registry = []
             {
                 std::unordered_map<std::wstring, MetricSlot> map;
-                for (const auto &entry : fluent::FluentMetricTable())
+                const auto add = [&map](const wchar_t *name, auto &value)
                 {
-                    MetricSlot slot{ entry.kind, entry.value, 0.0f, Thickness{} };
-                    if (entry.kind == fluent::FluentMetricKind::Length)
-                    {
-                        slot.lengthDefault = *static_cast<float *>(entry.value);
-                    }
-                    else
-                    {
-                        slot.thicknessDefault = *static_cast<Thickness *>(entry.value);
-                    }
-                    map.emplace(std::wstring{ entry.name }, slot);
-                }
+                    map.emplace(std::wstring{ name }, MetricSlot{ &value, value });
+                };
+        #define GUI_FLUENT_METRIC_SLOT(name) add(L## #name, fluent::name);
+                GUI_FLUENT_METRIC_LIST(GUI_FLUENT_METRIC_SLOT)
+        #undef GUI_FLUENT_METRIC_SLOT
                 return map;
             }();
             return registry;
@@ -105,14 +99,11 @@ namespace gui
             for (const auto &[name, slot] : MetricRegistry())
             {
                 (void)name;
-                if (slot.kind == fluent::FluentMetricKind::Length)
+                std::visit([&slot](const auto &value)
                 {
-                    *static_cast<float *>(slot.value) = slot.lengthDefault;
-                }
-                else
-                {
-                    *static_cast<Thickness *>(slot.value) = slot.thicknessDefault;
-                }
+                    using T = std::remove_cvref_t<decltype(value)>;
+                    *std::get<T *>(slot.target) = value;
+                }, slot.defaultValue);
             }
             SyncDerivedMetrics();
         }
@@ -124,7 +115,17 @@ namespace gui
         {
             ResourceMap parsed;
             std::wstring error;
-            if (!markup::ParseResourceValues(parent, parsed, source, error, staticResources))
+            markup::StaticResourceLookup resolveStatic;
+            if (staticResources)
+            {
+                resolveStatic = [staticResources](const std::wstring &key) -> std::optional<ResourceValue>
+                {
+                    const auto it = staticResources->find(key);
+                    if (it == staticResources->end()) return std::nullopt;
+                    return it->second;
+                };
+            }
+            if (!markup::ParseResourceValues(parent, parsed, source, error, resolveStatic))
             {
                 Warn(error);
                 return false;
@@ -139,9 +140,11 @@ namespace gui
                 }
                 else if (const auto metric = MetricRegistry().find(key); metric != MetricRegistry().end())
                 {
-                    valid = metric->second.kind == fluent::FluentMetricKind::Length
-                        ? std::holds_alternative<float>(value)
-                        : std::holds_alternative<Thickness>(value);
+                    valid = std::visit([&value](const auto &defaultValue)
+                    {
+                        using T = std::remove_cvref_t<decltype(defaultValue)>;
+                        return std::holds_alternative<T>(value);
+                    }, metric->second.defaultValue);
                 }
                 if (!valid)
                 {
@@ -198,33 +201,16 @@ namespace gui
 
             const auto metric = MetricRegistry().find(key);
             if (metric == MetricRegistry().end()) continue;
-            if (metric->second.kind == fluent::FluentMetricKind::Length)
+            std::visit([&value](auto *target)
             {
-                if (const auto *number = std::get_if<float>(&value))
+                using T = std::remove_cvref_t<decltype(*target)>;
+                if (const auto *newValue = std::get_if<T>(&value))
                 {
-                    *static_cast<float *>(metric->second.value) = *number;
+                    *target = *newValue;
                 }
-            }
-            else if (const auto *thickness = std::get_if<Thickness>(&value))
-            {
-                *static_cast<Thickness *>(metric->second.value) = *thickness;
-            }
+            }, metric->second.target);
         }
         SyncDerivedMetrics();
-    }
-
-    ResourceMap ThemeResources::CurrentThemeResources() const
-    {
-        ResourceMap values;
-        const auto overlay = [&](const std::wstring &theme)
-        {
-            const auto it = m_themes.find(theme);
-            if (it == m_themes.end()) return;
-            for (const auto &[key, value] : it->second) values[key] = value;
-        };
-        overlay(L"Default");
-        overlay(m_currentThemeKey);
-        return values;
     }
 
     std::optional<ResourceValue> ThemeResources::FindThemeResource(const std::wstring &key) const
@@ -241,11 +227,6 @@ namespace gui
         return find(L"Default");
     }
 
-    void ThemeResources::Apply(ThemeMode mode)
-    {
-        Apply(mode == ThemeMode::Dark ? L"Dark" : L"Light");
-    }
-
     void ThemeResources::Apply(std::wstring themeName)
     {
         if (themeName.empty())
@@ -254,7 +235,6 @@ namespace gui
             return;
         }
         m_currentThemeKey = std::move(themeName);
-        m_current = m_currentThemeKey == L"Dark" ? ThemeMode::Dark : ThemeMode::Light;
 
         // 1. 回到编译期初值（Fluent 浅色）：XML 缺键时自然保留这份默认值
     #define GUI_FLUENT_COLOR_RESET_DEFAULT(name, a, r, g, b) \
@@ -275,7 +255,7 @@ namespace gui
         }
 
         // 3. 广播：控件用 CurrentThemeKey() 查找自己的命名资源字典
-        m_themeChanged(m_current);
+        m_themeChanged(m_currentThemeKey);
     }
 
     bool ThemeResources::LoadFromFile(const std::filesystem::path &path)
@@ -400,7 +380,7 @@ namespace gui
         LoadFromFile(m_hotReloadPath);
     }
 
-    winrt::event_token ThemeResources::ThemeChanged(winrt::delegate<ThemeMode> handler)
+    winrt::event_token ThemeResources::ThemeChanged(winrt::delegate<const std::wstring &> handler)
     {
         return m_themeChanged.add(std::move(handler));
     }
@@ -414,12 +394,12 @@ namespace gui
     {
         void SetDark(bool dark)
         {
-            ThemeResources::Instance().Apply(dark ? ThemeMode::Dark : ThemeMode::Light);
+            ThemeResources::Instance().Apply(dark ? L"Dark" : L"Light");
         }
 
         bool IsDark()
         {
-            return ThemeResources::Instance().Current() == ThemeMode::Dark;
+            return ThemeResources::Instance().CurrentThemeKey() == L"Dark";
         }
     } // namespace theme
 } // namespace gui

@@ -216,9 +216,9 @@ namespace gui
 
         /// 主题变更通知：对内容根面板与覆盖层面板各做一次 VisitTree，
         /// 每个控件调用 OnThemeChanged()；同时同步窗口层的 DWM 标题栏与根视觉底色。
-        void OnThemeChanged(ThemeMode mode);
+        void OnThemeChanged(const std::wstring &themeName);
         /// 窗口层外观跟随主题（标题栏明暗 / 标题栏颜色 / 非 Acrylic 时的根视觉底色）
-        void ApplyWindowTheme(ThemeMode mode);
+        void ApplyWindowTheme(const std::wstring &themeName);
         winrt::event_token m_themeChangedToken{};
 
         Control *m_toolTipTarget = nullptr;

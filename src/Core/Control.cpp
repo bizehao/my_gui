@@ -428,11 +428,10 @@ namespace gui
 		for (const fluent::FluentMetricEntry& entry : fluent::FluentMetricTable())
 		{
 			if (key != entry.name) continue;
-			if (entry.kind == fluent::FluentMetricKind::Length)
+			return std::visit([](const auto& value) -> ResourceValue
 			{
-				return ResourceValue{ *static_cast<float*>(entry.value) };
-			}
-			return ResourceValue{ *static_cast<Thickness*>(entry.value) };
+				return ResourceValue{ value };
+			}, entry.value);
 		}
 		return std::nullopt;
 	}
@@ -503,7 +502,7 @@ namespace gui
 	void Control::EnsureThemeBindingSubscription()
 	{
 		if (m_themeBindingSubscribed) return;
-		m_themeBindingToken = ThemeResources::Instance().ThemeChanged([this](ThemeMode)
+		m_themeBindingToken = ThemeResources::Instance().ThemeChanged([this](const std::wstring&)
 		{
 			// 已挂载树由 CompositionHost 逐控件通知，避免同一次切换重复应用。
 			if (!IsAttached()) OnThemeChanged();
