@@ -4,6 +4,38 @@
 
 目标是「WinUI 的观感与开发体验，原生 C++ 的体积与掌控力」——不引入托管运行时，也没有自己的脚本层或中间语言。
 
+## 效果图
+
+### 控件总览 · GalleryExample
+
+左侧按控件切换，右侧实时渲染该控件的演示。
+
+![控件总览](docs/images/gallery.png)
+
+### 深海观测台 · HadalExample
+
+声呐极坐标图、水听器曲线与虚拟化记录列表全部由 Direct2D 自绘，数据为本地模拟。
+
+![深海观测台](docs/images/hadal.png)
+
+### 音乐与频谱 · MusicPlayerExample
+
+WASAPI 回环采集 + FFT，20 种 2D/3D 频谱样式，右侧是虚拟化音乐库。
+
+![音乐与频谱](docs/images/musicplayer.png)
+
+### HLSL 实时预览 · D3DViewExample
+
+左侧 D3D11 画面由右侧编辑的像素着色器直出，停止输入即自动编译。
+
+![HLSL 实时预览](docs/images/d3dview.png)
+
+### 最小 XML 界面 · ButtonXmlExample
+
+一个 XML 文件描述的界面：主题切换、图片（含 SVG）、可拖动分栏。
+
+![最小 XML 界面](docs/images/buttonxml.png)
+
 ## 为什么用它
 
 | 优势 | 说明 |

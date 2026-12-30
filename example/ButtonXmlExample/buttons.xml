@@ -6,7 +6,8 @@
 
 <!-- 最小 XML 布局：一个标题 + 三个按钮 -->
 <!--  -->
-<Panel Name="Root" FlexDirection="Column" RowGap="20" Padding="24"
+<!-- FlexGrow="1"：窗口 RootPanel 是父容器，根节点不撑开的话只按内容高度布局，底部会留白 -->
+<Panel Name="Root" FlexDirection="Column" RowGap="20" Padding="24" FlexGrow="1"
 	   Background="{ThemeResource SolidBackgroundFillColorBase}">
 	<Resources>
 		<Color Key="ButtonBorderTint">#33808080</Color>
