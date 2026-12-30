@@ -182,7 +182,11 @@ namespace gui::ui
 		D& Background(gui::Color c) { return Background(c, gui::PseudoClass::None); }
 		D& Background(gui::Color c, gui::PseudoClass state)
 		{
-			get_self().self->Background(state, c);
+			const auto &control = get_self().self;
+			if (gui::PseudoClassContains(state, gui::PseudoClass::Disabled)) control->BackgroundDisabled(c);
+			else if (gui::PseudoClassContains(state, gui::PseudoClass::Pressed)) control->BackgroundPressed(c);
+			else if (gui::PseudoClassContains(state, gui::PseudoClass::PointerOver)) control->BackgroundPointerOver(c);
+			else control->Background(c);
 			return get_self();
 		}
 		D& Background(std::wstring_view hex) { return Background(gui::Colors::FromHex(std::wstring(hex))); }
@@ -193,7 +197,11 @@ namespace gui::ui
 		D& BorderColor(gui::Color c) { return BorderColor(c, gui::PseudoClass::None); }
 		D& BorderColor(gui::Color c, gui::PseudoClass state)
 		{
-			get_self().self->BorderColor(state, c);
+			const auto &control = get_self().self;
+			if (gui::PseudoClassContains(state, gui::PseudoClass::Disabled)) control->BorderColorDisabled(c);
+			else if (gui::PseudoClassContains(state, gui::PseudoClass::Pressed)) control->BorderColorPressed(c);
+			else if (gui::PseudoClassContains(state, gui::PseudoClass::PointerOver)) control->BorderColorPointerOver(c);
+			else control->BorderColor(c);
 			return get_self();
 		}
 		D& BorderColor(std::wstring_view hex) { return BorderColor(gui::Colors::FromHex(std::wstring(hex))); }
@@ -211,7 +219,11 @@ namespace gui::ui
 		D& Opacity(float o) { return Opacity(o, gui::PseudoClass::None); }
 		D& Opacity(float o, gui::PseudoClass state)
 		{
-			get_self().self->Opacity(state, o);
+			const auto &control = get_self().self;
+			if (gui::PseudoClassContains(state, gui::PseudoClass::Disabled)) control->OpacityDisabled(o);
+			else if (gui::PseudoClassContains(state, gui::PseudoClass::Pressed)) control->OpacityPressed(o);
+			else if (gui::PseudoClassContains(state, gui::PseudoClass::PointerOver)) control->OpacityPointerOver(o);
+			else control->Opacity(o);
 			return get_self();
 		}
 		D& Visible(bool v) { get_self().self->Visibility(v ? gui::Visibility::Visible : gui::Visibility::Collapsed); return get_self(); }

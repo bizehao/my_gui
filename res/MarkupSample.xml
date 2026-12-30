@@ -4,15 +4,15 @@
        Padding="16,12" CornerRadius="12"
        Background="{ThemeResource ControlFillColorDefault}">
   <TextBlock Name="Title" FontSize="20" FontWeight="SemiBold"
-             Foreground="{ThemeResource TextFillColorPrimary}">音乐库</TextBlock>
+             Foreground="{ThemeResource TextFillColorPrimary}" Text="音乐库"/>
   <TextBox Name="SearchBox" FontSize="13" Placeholder="搜索歌曲或文件夹  Ctrl+F"
            CaretColor="#C0ACFF"
            PlaceholderColor="{ThemeResource TextFillColorSecondary}"/>
   <Card Name="ResultCard" CornerRadius="10">
     <Panel Name="ResultList" FlexDirection="Column" RowGap="8">
       <TextBlock Name="EmptyHint"
-                 Foreground="{ThemeResource TextFillColorTertiary}">暂无内容</TextBlock>
-      <Button Name="Reload" Background="{ThemeResource ControlFillColorSecondary}">重新扫描</Button>
+                 Foreground="{ThemeResource TextFillColorTertiary}" Text="暂无内容"/>
+      <Button Name="Reload" Background="{ThemeResource ControlFillColorSecondary}" Text="重新扫描"/>
     </Panel>
   </Card>
 </Panel>

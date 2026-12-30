@@ -42,7 +42,7 @@ namespace gui
         SetDefaultValue(ForegroundProperty(), fluent::SwitchTextFill);
     }
 
-    void Switch::Text(const std::wstring& value) { SetValue(TextProperty(), value); }
+    void Switch::Text(std::wstring value) { SetValue(TextProperty(), value); }
 
 
     winrt::event_token Switch::CheckedChanged(winrt::delegate<bool> callback)

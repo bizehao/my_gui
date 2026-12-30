@@ -20,6 +20,9 @@ namespace gui
     /// 注意：主方向尺寸由本控件接管，请勿再给 Pane1 设置同方向的固定尺寸。
     class SplitContainer final : public ContentControl
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(ContentControl)
+
     public:
         SplitContainer();
         ~SplitContainer() override;
@@ -58,6 +61,10 @@ namespace gui
         float MinPane2Length() const noexcept { return m_minPane2Length; }
 
         //==================== 容器 ====================
+
+        /// 按顺序接收两个子元素：第一个进 Pane1，第二个进 Pane2；
+        /// 两栏都已占满（或同一个控件重复添加）时返回 false。
+        bool TryAddChild(std::shared_ptr<Control> child) override;
 
         /// 分隔条区域优先命中本控件，其余交给两个面板
         Control *HitTest(Point pointInRoot) override;

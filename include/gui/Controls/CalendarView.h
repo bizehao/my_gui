@@ -20,6 +20,9 @@ namespace gui
     /// 必须在 UI 线程使用。
     class CalendarView : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(Control)
+
     public:
         static const DependencyProperty& SelectedDateProperty();
 

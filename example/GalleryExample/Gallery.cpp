@@ -101,8 +101,8 @@ namespace
     void Fill(Control& control, gui::Color background, float radius = 0.0f,
         gui::Color border = gui::fluent::Transparent)
     {
-        control.Background(gui::PseudoClass::None, background);
-        control.BorderColor(gui::PseudoClass::None, border);
+        control.Background(background);
+        control.BorderColor(border);
         control.CornerRadius(radius);
         control.BorderThickness(border.A > 0 ? 1.0f : 0.0f);
     }
@@ -163,10 +163,10 @@ namespace
     /// 输入框外观：跟随主题的控件填充 + 细描边，与卡片区分开又保持同色系
     void InputSkin(Control& control)
     {
-        control.Background(gui::PseudoClass::None, tok::Field());
-        control.BorderColor(gui::PseudoClass::None, tok::FieldStroke());
-        control.Background(gui::PseudoClass::PointerOver, tok::FieldHover());
-        control.BorderColor(gui::PseudoClass::PointerOver, tok::FieldStrokeOver());
+        control.Background(tok::Field());
+        control.BorderColor(tok::FieldStroke());
+        control.BackgroundPointerOver(tok::FieldHover());
+        control.BorderColorPointerOver(tok::FieldStrokeOver());
         control.CornerRadius(8.0f);
         control.BorderThickness(1.0f);
     }
@@ -262,9 +262,9 @@ namespace
         /// 按选中态重设四态样式、文字色与左侧强调条
         void ApplyLook()
         {
-            Background(gui::PseudoClass::None, m_selected ? tok::Hover() : tok::Clear());
-            Background(gui::PseudoClass::PointerOver, m_selected ? tok::Pressed() : tok::Hover());
-            Background(gui::PseudoClass::Pressed, tok::Pressed());
+            Background(m_selected ? tok::Hover() : tok::Clear());
+            BackgroundPointerOver(m_selected ? tok::Pressed() : tok::Hover());
+            BackgroundPressed(tok::Pressed());
 
             m_label->Foreground(m_selected ? tok::AccentText() : tok::TextFaint());
             m_label->FontWeight(m_selected ? FontWeight::SemiBold : FontWeight::Normal);

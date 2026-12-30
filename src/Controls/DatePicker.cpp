@@ -113,13 +113,13 @@ namespace gui
         return GetValue<std::optional<gui::Date>>(DateProperty());
     }
 
-    void DatePicker::PlaceholderText(std::wstring text)
+    void DatePicker::PlaceholderText(const std::wstring &text)
     {
         if (text == m_placeholderText)
         {
             return;
         }
-        m_placeholderText = std::move(text);
+        m_placeholderText = text;
         UpdateText();
         InvalidateMeasure();
         InvalidateRender();
@@ -183,8 +183,8 @@ namespace gui
 
         auto calendar = std::make_shared<CalendarView>();
         // 浮层外观沿用 Flyout 通用资源：浅色底 + 1px 浮层描边 + 8 圆角
-        calendar->Background(PseudoClass::None, fluent::PickerFlyoutBackground);
-        calendar->BorderColor(PseudoClass::None, fluent::PickerFlyoutBorderColor);
+        calendar->Background(fluent::PickerFlyoutBackground);
+        calendar->BorderColor(fluent::PickerFlyoutBorderColor);
         calendar->BorderThickness(fluent::PickerFlyoutBorderThickness);
         calendar->CornerRadius(fluent::CalendarFlyoutCornerRadius);
         calendar->MinDate(m_minDate);

@@ -611,9 +611,12 @@ namespace gui::fluent
         return { ControlFillColorSecondary, ControlStrokeColorDefault, TextFillColorPrimary };
     }
 
+    /// 按下态：对齐 WinUI 的 ButtonForegroundPressed = TextFillColorSecondary。
+    /// 浅色主题下 ControlFillColorTertiary 与悬停态几乎同色（都是高透明度近白色，
+    /// 叠在浅灰页面上只差 1/255），文案变淡是按下反馈的主要来源，不能省。
     inline ButtonColors ButtonPressed()
     {
-        return { ControlFillColorTertiary, ControlStrokeColorDefault, TextFillColorPrimary };
+        return { ControlFillColorTertiary, ControlStrokeColorDefault, TextFillColorSecondary };
     }
 
     inline ButtonColors ButtonDisabled()

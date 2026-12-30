@@ -24,15 +24,6 @@ namespace gui
 	/// 表示“不限”，用于最大尺寸
 	constexpr double PositiveInfinity = std::numeric_limits<double>::infinity();
 
-	/// 资源值写入位置：普通 rttr 属性或 Normal 态样式属性。
-	enum class ThemeResourceTarget
-	{
-		Property,
-		Background,
-		BorderColor,
-		Opacity,
-	};
-
 	/// 控件基类，参考 WinUI3 的 Control。
 	///
 	/// 只描述“一个元素自身”：
@@ -179,12 +170,11 @@ namespace gui
 		std::optional<ResourceValue> FindStaticResource(const std::wstring& key) const;
 		std::optional<ResourceValue> FindThemeResource(const std::wstring& key) const;
 
-		/// 把资源值写入普通属性或 Normal 态样式属性，类型不符返回 false。
-		bool ApplyResourceValue(const std::wstring& property, ThemeResourceTarget target,
-			const ResourceValue& value);
+		/// 按 rttr 属性名把资源值写入控件，类型不符返回 false。
+		bool ApplyResourceValue(const std::wstring& property, const ResourceValue& value);
 
 		/// 登记 / 更新一条 ThemeResource 绑定；初始值由调用方写入，之后主题切换自动重放。
-		void SetThemeBinding(std::wstring property, std::wstring key, ThemeResourceTarget target);
+		void SetThemeBinding(std::wstring property, std::wstring key);
 		void ClearThemeBinding(const std::wstring& property);
 
 		/// 内边距：四边各自 像素 / 百分比（0..100，相对父内容区对应边长）
@@ -286,22 +276,36 @@ namespace gui
 		static const DependencyProperty& OpacityProperty(PseudoClass state);
 
 		/// 写单项本地值：只影响该状态该属性，其余项继续跟随主题。
-		void Background(PseudoClass state, Color value);
-		void BorderColor(PseudoClass state, Color value);
-		void Opacity(PseudoClass state, float value);
+		void Background(Color value);
+		void BackgroundPointerOver(Color value);
+		void BackgroundPressed(Color value);
+		void BackgroundDisabled(Color value);
+
+		void BorderColor(Color value);
+		void BorderColorPointerOver(Color value);
+		void BorderColorPressed(Color value);
+		void BorderColorDisabled(Color value);
+
+		void Opacity(float value);
+		void OpacityPointerOver(float value);
+		void OpacityPressed(float value);
+		void OpacityDisabled(float value);
 
 		/// 读有效值：命中状态有值用该值，否则回落到 Normal，仍无则内置默认。
-		Color Background(PseudoClass state) const;
-		Color BorderColor(PseudoClass state) const;
-		float Opacity(PseudoClass state) const;
+		Color Background() const;
+		Color BackgroundPointerOver() const;
+		Color BackgroundPressed() const;
+		Color BackgroundDisabled() const;
 
-		/// 清除单项本地值，回退到主题默认值
-		void ClearBackground(PseudoClass state);
-		void ClearBorderColor(PseudoClass state);
-		void ClearOpacity(PseudoClass state);
+		Color BorderColor() const;
+		Color BorderColorPointerOver() const;
+		Color BorderColorPressed() const;
+		Color BorderColorDisabled() const;
 
-		/// 清除全部 12 项本地值，整体回退到主题
-		void ClearStyle();
+		float Opacity() const;
+		float OpacityPointerOver() const;
+		float OpacityPressed() const;
+		float OpacityDisabled() const;
 
 		/// 批量设置四态样式：逐项转调 Background / BorderColor / Opacity，
 		/// 只写非空项，未提供（optional 为空）的项继续跟随主题默认值。
@@ -524,7 +528,6 @@ namespace gui
 		{
 			std::wstring property;
 			std::wstring key;
-			ThemeResourceTarget target;
 		};
 
 		/// 重放本控件的 ThemeResource 绑定；未挂载控件由自己的主题订阅触发。

@@ -18,6 +18,8 @@ namespace gui
     /// Button behavior and properties come from Button. This class replaces its visual treatment.
     class GlassButton : public Button, public GlassEffectParticipant
     {
+        RTTR_ENABLE(Button)
+
     public:
         explicit GlassButton(GlassMaterial material = {});
         void Material(GlassMaterial value) { Glass::Set(*this, value); }
@@ -41,6 +43,8 @@ namespace gui
     /// Card behavior, content ownership and shadow properties come from Card.
     class GlassCard : public Card, public GlassEffectParticipant
     {
+        RTTR_ENABLE(Card)
+
     public:
         explicit GlassCard(GlassMaterial material = {});
         void Material(GlassMaterial value) { Glass::Set(*this, value); }
@@ -63,6 +67,8 @@ namespace gui
     /// Slider behavior and value properties come from Slider. Its thumb is rendered by the glass layer.
     class GlassSlider : public Slider, public GlassThumbProvider, public GlassEffectParticipant
     {
+        RTTR_ENABLE(Slider)
+
     public:
         explicit GlassSlider(GlassMaterial material = {});
         void Material(GlassMaterial value) { Glass::Set(*this, value); }
@@ -89,6 +95,8 @@ namespace gui
     /// Switch behavior and state come from Switch. The glass layer renders its thumb.
     class GlassSwitch : public Switch, public GlassThumbProvider, public GlassEffectParticipant
     {
+        RTTR_ENABLE(Switch)
+
     public:
         explicit GlassSwitch(GlassMaterial material = {});
         void Material(GlassMaterial value) { Glass::Set(*this, value); }
@@ -115,6 +123,8 @@ namespace gui
     /// CheckBox behavior, glyph and label come from CheckBox. The background is replaced by the glass layer.
     class GlassCheckBox : public CheckBox, public GlassEffectParticipant
     {
+        RTTR_ENABLE(CheckBox)
+
     public:
         explicit GlassCheckBox(GlassMaterial material = {});
         void Material(GlassMaterial value) { Glass::Set(*this, value); }
@@ -137,6 +147,8 @@ namespace gui
     /// RadioButton behavior, glyph and label come from RadioButton. The background is replaced by the glass layer.
     class GlassRadioButton : public RadioButton, public GlassEffectParticipant
     {
+        RTTR_ENABLE(RadioButton)
+
     public:
         explicit GlassRadioButton(GlassMaterial material = {});
         void Material(GlassMaterial value) { Glass::Set(*this, value); }
@@ -159,6 +171,8 @@ namespace gui
     /// TextBox input behavior comes from TextBox. The background is replaced by the glass layer.
     class GlassTextBox : public TextBox, public GlassEffectParticipant
     {
+        RTTR_ENABLE(TextBox)
+
     public:
         explicit GlassTextBox(GlassMaterial material = {});
         void Material(GlassMaterial value) { Glass::Set(*this, value); }
@@ -181,6 +195,8 @@ namespace gui
     /// Stepper value behavior comes from Stepper. The background is replaced by the glass layer.
     class GlassStepper : public Stepper, public GlassEffectParticipant
     {
+        RTTR_ENABLE(Stepper)
+
     public:
         explicit GlassStepper(GlassMaterial material = {});
         void Material(GlassMaterial value) { Glass::Set(*this, value); }

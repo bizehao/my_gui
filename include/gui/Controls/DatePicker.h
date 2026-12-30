@@ -27,6 +27,9 @@ namespace gui
     /// 必须在 UI 线程使用。
     class DatePicker : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(Control)
+
     public:
         static const DependencyProperty& DateProperty();
 
@@ -42,7 +45,7 @@ namespace gui
         std::optional<gui::Date> Date() const;
 
         /// Date 为空时的占位文本
-        void PlaceholderText(std::wstring text);
+        void PlaceholderText(const std::wstring &text);
         const std::wstring& PlaceholderText() const noexcept { return m_placeholderText; }
 
         /// 可选日期下限（含）；空表示不限制

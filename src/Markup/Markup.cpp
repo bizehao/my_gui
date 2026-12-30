@@ -238,6 +238,10 @@ namespace gui::markup
 			{
 				if (const auto v = ParseFloat(text)) return static_cast<int>(*v);
 			}
+			if (target == rttr::type::get<uint32_t>())
+			{
+				if (const auto v = ParseFloat(text)) return static_cast<uint32_t>(*v);
+			}
 			if (target == rttr::type::get<bool>())
 			{
 				if (text == L"true" || text == L"1") return true;
@@ -314,11 +318,11 @@ namespace gui::markup
 				}
 			}();
 
-			const auto updateBinding = [&](ThemeResourceTarget target)
+			const auto updateBinding = [&]()
 			{
 				if (isResource && isThemeResource)
 				{
-					control.SetThemeBinding(name, resourceKey, target);
+					control.SetThemeBinding(name, resourceKey);
 				}
 				else
 				{
@@ -327,12 +331,12 @@ namespace gui::markup
 				}
 			};
 
-			// 1) rttr 属性：依赖属性与控件专属属性统一按名查找。
+			// rttr 属性：依赖属性与控件专属属性（含四态样式）统一按名查找。
 			if (const rttr::property prop = elementType.get_property(ToUtf8(name)); prop.is_valid())
 			{
 				if (isResource)
 				{
-					if (!control.ApplyResourceValue(name, ThemeResourceTarget::Property, resource))
+					if (!control.ApplyResourceValue(name, resource))
 					{
 						throw MarkupError(Where(source, line) + L"资源值类型与属性目标类型不匹配");
 					}
@@ -345,35 +349,7 @@ namespace gui::markup
 						throw MarkupError(Where(source, line) + L"属性 '" + name + L"' 写入失败");
 					}
 				}
-				updateBinding(ThemeResourceTarget::Property);
-				return;
-			}
-
-			// 2) 样式三件套写入 Normal 态本地值。
-			if (name == L"Background" || name == L"BorderColor" || name == L"Opacity")
-			{
-				const ThemeResourceTarget target = name == L"Background" ? ThemeResourceTarget::Background
-					: name == L"BorderColor" ? ThemeResourceTarget::BorderColor : ThemeResourceTarget::Opacity;
-				if (isResource)
-				{
-					if (!control.ApplyResourceValue(name, target, resource))
-					{
-						throw MarkupError(Where(source, line) + L"资源值类型与属性目标类型不匹配");
-					}
-				}
-				else if (name == L"Opacity")
-				{
-					control.Opacity(PseudoClass::None,
-						ValueToVariant(rttr::type::get<float>(), raw, source, line).get_value<float>());
-				}
-				else
-				{
-					const Color color = ValueToVariant(
-						rttr::type::get<Color>(), raw, source, line).get_value<Color>();
-					if (name == L"BorderColor") control.BorderColor(PseudoClass::None, color);
-					else control.Background(PseudoClass::None, color);
-				}
-				updateBinding(target);
+				updateBinding();
 				return;
 			}
 
@@ -438,15 +414,11 @@ namespace gui::markup
 				{
 					control->Name(attrValue);
 					names[attrValue] = control.get();
-					continue;
 				}
-				ApplyAttribute(*control, elementType, attrName, attrValue, source, node.line);
-			}
-
-			const std::wstring text = Trim(node.text);
-			if (!text.empty())
-			{
-				ApplyAttribute(*control, elementType, L"Text", text, source, node.line);
+				else
+				{
+					ApplyAttribute(*control, elementType, attrName, attrValue, source, node.line);
+				}
 			}
 
 			for (const XmlNode *child : children)
@@ -607,44 +579,22 @@ namespace gui::markup
 			return false;
 		}
 
-		/// 文件里删掉的属性：恢复默认值（默认值从同类型的新控件上读，标记语言不另维护一份）
-		void ResetAttribute(Control &live, const std::wstring &elementName, const rttr::type &elementType,
-							const std::wstring &name, ReloadReport &report)
+		/// 文件里删掉的属性：清掉本地值，回落到主题 / 类型默认值。
+		/// 标记属性都登记了依赖属性（四态样式属性与标记属性同名），
+		/// 借名字查回来直接 ClearValue，不必再造一个同类型探针控件抄默认值。
+		void ResetAttribute(Control &live, const std::wstring &name, ReloadReport &report)
 		{
 			live.ClearThemeBinding(name);
-			if (const rttr::property prop = elementType.get_property(ToUtf8(name)); prop.is_valid())
+			const DependencyProperty *property = DependencyProperty::Find(name, live);
+			if (!property)
 			{
-				const std::shared_ptr<Control> probe = CreateElement(elementName);
-				if (!probe)
+				if (report.error.empty())
 				{
-					return;
-				}
-				Control *instance = &live;
-				if (!prop.set_value(instance, prop.get_value(rttr::instance(*probe))))
-				{
-					if (report.error.empty())
-					{
-						report.error = L"属性 '" + name + L"' 恢复默认值失败";
-					}
+					report.error = L"属性 '" + name + L"' 没有对应的依赖属性，无法恢复默认值";
 				}
 				return;
 			}
-			// 样式三件套不是属性：清掉 normal 态上的本地值，回到控件默认外观
-			if (name == L"Background" || name == L"BorderColor" || name == L"Opacity")
-			{
-				if (name == L"Opacity")
-				{
-					live.ClearOpacity(PseudoClass::None);
-				}
-				else if (name == L"BorderColor")
-				{
-					live.ClearBorderColor(PseudoClass::None);
-				}
-				else
-				{
-					live.ClearBackground(PseudoClass::None);
-				}
-			}
+			live.ClearValue(*property);
 		}
 
 		/// 校验节点树：元素名、属性名与资源声明都必须认识。
@@ -749,20 +699,9 @@ namespace gui::markup
 						}
 						if (!stillInFile)
 						{
-							ResetAttribute(live, node.name, elementType, prevName, report);
+							ResetAttribute(live, prevName, report);
 						}
 					}
-				}
-				// 文本：文件里改了才刷新（改空表示清空）；没有基线时只写非空文本，
-				// 避免把代码在运行时改写的文案清掉
-				const std::wstring text = Trim(node.text);
-				const bool resourceReference = text.find(L"{ThemeResource") != std::wstring::npos
-					|| text.find(L"{StaticResource") != std::wstring::npos;
-				const bool textChanged = resourceReference
-					|| (previous ? Trim(previous->text) != text : !text.empty());
-				if (textChanged)
-				{
-					ApplyAttribute(live, elementType, L"Text", text, source, node.line);
 				}
 			}
 			catch (const MarkupError &e)

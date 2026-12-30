@@ -84,7 +84,7 @@ namespace gui
     // 文案 / 文案样式
     //====================================================================
 
-    void SelectableControl::Text(const std::wstring &value) { SetValue(TextProperty(), value); }
+    void SelectableControl::Text(std::wstring value) { SetValue(TextProperty(), value); }
 
     void SelectableControl::FontSize(float value)
     {
@@ -96,7 +96,7 @@ namespace gui
         SetValue(FontWeightProperty(), value);
     }
 
-    void SelectableControl::FontFamily(const std::wstring &value)
+    void SelectableControl::FontFamily(std::wstring value)
     {
         SetValue(FontFamilyProperty(), value);
     }

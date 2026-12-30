@@ -49,6 +49,26 @@ namespace gui
 	// 面板
 	//====================================================================
 
+	bool SplitContainer::TryAddChild(std::shared_ptr<Control> child)
+	{
+		if (!child)
+		{
+			return false;
+		}
+		// 标记语言按文档顺序喂子元素：第一个进第一栏，第二个进第二栏
+		if (!m_pane1 && child != m_pane2)
+		{
+			Pane1(std::move(child));
+			return true;
+		}
+		if (!m_pane2 && child != m_pane1)
+		{
+			Pane2(std::move(child));
+			return true;
+		}
+		return false;
+	}
+
 	void SplitContainer::Pane1(std::shared_ptr<Control> pane)
 	{
 		if (m_pane1 == pane)

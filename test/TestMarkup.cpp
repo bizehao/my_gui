@@ -126,7 +126,7 @@ int main()
 				  && padding[gui::Edge::Right].Value() == 10.f && padding[gui::Edge::Bottom].Value() == 5.f,
 			  "Padding \"10,5\"");
 		Check(panel->CornerRadius() == 12.f, "CornerRadius");
-		Check(panel->Background(gui::PseudoClass::None) == Colors::FromHex(L"#FFE5E7EB"), "Background hex");
+		Check(panel->Background() == Colors::FromHex(L"#FFE5E7EB"), "Background hex");
 		Check(panel->AlignItems() == FlexAlign::Center, "AlignItems enum");
 		Check(panel->Width().IsAuto(), "Width auto");
 		Check(panel->MaxWidth().IsPercent() && panel->MaxWidth().Value() == 50.f, "MaxWidth 50%");
@@ -143,10 +143,10 @@ int main()
 		const std::wstring xml =
 			L"<Panel FlexDirection=\"Column\" RowGap=\"6\" ColumnGap=\"6\">"
 			L"  <TextBlock Name=\"Title\" FontSize=\"14\" FontWeight=\"SemiBold\""
-			L"    Foreground=\"{ThemeResource TextFillColorPrimary}\">音乐库</TextBlock>"
+			L"    Foreground=\"{ThemeResource TextFillColorPrimary}\" Text="音乐库"/>"
 			L"  <TextBox Name=\"SearchBox\" FontSize=\"13\" Placeholder=\"搜索歌曲或文件夹  Ctrl+F\""
 			L"    CaretColor=\"#C0ACFF\" PlaceholderColor=\"{ThemeResource TextFillColorSecondary}\"/>"
-			L"  <Button Name=\"Ok\">确定</Button>"
+			L"  <Button Name=\"Ok\" Text="确定"/>"
 			L"</Panel>";
 		auto doc = mu::Load(xml, L"test2");
 		auto *panel = static_cast<Panel *>(doc.root.get());
@@ -177,7 +177,7 @@ int main()
 		const std::wstring xml =
 			L"<Panel Margin=\"10,5\" IsHitTestVisible=\"false\" Visibility=\"Visible\">"
 			L"  <Card Name=\"C\" CornerRadius=\"12\">"
-			L"    <TextBlock Name=\"Inner\">内容</TextBlock>"
+			L"    <TextBlock Name=\"Inner\" Text="内容"/>"
 			L"  </Card>"
 			L"</Panel>";
 		auto doc = mu::Load(xml, L"test3");
@@ -206,7 +206,7 @@ int main()
 		extra[L"Brand"] = gui::ResourceValue{ std::in_place_type<Color>, Colors::FromRgb(0x33, 0x44, 0x55) };
 		auto doc = mu::Load(xml, L"test4", extra);
 		auto *panel = static_cast<Panel *>(doc.root.get());
-		Check(panel->Background(gui::PseudoClass::None) == Colors::FromRgb(0x33, 0x44, 0x55), "StaticResource lookup");
+		Check(panel->Background() == Colors::FromRgb(0x33, 0x44, 0x55), "StaticResource lookup");
 	}
 
 	//============================================================
@@ -231,14 +231,14 @@ int main()
 		expect("bad enum value", L"<Panel AlignItems=\"Foo\"/>", L"不能转换");
 		expect("missing resource", L"<Panel Background=\"{ThemeResource Nope}\"/>", L"不存在");
 		expect("card multi content",
-			   L"<Card><TextBlock>a</TextBlock><TextBlock>b</TextBlock></Card>", L"一个内容子元素");
+			   L"<Card><TextBlock Text="a"/><TextBlock Text="b"/></Card>", L"一个内容子元素");
 		{
 			// 行号：错误发生在第 3 行
 			try
 			{
 				(void)mu::Load(
 					L"<Panel>\n"
-					L"  <TextBlock>a</TextBlock>\n"
+					L"  <TextBlock Text="a"/>\n"
 					L"  <Foo/>\n"
 					L"</Panel>", L"line");
 				Check(false, "line number reported");
@@ -289,7 +289,7 @@ int main()
 		Check(panel->FlexDirection() == FlexDirection::Column, "xaml: FlexDirection");
 		Check(panel->RowGap() == 12.f && panel->ColumnGap() == 12.f, "xaml: gaps");
 		Check(panel->CornerRadius() == 12.f, "xaml: CornerRadius");
-		Check(panel->Background(gui::PseudoClass::None) == fluent::ControlFillColorDefault,
+		Check(panel->Background() == fluent::ControlFillColorDefault,
 			  "xaml: ThemeResource background");
 
 		auto &title = doc.Find<TextBlock>(L"Title");
@@ -334,7 +334,7 @@ int main()
     <Double Key="HintSize">18</Double>
   </Resources>
   <TextBlock Name="Hint" FontSize="{StaticResource HintSize}"
-             Foreground="{StaticResource HintColor}">提示</TextBlock>
+             Foreground="{StaticResource HintColor}" Text="提示"/>
 </Panel>
 )";
 		auto doc = mu::Load(xml, L"inline-resources");
@@ -348,7 +348,7 @@ int main()
 			(void)mu::Load(LR"(
 <Panel>
   <Resources><Color>#FF000000</Color></Resources>
-  <TextBlock Name="X">x</TextBlock>
+  <TextBlock Name="X" Text="x"/>
 </Panel>
 )", L"inline-bad-key");
 			Check(false, "resources: 缺少 Key 报错");
@@ -363,7 +363,7 @@ int main()
 		{
 			(void)mu::Load(LR"(
 <Page>
-  <TextBlock Name="A">a</TextBlock>
+  <TextBlock Name="A" Text="a"/>
 </Page>
 )", L"inline-page-removed");
 			Check(false, "resources: Page 包装不再支持");
@@ -378,7 +378,7 @@ int main()
 		{
 			(void)mu::Load(LR"(
 <Resources><Color Key="C">#FF000000</Color></Resources>
-<TextBlock Name="X">x</TextBlock>
+<TextBlock Name="X" Text="x"/>
 )", L"inline-multi-root");
 			Check(false, "resources: 多根文档报错");
 		}
@@ -406,7 +406,7 @@ int main()
     <Dictionary Theme="Light"><Color Key="CardBg">#FFFFFFFF</Color></Dictionary>
     <Dictionary Theme="Dark"><Color Key="CardBg">#FF202020</Color></Dictionary>
   </ThemeDictionaries>
-  <TextBlock Name="T" Foreground="{ThemeResource CardBg}">主题</TextBlock>
+  <TextBlock Name="T" Foreground="{ThemeResource CardBg}" Text="主题"/>
 </Panel>)");
 
 		auto &theme = ThemeResources::Instance();
@@ -432,7 +432,7 @@ int main()
   <ThemeDictionaries>
     <Dictionary Theme="Light"><Color Key="OnlyThemed">#FF000000</Color></Dictionary>
   </ThemeDictionaries>
-  <TextBlock Foreground="{StaticResource OnlyThemed}">x</TextBlock>
+  <TextBlock Foreground="{StaticResource OnlyThemed}" Text="x"/>
 </Panel>)", L"inline-static-of-themed");
 			Check(false, "resources: StaticResource 不能引用主题字典");
 		}
@@ -446,7 +446,7 @@ int main()
 		{
 			(void)mu::Load(LR"(<Panel>
   <Resources><Color Key="OnlyStatic">#FF000000</Color></Resources>
-  <TextBlock Foreground="{ThemeResource OnlyStatic}">x</TextBlock>
+  <TextBlock Foreground="{ThemeResource OnlyStatic}" Text="x"/>
 </Panel>)", L"inline-themed-of-static");
 			Check(false, "resources: ThemeResource 不能引用 Resources 自定义资源");
 		}
@@ -484,17 +484,17 @@ int main()
   </ThemeDictionaries>
   <TextBlock Name="ParentScope" Foreground="{ThemeResource Shared}"
              FontSize="{ThemeResource ThemeSize}" Width="{ThemeResource ThemeWidth}"
-             Padding="{ThemeResource ThemePadding}">父级资源</TextBlock>
-  <TextBlock Name="StaticScope" Foreground="{StaticResource Shared}">静态资源</TextBlock>
+             Padding="{ThemeResource ThemePadding}" Text="父级资源"/>
+  <TextBlock Name="StaticScope" Foreground="{StaticResource Shared}" Text="静态资源"/>
   <TextBlock Name="OwnStatic" Foreground="{StaticResource Own}">
-    <Resources><Color Key="Own">#FFABCDEF</Color></Resources>
-  </TextBlock>
+    <Resources><Color Key="Own">#FFABCDEF</Color></Resources Text="
+  "/>
   <Panel Name="LocalScope">
     <ThemeDictionaries>
       <Dictionary Theme="Default"><Color Key="Shared">#FF404040</Color></Dictionary>
       <Dictionary Theme="Dark"><Color Key="Shared">#FF606060</Color></Dictionary>
     </ThemeDictionaries>
-    <TextBlock Name="Local" Foreground="{ThemeResource Shared}">局部资源</TextBlock>
+    <TextBlock Name="Local" Foreground="{ThemeResource Shared}" Text="局部资源"/>
   </Panel>
 </Panel>)", L"control-resources");
 
@@ -503,7 +503,7 @@ int main()
 		auto &staticScope = doc.Find<TextBlock>(L"StaticScope");
 		auto &ownStatic = doc.Find<TextBlock>(L"OwnStatic");
 		auto &local = doc.Find<TextBlock>(L"Local");
-		Check(root.Background(PseudoClass::None) == Colors::FromHex(L"#FF010203"),
+		Check(root.Background() == Colors::FromHex(L"#FF010203"),
 			"control resources: 控件引用自己的 Resources");
 		Check(root.Children().size() == 4, "control resources: 资源节点不算布局子项");
 		Check(parentScope.Parent() == &root && local.Parent() && local.Parent()->Parent() == &root,
@@ -815,8 +815,8 @@ int main()
 		};
 
 		writeFile(L"<Panel Name=\"Hot\" RowGap=\"4\">"
-				  L"<TextBlock Name=\"T\" FontSize=\"12\">第一版</TextBlock>"
-				  L"<Button Name=\"B\">确定</Button>"
+				  L"<TextBlock Name=\"T\" FontSize=\"12\" Text="第一版"/>"
+				  L"<Button Name=\"B\" Text="确定"/>"
 				  L"</Panel>");
 		auto doc = mu::LoadFile(path); // LoadFile 自动登记来源，之后可直接 ReloadAll
 		auto *panel = static_cast<Panel *>(doc.root.get());
@@ -826,9 +826,9 @@ int main()
 
 		// 改文件：改值 + 改文本 + 新加属性 + 去掉 FontSize（属性删除要恢复默认）+ 新增一个元素
 		writeFile(L"<Panel Name=\"Hot\" RowGap=\"9\" CornerRadius=\"6\">"
-				  L"<TextBlock Name=\"T\">第二版</TextBlock>"
-				  L"<Button Name=\"B\">确定</Button>"
-				  L"<TextBlock Name=\"Extra\">新增</TextBlock>"
+				  L"<TextBlock Name=\"T\" Text="第二版"/>"
+				  L"<Button Name=\"B\" Text="确定"/>"
+				  L"<TextBlock Name=\"Extra\" Text="新增"/>"
 				  L"</Panel>");
 		const auto report = mu::ReloadAll();
 		Check(report.error.empty(), "reload: no error");

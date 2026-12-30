@@ -151,7 +151,7 @@ namespace music
 
     void Fill(gui::Control& control, gui::Color color, float radius = 0)
     {
-        control.Background(gui::PseudoClass::None, color);
+        control.Background(color);
         control.CornerRadius(radius);
     }
 
@@ -193,9 +193,9 @@ namespace music
 
     void PaintButton(Button& button, gui::Color bg, gui::Color fg, gui::Color hover = Ink(0x373445))
     {
-        button.Background(gui::PseudoClass::None, bg);
-        button.Background(gui::PseudoClass::PointerOver, hover);
-        button.Background(gui::PseudoClass::Pressed, Ink(0x8173AA));
+        button.Background(bg);
+        button.BackgroundPointerOver(hover);
+        button.BackgroundPressed(Ink(0x8173AA));
         button.Foreground(fg);
     }
 
@@ -204,8 +204,8 @@ namespace music
     void States(gui::Control& control, gui::Color hover = Ink(0x373445),
         gui::Color pressed = Ink(0x8173AA))
     {
-        control.Background(gui::PseudoClass::PointerOver, hover);
-        control.Background(gui::PseudoClass::Pressed, pressed);
+        control.BackgroundPointerOver(hover);
+        control.BackgroundPressed(pressed);
     }
 
     auto Action(const wchar_t* text, float width, float height, float size, const wchar_t* tip = nullptr)
@@ -745,10 +745,10 @@ namespace music
             m_search = &doc.Find<TextBox>(L"SearchBox");
             // 搜索框嵌在深色圆角条里：XAML 已清掉 normal 态，这里补悬停 / 按下，
             // 只保留聚焦时的一条主题紫下划线
-            m_search->Background(gui::PseudoClass::PointerOver, Clear);
-            m_search->BorderColor(gui::PseudoClass::PointerOver, Clear);
-            m_search->Background(gui::PseudoClass::Pressed, Clear);
-            m_search->BorderColor(gui::PseudoClass::Pressed, Clear);
+            m_search->BackgroundPointerOver(Clear);
+            m_search->BorderColorPointerOver(Clear);
+            m_search->BackgroundPressed(Clear);
+            m_search->BorderColorPressed(Clear);
             m_search->TextChanged([this] { Filter(); });
 
             auto& clear = doc.Find<Button>(L"ClearSearchButton");
@@ -808,8 +808,8 @@ namespace music
             {
                 auto row = Row(9);
                 row->Padding(Padding(12, 0));
-                row->Background(gui::PseudoClass::None, Clear);
-                row->Background(gui::PseudoClass::PointerOver, Ink(0x302D42));
+                row->Background(Clear);
+                row->BackgroundPointerOver(Ink(0x302D42));
                 row->CornerRadius(8);
                 row->AddChild(Label(L"", 12, Muted));
                 auto info = Column(3);

@@ -21,6 +21,9 @@ namespace gui
     /// 子类只需实现 DrawGlyph 画自己的标记（方框 / 圆圈）。
     class SelectableControl : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(Control)
+
     public:
         static const DependencyProperty& TextProperty();
         static const DependencyProperty& FontSizeProperty();
@@ -35,7 +38,7 @@ namespace gui
 
         //==================== 文案 ====================
 
-        void Text(const std::wstring &value);
+        void Text(std::wstring value);
         std::wstring Text() const { return GetValue<std::wstring>(TextProperty()); }
 
         void FontSize(float value);
@@ -44,7 +47,7 @@ namespace gui
         void FontWeight(gui::FontWeight value);
         gui::FontWeight FontWeight() const noexcept { return GetValue<gui::FontWeight>(FontWeightProperty()); }
 
-        void FontFamily(const std::wstring &value);
+        void FontFamily(std::wstring value);
         std::wstring FontFamily() const { return GetValue<std::wstring>(FontFamilyProperty()); }
 
         void Foreground(Color value);

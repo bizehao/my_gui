@@ -31,23 +31,23 @@
         </Panel>
         <TextBlock Name="Brand" FontFamily="Segoe UI" FontSize="26" FontWeight="Bold"
                    Foreground="#ef320c" IsHitTestVisible="false" FlexShrink="1"
-                   FlexGrow="1" FlexBasis="0">Echo</TextBlock>
+                   FlexGrow="1" FlexBasis="0" Text="Echo"/>
         <!-- 声音来源切换：胶囊底 + 两个等宽小按钮 -->
         <Panel Name="Sources" FlexDirection="Row" ColumnGap="2" Padding="3" CornerRadius="18"
                Background="#FF252333">
           <Button Name="LocalButton" Width="68" Height="28" CornerRadius="14"
                   Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                   FontFamily="Microsoft YaHei UI" FontSize="12"
-                  Foreground="#FFF5F3FF" Background="#FF51436F">本地播放</Button>
+                  Foreground="#FFF5F3FF" Background="#FF51436F" Text="本地播放"/>
           <Button Name="SystemButton" Width="68" Height="28" CornerRadius="14"
                   Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                   FontFamily="Microsoft YaHei UI" FontSize="12"
-                  Foreground="#FFABA9C1" Background="#00000000">系统声音</Button>
+                  Foreground="#FFABA9C1" Background="#00000000" Text="系统声音"/>
         </Panel>
         <Button Name="EqualizerButton" Width="62" Height="32" CornerRadius="16"
                 Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                 FontFamily="Microsoft YaHei UI" FontSize="13"
-                Foreground="#FFC0ACFF" Background="#FF252333">均衡器</Button>
+                Foreground="#FFC0ACFF" Background="#FF252333" Text="均衡器"/>
         <!-- 文案由 Style(0) 在运行时写入（2D · 样式名 ▾） -->
         <Button Name="StyleButton" Width="144" Height="34" CornerRadius="17"
                 Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
@@ -68,23 +68,23 @@
           <Panel Name="EqualizerPresets" FlexDirection="Row" ColumnGap="5" AlignItems="Center">
             <TextBlock FontFamily="Microsoft YaHei UI" FontSize="14" FontWeight="SemiBold"
                        Foreground="#FFF5F3FF" IsHitTestVisible="false" FlexShrink="1"
-                       FlexGrow="1" FlexBasis="0">均衡器</TextBlock>
+                       FlexGrow="1" FlexBasis="0" Text="均衡器"/>
             <Button Name="PresetBass" Width="62" Height="26" CornerRadius="13"
                     Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                     FontFamily="Microsoft YaHei UI" FontSize="12"
-                    Foreground="#FFC0ACFF" Background="#FF353149">低音</Button>
+                    Foreground="#FFC0ACFF" Background="#FF353149" Text="低音"/>
             <Button Name="PresetVocal" Width="62" Height="26" CornerRadius="13"
                     Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                     FontFamily="Microsoft YaHei UI" FontSize="12"
-                    Foreground="#FFC0ACFF" Background="#FF353149">人声</Button>
+                    Foreground="#FFC0ACFF" Background="#FF353149" Text="人声"/>
             <Button Name="PresetBright" Width="62" Height="26" CornerRadius="13"
                     Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                     FontFamily="Microsoft YaHei UI" FontSize="12"
-                    Foreground="#FFC0ACFF" Background="#FF353149">明亮</Button>
+                    Foreground="#FFC0ACFF" Background="#FF353149" Text="明亮"/>
             <Button Name="PresetReset" Width="62" Height="26" CornerRadius="13"
                     Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                     FontFamily="Microsoft YaHei UI" FontSize="12"
-                    Foreground="#FFC0ACFF" Background="#FF353149">重置</Button>
+                    Foreground="#FFC0ACFF" Background="#FF353149" Text="重置"/>
           </Panel>
           <!-- 四段均衡：每段一列（频率 / 增益标签 + 滑杆占位） -->
           <Panel Name="EqualizerBands" FlexDirection="Row" ColumnGap="8" AlignItems="Center">
@@ -92,10 +92,10 @@
               <Panel FlexDirection="Row" ColumnGap="2" AlignItems="Center">
                 <TextBlock FontFamily="Microsoft YaHei UI" FontSize="11" Foreground="#FFABA9C1"
                            IsHitTestVisible="false" FlexShrink="1" FlexGrow="1"
-                           FlexBasis="0">100 Hz</TextBlock>
+                           FlexBasis="0" Text="100 Hz"/>
                 <TextBlock Name="Gain0" FontFamily="Microsoft YaHei UI" FontSize="11"
                            Foreground="#FFC0ACFF" IsHitTestVisible="false"
-                           FlexShrink="1">0 dB</TextBlock>
+                           FlexShrink="1" Text="0 dB"/>
               </Panel>
               <Panel Name="EqSlider0" MinWidth="60"/>
             </Panel>
@@ -103,10 +103,10 @@
               <Panel FlexDirection="Row" ColumnGap="2" AlignItems="Center">
                 <TextBlock FontFamily="Microsoft YaHei UI" FontSize="11" Foreground="#FFABA9C1"
                            IsHitTestVisible="false" FlexShrink="1" FlexGrow="1"
-                           FlexBasis="0">500 Hz</TextBlock>
+                           FlexBasis="0" Text="500 Hz"/>
                 <TextBlock Name="Gain1" FontFamily="Microsoft YaHei UI" FontSize="11"
                            Foreground="#FFC0ACFF" IsHitTestVisible="false"
-                           FlexShrink="1">0 dB</TextBlock>
+                           FlexShrink="1" Text="0 dB"/>
               </Panel>
               <Panel Name="EqSlider1" MinWidth="60"/>
             </Panel>
@@ -114,10 +114,10 @@
               <Panel FlexDirection="Row" ColumnGap="2" AlignItems="Center">
                 <TextBlock FontFamily="Microsoft YaHei UI" FontSize="11" Foreground="#FFABA9C1"
                            IsHitTestVisible="false" FlexShrink="1" FlexGrow="1"
-                           FlexBasis="0">2000 Hz</TextBlock>
+                           FlexBasis="0" Text="2000 Hz"/>
                 <TextBlock Name="Gain2" FontFamily="Microsoft YaHei UI" FontSize="11"
                            Foreground="#FFC0ACFF" IsHitTestVisible="false"
-                           FlexShrink="1">0 dB</TextBlock>
+                           FlexShrink="1" Text="0 dB"/>
               </Panel>
               <Panel Name="EqSlider2" MinWidth="60"/>
             </Panel>
@@ -125,10 +125,10 @@
               <Panel FlexDirection="Row" ColumnGap="2" AlignItems="Center">
                 <TextBlock FontFamily="Microsoft YaHei UI" FontSize="11" Foreground="#FFABA9C1"
                            IsHitTestVisible="false" FlexShrink="1" FlexGrow="1"
-                           FlexBasis="0">8000 Hz</TextBlock>
+                           FlexBasis="0" Text="8000 Hz"/>
                 <TextBlock Name="Gain3" FontFamily="Microsoft YaHei UI" FontSize="11"
                            Foreground="#FFC0ACFF" IsHitTestVisible="false"
-                           FlexShrink="1">0 dB</TextBlock>
+                           FlexShrink="1" Text="0 dB"/>
               </Panel>
               <Panel Name="EqSlider3" MinWidth="60"/>
             </Panel>
@@ -139,19 +139,19 @@
         <Panel Name="Caption" FlexDirection="Column" RowGap="6" AlignItems="Center">
           <TextBlock Name="Title" FontFamily="Microsoft YaHei UI" FontSize="26"
                      FontWeight="Bold" Foreground="#FFF5F3FF" MaxWidth="100%"
-                     IsHitTestVisible="false" FlexShrink="1">选择音乐，开始聆听</TextBlock>
+                     IsHitTestVisible="false" FlexShrink="1" Text="选择音乐，开始聆听"/>
           <TextBlock Name="Detail" FontFamily="Microsoft YaHei UI" FontSize="13"
                      Foreground="#FFABA9C1" MaxWidth="100%" IsHitTestVisible="false"
-                     FlexShrink="1">支持 MP3、FLAC、WAV、M4A、AAC 和 WMA</TextBlock>
+                     FlexShrink="1" Text="支持 MP3、FLAC、WAV、M4A、AAC 和 WMA"/>
         </Panel>
 
         <!-- 时间轴（原 Timeline()） -->
         <Panel Name="Timeline" FlexDirection="Row" ColumnGap="5" AlignItems="Center">
           <TextBlock Name="Elapsed" FontFamily="Microsoft YaHei UI" FontSize="12"
-                     Foreground="#FFABA9C1" IsHitTestVisible="false" FlexShrink="1">00:00</TextBlock>
+                     Foreground="#FFABA9C1" IsHitTestVisible="false" FlexShrink="1" Text="00:00"/>
           <Panel Name="ProgressHost" FlexGrow="1" FlexBasis="0"/>
           <TextBlock Name="Total" FontFamily="Microsoft YaHei UI" FontSize="12"
-                     Foreground="#FFABA9C1" IsHitTestVisible="false" FlexShrink="1">00:00</TextBlock>
+                     Foreground="#FFABA9C1" IsHitTestVisible="false" FlexShrink="1" Text="00:00"/>
         </Panel>
 
         <!-- 播放控制栏（原 Transport()） -->
@@ -161,7 +161,7 @@
             <Button Name="RepeatButton" Width="85" Height="34" CornerRadius="17"
                     Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                     FontFamily="Microsoft YaHei UI" FontSize="13"
-                    Foreground="#FFC0ACFF" Background="#FF252333">列表循环</Button>
+                    Foreground="#FFC0ACFF" Background="#FF252333" Text="列表循环"/>
             <Button Name="HeartButton" Width="36" Height="36" CornerRadius="18"
                     Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                     FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#FFABA9C1"
@@ -204,7 +204,7 @@
         <Button Name="ListenButton" Width="98" Height="36" CornerRadius="18"
                 Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                 FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#FFF5F3FF"
-                Background="#FF51436F">暂停监听</Button>
+                Background="#FF51436F" Text="暂停监听"/>
       </Panel>
     </Panel>
 
@@ -217,14 +217,14 @@
                    IsHitTestVisible="false" FlexShrink="1" Text="&#xE90B;"/>
         <TextBlock FontFamily="Microsoft YaHei UI" FontSize="19" FontWeight="SemiBold"
                    Foreground="#FFF5F3FF" IsHitTestVisible="false" FlexShrink="1"
-                   FlexGrow="1" FlexBasis="0">音乐库</TextBlock>
+                   FlexGrow="1" FlexBasis="0" Text="音乐库"/>
         <TextBlock Name="Count" FontFamily="Microsoft YaHei UI" FontSize="13"
-                   Foreground="#FFABA9C1" IsHitTestVisible="false" FlexShrink="1">0 首</TextBlock>
+                   Foreground="#FFABA9C1" IsHitTestVisible="false" FlexShrink="1" Text="0 首"/>
       </Panel>
       <Button Name="FolderButton" Height="41" CornerRadius="10"
               Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
               FontFamily="Microsoft YaHei UI" FontSize="14"
-              Foreground="#FFC0ACFF" Background="#FF39314F">选择音乐文件夹</Button>
+              Foreground="#FFC0ACFF" Background="#FF39314F" Text="选择音乐文件夹"/>
       <!-- 搜索条：输入框嵌在深色圆角条里，自己不画底色 / 描边 / 圆角 -->
       <Panel Name="SearchBar" FlexDirection="Row" ColumnGap="6" AlignItems="Center"
              Padding="10,0" CornerRadius="10" Background="#FF12111F">
@@ -247,15 +247,15 @@
         <Button Name="FilterAll" Width="52" Height="30" CornerRadius="15"
                 Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                 FontFamily="Microsoft YaHei UI" FontSize="13"
-                Foreground="#FFF5F3FF" Background="#FF51436F">全部</Button>
+                Foreground="#FFF5F3FF" Background="#FF51436F" Text="全部"/>
         <Button Name="FilterFavorites" Width="52" Height="30" CornerRadius="15"
                 Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                 FontFamily="Microsoft YaHei UI" FontSize="13"
-                Foreground="#FFABA9C1" Background="#00000000">收藏</Button>
+                Foreground="#FFABA9C1" Background="#00000000" Text="收藏"/>
         <Button Name="FilterRecent" Width="52" Height="30" CornerRadius="15"
                 Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
                 FontFamily="Microsoft YaHei UI" FontSize="13"
-                Foreground="#FFABA9C1" Background="#00000000">最近</Button>
+                Foreground="#FFABA9C1" Background="#00000000" Text="最近"/>
         <Panel Name="QueueToolSpacer" FlexGrow="1" FlexBasis="0"/>
         <Button Name="LocateButton" Width="32" Height="30" CornerRadius="15"
                 Padding="0" BorderThickness="0" MinWidth="0" MinHeight="0"
@@ -273,7 +273,7 @@
                    IsHitTestVisible="false" FlexShrink="1" Text="&#xE8B7;"/>
         <TextBlock Name="EmptyHint" FontFamily="Microsoft YaHei UI" FontSize="13"
                    Foreground="#FFABA9C1" IsHitTestVisible="false"
-                   FlexShrink="1">选择文件夹后，歌曲会显示在这里</TextBlock>
+                   FlexShrink="1" Text="选择文件夹后，歌曲会显示在这里"/>
       </Panel>
       <!-- 歌曲列表：VirtualListView 由代码创建后挂进这个占位 -->
       <Panel Name="ListHost" FlexGrow="1" FlexBasis="0" Visibility="Collapsed"/>

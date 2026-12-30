@@ -147,8 +147,8 @@ namespace gui
                     gui::LengthValue::Point(fluent::ContextMenuRowPaddingX), gui::LengthValue::Point(0.0f),
                     gui::LengthValue::Point(fluent::ContextMenuRowPaddingX), gui::LengthValue::Point(0.0f) });
 
-                Background(gui::PseudoClass::None, Colors::Transparent());
-                Background(gui::PseudoClass::PointerOver, fluent::ContextMenuRowHoverFill);
+                Background(Colors::Transparent());
+                BackgroundPointerOver(fluent::ContextMenuRowHoverFill);
             }
 
             /// 指针进入本行时由视图注入的回调（视图据此开 / 关子菜单）
@@ -299,7 +299,7 @@ namespace gui
                 DimensionValue::Point(0.0f), DimensionValue::Point(fluent::ContextMenuSeparatorMarginY) });
             line->IsHitTestVisible(false);
 
-            line->Background(gui::PseudoClass::None, fluent::ContextMenuSeparatorColor);
+            line->Background(fluent::ContextMenuSeparatorColor);
             return line;
         }
     } // namespace

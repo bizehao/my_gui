@@ -10,6 +10,9 @@ namespace gui
     /// 组的划分 = 同一父容器下 GroupName 相同的单选框（空名字也算一个组）。
     class RadioButton : public SelectableControl
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(SelectableControl)
+
     public:
         RadioButton();
         ~RadioButton() override;
@@ -19,7 +22,7 @@ namespace gui
 
         static const DependencyProperty& GroupNameProperty();
         /// 组名是单选按钮的依赖属性。
-        void GroupName(const std::wstring &value) { SetValue(GroupNameProperty(), value); }
+        void GroupName(std::wstring value) { SetValue(GroupNameProperty(), value); }
         std::wstring GroupName() const { return GetValue<std::wstring>(GroupNameProperty()); }
 
     protected:

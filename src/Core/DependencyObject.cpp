@@ -51,6 +51,19 @@ namespace gui
 			entries[static_cast<std::size_t>(index)] = std::move(entry);
 		}
 
+		std::mutex &RegistryMutex()
+		{
+			static std::mutex mutex;
+			return mutex;
+		}
+
+		/// 全部已注册依赖属性的副本：只增不删，供按名字查找
+		std::vector<std::unique_ptr<DependencyProperty>> &PropertyRegistry()
+		{
+			static std::vector<std::unique_ptr<DependencyProperty>> entries;
+			return entries;
+		}
+
 		const DebugEntry *FindDebugEntry(int index)
 		{
 			std::lock_guard<std::mutex> lock(DebugMutex());
@@ -92,9 +105,29 @@ namespace gui
 		// 调试表登记（名字要留给 DebugProperties，先复制再 move）
 		RegisterDebugEntry(index, name, format);
 
-		return DependencyProperty(index, name, propertyType, ownerType,
-								  ownerMatcher, std::move(defaultValue), std::move(changed),
-								  std::move(equal), std::move(format));
+		DependencyProperty property(index, name, propertyType, ownerType,
+									ownerMatcher, std::move(defaultValue), std::move(changed),
+									std::move(equal), std::move(format));
+		{
+			// 登记一份副本供按名字查找：调用方各自持有的静态对象地址不稳定，
+			// 这里用 unique_ptr 保证返回的指针在整个进程内有效。
+			std::lock_guard<std::mutex> lock(RegistryMutex());
+			PropertyRegistry().push_back(std::make_unique<DependencyProperty>(property));
+		}
+		return property;
+	}
+
+	const DependencyProperty *DependencyProperty::Find(const std::wstring &name, const DependencyObject &object)
+	{
+		std::lock_guard<std::mutex> lock(RegistryMutex());
+		for (const auto &entry : PropertyRegistry())
+		{
+			if (entry->Name() == name && entry->IsOwner(object))
+			{
+				return entry.get();
+			}
+		}
+		return nullptr;
 	}
 
 	bool DependencyProperty::EqualValues(const DependencyProperty &dp,

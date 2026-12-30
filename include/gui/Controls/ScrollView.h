@@ -20,6 +20,9 @@ namespace gui
     /// 暂不支持：惯性、缩放（ZoomMode）、触摸平移、RTL。
     class ScrollView : public ContentControl
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(ContentControl)
+
     public:
         ScrollView();
         ~ScrollView() override;

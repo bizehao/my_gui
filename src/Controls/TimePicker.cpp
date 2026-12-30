@@ -73,8 +73,8 @@ namespace gui
     public:
         TimeColumns()
         {
-            Background(PseudoClass::None, fluent::PickerFlyoutBackground);
-            BorderColor(PseudoClass::None, fluent::PickerFlyoutBorderColor);
+            Background(fluent::PickerFlyoutBackground);
+            BorderColor(fluent::PickerFlyoutBorderColor);
             BorderThickness(fluent::PickerFlyoutBorderThickness);
             CornerRadius(fluent::PickerFlyoutCornerRadius);
         }
@@ -580,13 +580,13 @@ namespace gui
         return GetValue<std::optional<TimeOfDay>>(TimeProperty());
     }
 
-    void TimePicker::PlaceholderText(std::wstring text)
+    void TimePicker::PlaceholderText(const std::wstring &text)
     {
         if (text == m_placeholderText)
         {
             return;
         }
-        m_placeholderText = std::move(text);
+        m_placeholderText = text;
         UpdateText();
         InvalidateMeasure();
         InvalidateRender();

@@ -324,9 +324,8 @@ namespace gui
 					if (m_tree) m_tree->SelectedNode(nullptr);
 					}),
 			});
-		toolbar.self->Background(PseudoClass::None, fluent::SolidBackgroundFillColorBase);
-		toolbar.self->SetThemeBinding(L"Background", L"SolidBackgroundFillColorBase",
-			ThemeResourceTarget::Background);
+		toolbar.self->Background(fluent::SolidBackgroundFillColorBase);
+		toolbar.self->SetThemeBinding(L"Background", L"SolidBackgroundFillColorBase");
 
 		// 主方向尺寸由 SplitContainer 接管，不再给 tree / detailsScroll 设固定高度。
 		// 初始给详情区留 240（与改造前一致），两栏各保留 120 的最小高度。
@@ -342,8 +341,8 @@ namespace gui
 			.Width(DimensionValue::Percent(100))
 			.Height(DimensionValue::Percent(100))
 			.Children({ FlexItem(toolbar), FlexItem(split).Grow(1) });
-		bg.self->Background(PseudoClass::None, fluent::LayerFillColorAlt);
-		bg.self->SetThemeBinding(L"Background", L"LayerFillColorAlt", ThemeResourceTarget::Background);
+		bg.self->Background(fluent::LayerFillColorAlt);
+		bg.self->SetThemeBinding(L"Background", L"LayerFillColorAlt");
 
 		m_window->RootPanel()->AddChild(bg);
 
