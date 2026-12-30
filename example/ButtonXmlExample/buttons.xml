@@ -37,6 +37,19 @@
 				CornerRadius="{StaticResource ButtonRadius}" Text="关于"/>
 	</Panel>
 
+	<!-- 图片控件：png / jpg / bmp / gif 与 svg 都能显示。
+	     Source 的相对路径优先按 exe 目录解析（icon.svg 由 CMake 拷到 exe 同级），
+	     Stretch 决定图片怎么映射到内容区：Uniform 等比放得下，Fill 直接拉伸。 -->
+	<Panel Name="ImageRow" FlexDirection="Row" ColumnGap="12" AlignItems="Center">
+		<ImageView Name="IconUniform" Source="icon.svg" Stretch="Uniform"
+				   Width="32" Height="32"/>
+		<ImageView Name="IconFill" Source="icon.svg" Stretch="Fill"
+				   Width="48" Height="32"/>
+		<TextBlock FontSize="12"
+				   Foreground="{ThemeResource TextFillColorSecondary}"
+				   Text="左 Uniform（等比）／右 Fill（拉伸）"/>
+	</Panel>
+
 	<!-- 分栏容器：两个子元素按顺序进 Pane1 / Pane2。
 	     SplitOffset 是第一栏长度（DIP），中间的分隔条可以直接拖动，
 	     拖动结果写回 SplitOffset；两栏各自不小于 MinPane1Length / MinPane2Length。

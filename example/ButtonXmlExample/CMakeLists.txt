@@ -12,6 +12,9 @@ add_custom_target(ButtonXmlExampleAssets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/buttons.xml"
             "$<TARGET_FILE_DIR:ButtonXmlExample>/buttons.xml"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/icon.svg"
+            "$<TARGET_FILE_DIR:ButtonXmlExample>/icon.svg"
     COMMAND ${CMAKE_COMMAND} -E make_directory
             "$<TARGET_FILE_DIR:ButtonXmlExample>/res/Theme"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -19,6 +22,7 @@ add_custom_target(ButtonXmlExampleAssets ALL
             "$<TARGET_FILE_DIR:ButtonXmlExample>/res/Theme/Fluent.xml"
     DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/buttons.xml"
+        "${CMAKE_CURRENT_SOURCE_DIR}/icon.svg"
         "${PROJECT_SOURCE_DIR}/res/Theme/Fluent.xml"
     VERBATIM)
 add_dependencies(ButtonXmlExample ButtonXmlExampleAssets)

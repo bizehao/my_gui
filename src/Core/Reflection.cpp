@@ -25,6 +25,7 @@
 #include "gui/Controls/D3DView.h"
 #include "gui/Controls/DatePicker.h"
 #include "gui/Controls/GlassControls.h"
+#include "gui/Controls/ImageView.h"
 #include "gui/Controls/RadioButton.h"
 #include "gui/Controls/ScrollView.h"
 #include "gui/Controls/SelectableControl.h"
@@ -71,6 +72,7 @@ namespace
 	using gui::GlassStepper;
 	using gui::GlassSwitch;
 	using gui::GlassTextBox;
+	using gui::ImageView;
 	using gui::LengthThickness;
 	using gui::Panel;
 	using gui::RadioButton;
@@ -209,6 +211,9 @@ namespace
 	constexpr Accessor<Switch, std::wstring> kSwitchText{ &Switch::Text, &Switch::Text };
 	constexpr Accessor<Switch, gui::Color> kSwitchForeground{ &Switch::Foreground, &Switch::Foreground };
 	constexpr Accessor<Switch, bool> kSwitchIsChecked{ &Switch::IsChecked, &Switch::IsChecked };
+
+	constexpr Accessor<ImageView, std::wstring> kImageViewSource{ &ImageView::Source, &ImageView::Source };
+	constexpr Accessor<ImageView, gui::Stretch> kImageViewStretch{ &ImageView::Stretch, &ImageView::Stretch };
 
 	//============================================================
 	// 滚动容器与分隔 / 标签 / 列表容器
@@ -416,6 +421,11 @@ RTTR_REGISTRATION
 		.property("Foreground", kSwitchForeground.get, kSwitchForeground.set)
 		.property("IsChecked", kSwitchIsChecked.get, kSwitchIsChecked.set);
 
+	registration::class_<ImageView>("ImageView")
+		.constructor<>()(policy::ctor::as_raw_ptr)
+		.property("Source", kImageViewSource.get, kImageViewSource.set)
+		.property("Stretch", kImageViewStretch.get, kImageViewStretch.set);
+
 	registration::class_<ScrollView>("ScrollView")
 		.constructor<>()(policy::ctor::as_raw_ptr)
 		.property("HorizontalScrollMode", kScrollViewHorizontalScrollMode.get, kScrollViewHorizontalScrollMode.set)
@@ -582,6 +592,12 @@ RTTR_REGISTRATION
 	registration::enumeration<gui::Orientation>("Orientation")(
 		value("Horizontal", gui::Orientation::Horizontal),
 		value("Vertical", gui::Orientation::Vertical));
+
+	registration::enumeration<gui::Stretch>("Stretch")(
+		value("None", gui::Stretch::None),
+		value("Fill", gui::Stretch::Fill),
+		value("Uniform", gui::Stretch::Uniform),
+		value("UniformToFill", gui::Stretch::UniformToFill));
 
 	registration::enumeration<gui::ScrollMode>("ScrollMode")(
 		value("Enabled", gui::ScrollMode::Enabled),

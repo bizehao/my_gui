@@ -47,6 +47,7 @@
 #include "gui/Controls/Clock.h"
 #include "gui/Controls/D3DView.h"
 #include "gui/Controls/ScrollView.h"
+#include "gui/Controls/ImageView.h"
 #include "gui/Controls/SplitContainer.h"
 #include "gui/Controls/Slider.h"
 #include "gui/Controls/Stepper.h"
@@ -708,6 +709,22 @@ namespace gui::ui
 		}
 	};
 
+	struct ImageViewNode : public Node<ImageViewNode>
+	{
+		std::shared_ptr<gui::ImageView> self = std::make_shared<gui::ImageView>();
+
+		/// 图片路径（png / jpg / bmp / gif 首帧 / svg）
+		ImageViewNode& Source(const std::wstring& path)
+		{
+			self->Source(path); return *this;
+		}
+
+		ImageViewNode& Stretch(gui::Stretch v)
+		{
+			self->Stretch(v); return *this;
+		}
+	};
+
 	struct ScrollViewNode : public Node<ScrollViewNode>
 	{
 		std::shared_ptr<gui::ScrollView> self = std::make_shared<gui::ScrollView>();
@@ -1200,6 +1217,15 @@ namespace gui::ui
 		GlassRadioButtonNode n;
 		if (!text.empty()) n.self->Text(std::move(text));
 		n.self->Material(material);
+		return n;
+	}
+
+	/// 图片（位图 / SVG）
+	inline ImageViewNode ImageView_(std::wstring source = L"", gui::Stretch stretch = gui::Stretch::Uniform)
+	{
+		ImageViewNode n;
+		n.self->Stretch(stretch);
+		if (!source.empty()) n.self->Source(std::move(source));
 		return n;
 	}
 

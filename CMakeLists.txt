@@ -80,6 +80,7 @@ add_library(gui STATIC
     src/Controls/GlassControls.cpp
     src/Controls/Card.cpp
     src/Controls/Slider.cpp
+    src/Controls/ImageView.cpp
     src/Controls/Switch.cpp
     src/Controls/Stepper.cpp
     src/Controls/ColorPicker.cpp
@@ -151,7 +152,8 @@ target_compile_definitions(gui PUBLIC
 
 target_link_libraries(gui PUBLIC
     windowsapp user32 version dwmapi yoga::yogacore Imm32 RTTR::Core_Lib
-    PRIVATE d3dcompiler)
+    # windowscodecs：ImageView 控件用 WIC 解码 png / jpg / bmp / gif
+    PRIVATE d3dcompiler windowscodecs)
 
 #================================ 测试程序
 
