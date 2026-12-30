@@ -37,6 +37,7 @@ namespace gui
 
         //==================== 文案 ====================
 
+        static const DependencyProperty &TextProperty();
         void Text(const std::wstring& value);
         const std::wstring& Text() const noexcept;
 
@@ -44,12 +45,15 @@ namespace gui
         winrt::event_token TextChanged(winrt::delegate<> handler);
         void TextChanged(winrt::event_token token);
 
+        static const DependencyProperty &FontSizeProperty();
         void FontSize(float val);
         float FontSize() const noexcept;
 
+        static const DependencyProperty &FontFamilyProperty();
         void FontFamily(const std::wstring& val);
         const std::wstring& FontFamily() const noexcept;
 
+        static const DependencyProperty &FontWeightProperty();
         void FontWeight(gui::FontWeight value);
         gui::FontWeight FontWeight() const noexcept;
 
@@ -57,6 +61,7 @@ namespace gui
         void Foreground(Color color);
         Color Foreground() const noexcept;
 
+        static const DependencyProperty &PlaceholderProperty();
         void Placeholder(const std::wstring& value);
         const std::wstring& Placeholder() const noexcept;
 
@@ -109,6 +114,11 @@ namespace gui
         void OnHostBlur() override;
 
     private:
+        // ---- 文本 ---- //
+        /// 内部编辑（输入 / 删除 / 替换）写回文本：同步依赖属性，
+        /// 但跳过回调里的重排与 TextChanged —— 编辑路径自己负责光标与事件。
+        void SyncEditedText();
+
         // ---- 文本布局 ----
         // 按当前折行宽度重建 textLayout。
         void BuildLayout();
@@ -167,6 +177,8 @@ namespace gui
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_textLayout;
         Microsoft::WRL::ComPtr<IDWriteTextLayout> m_placeholderLayout;
         std::wstring m_text;
+        /// 内部编辑正在同步依赖属性：回调只更新缓冲，不再重排 / 触发 TextChanged
+        bool m_editingText = false;
         winrt::event<winrt::delegate<>> m_textChanged;
         std::wstring m_placeholder;
         std::wstring m_fontFamily;

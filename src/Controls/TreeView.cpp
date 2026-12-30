@@ -65,7 +65,7 @@ namespace
     /// 纯视觉地改底色：只动样式（合成层画刷），不触发重排 / 重绘
     void SetOverlayColor(Control &control, Color color)
     {
-        control.Background(PseudoClass::None, color);
+        control.Background(color);
     }
 
     /// 行高亮层颜色：选中用三级轻量填充，悬停用二级轻量填充，其余透明
@@ -120,7 +120,7 @@ namespace
         {
             // 悬停底色由 TreeView 的高亮层统一绘制（虚拟化列表也走同一套），
             // 行自身保持透明，避免两层叠加出更深的底色
-            Background(PseudoClass::None, fluent::Transparent);
+            Background(fluent::Transparent);
             CornerRadius(fluent::TreeViewRowCornerRadius);
         }
 

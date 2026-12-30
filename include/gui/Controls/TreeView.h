@@ -110,6 +110,9 @@ namespace gui
     /// 暂不支持：多选、键盘导航、拖放、节点编辑。
     class TreeView final : public ContentControl
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(ContentControl)
+
     public:
         using NodeRenderer = std::function<std::shared_ptr<Control>(TreeViewNode &node, int depth, bool selected)>;
         using NodeBinder = std::function<void(Control &view, TreeViewNode &node, int depth, bool selected)>;

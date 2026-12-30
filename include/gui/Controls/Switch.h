@@ -9,12 +9,15 @@ namespace gui
     /// Labeled toggle switch with pointer, keyboard and checked state behavior.
     class Switch : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(Control)
+
     public:
         static const DependencyProperty& TextProperty();
         static const DependencyProperty& ForegroundProperty();
         static const DependencyProperty& IsCheckedProperty();
         Switch();
-        void Text(const std::wstring& value);
+        void Text(std::wstring value);
         std::wstring Text() const { return GetValue<std::wstring>(TextProperty()); }
         void Foreground(Color value) { SetValue(ForegroundProperty(), value); }
         Color Foreground() const noexcept { return GetValue<Color>(ForegroundProperty()); }

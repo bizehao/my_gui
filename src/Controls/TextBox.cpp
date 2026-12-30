@@ -87,6 +87,83 @@ namespace gui
         return p;
     }
 
+    const DependencyProperty &TextBox::TextProperty()
+    {
+        static const auto p = DependencyProperty::Register<std::wstring, TextBox>(L"Text", L"",
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_text = c.GetValue<std::wstring>(TextProperty());
+                if (c.m_editingText) return;
+                c.BuildLayout();
+                c.m_caretIndex = std::clamp(c.m_caretIndex, 0, static_cast<int>(c.m_text.length()));
+                c.m_selAnchor = c.m_caretIndex;
+                c.ResetCaretPos(c.m_caretIndex);
+                c.SetScrollY(c.m_scrollY);
+                c.InvalidateMeasure();
+                c.InvalidateRender();
+                c.m_textChanged();
+            });
+        return p;
+    }
+
+    const DependencyProperty &TextBox::FontSizeProperty()
+    {
+        static const auto p = DependencyProperty::Register<float, TextBox>(L"FontSize", fluent::TextBoxFontSize,
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_fontSize = c.GetValue<float>(FontSizeProperty());
+                if (c.m_textLayout) c.m_textLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
+                if (c.m_placeholderLayout) c.m_placeholderLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
+                c.ResetCaretPos(c.m_caretIndex);
+                c.InvalidateMeasure();
+                c.InvalidateRender();
+            });
+        return p;
+    }
+
+    const DependencyProperty &TextBox::FontWeightProperty()
+    {
+        static const auto p = DependencyProperty::Register<gui::FontWeight, TextBox>(L"FontWeight", gui::FontWeight::Normal,
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_fontWeight = c.GetValue<gui::FontWeight>(FontWeightProperty());
+                if (c.m_textLayout) c.m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
+                if (c.m_placeholderLayout) c.m_placeholderLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
+                c.ResetCaretPos(c.m_caretIndex);
+                c.InvalidateMeasure();
+                c.InvalidateRender();
+            });
+        return p;
+    }
+
+    const DependencyProperty &TextBox::FontFamilyProperty()
+    {
+        static const auto p = DependencyProperty::Register<std::wstring, TextBox>(L"FontFamily", L"",
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_fontFamily = c.GetValue<std::wstring>(FontFamilyProperty());
+                // 换族名可能意味着换字体集合（图标字体自成一个集合），只改 layout 上的族名不够，
+                // 那样在系统集合里找不到图标字体，会退回默认字体显示成方块
+                c.BuildLayout();
+                c.ResetCaretPos(c.m_caretIndex);
+                c.InvalidateMeasure();
+                c.InvalidateRender();
+            });
+        return p;
+    }
+
+    const DependencyProperty &TextBox::PlaceholderProperty()
+    {
+        static const auto p = DependencyProperty::Register<std::wstring, TextBox>(L"Placeholder", L"",
+            [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
+                auto &c = static_cast<TextBox &>(d);
+                c.m_placeholder = c.GetValue<std::wstring>(PlaceholderProperty());
+                c.BuildLayout();
+                c.InvalidateRender();
+            });
+        return p;
+    }
+
     void TextBox::ApplyThemeDefaults()
     {
         // 四态背景 / 描边与自绘色都写默认值层：本地值优先，用户单独设置的项不会被覆盖。
@@ -149,19 +226,19 @@ namespace gui
 
     void TextBox::Text(const std::wstring& value)
     {
-        if (m_text == value) return;
-        m_text = value;
-        BuildLayout();
-        m_caretIndex = std::clamp(m_caretIndex, 0, static_cast<int>(m_text.length()));
-        m_selAnchor = m_caretIndex;
-        ResetCaretPos(m_caretIndex);
-        SetScrollY(m_scrollY);
-        InvalidateMeasure();
-        InvalidateRender();
-        m_textChanged();
+        SetValue(TextProperty(), value);
     }
 
     const std::wstring& TextBox::Text() const noexcept { return m_text; }
+
+    void TextBox::SyncEditedText()
+    {
+        // 编辑路径已自行处理光标 / 排版 / 事件，这里只把缓冲写回依赖属性；
+        // 回调看到 m_editingText 后只同步缓存，避免重复重排与重复 TextChanged。
+        m_editingText = true;
+        SetValue(TextProperty(), m_text);
+        m_editingText = false;
+    }
 
     winrt::event_token TextBox::TextChanged(winrt::delegate<> handler)
     {
@@ -175,40 +252,21 @@ namespace gui
 
     void TextBox::FontSize(float val)
     {
-        if (m_fontSize == val) return;
-        m_fontSize = val;
-        if (m_textLayout) m_textLayout->SetFontSize(m_fontSize, { 0, INT_MAX });
-        if (m_placeholderLayout) m_placeholderLayout->SetFontSize(m_fontSize, { 0, INT_MAX });
-        ResetCaretPos(m_caretIndex);
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontSizeProperty(), val);
     }
 
     float TextBox::FontSize() const noexcept { return m_fontSize; }
 
     void TextBox::FontWeight(gui::FontWeight value)
     {
-        if (m_fontWeight == value) return;
-        m_fontWeight = value;
-        if (m_textLayout) m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(value), { 0, INT_MAX });
-        if (m_placeholderLayout) m_placeholderLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(value), { 0, INT_MAX });
-        ResetCaretPos(m_caretIndex);
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontWeightProperty(), value);
     }
 
     gui::FontWeight TextBox::FontWeight() const noexcept { return m_fontWeight; }
 
     void TextBox::FontFamily(const std::wstring& val)
     {
-        if (m_fontFamily == val) return;
-        m_fontFamily = val;
-        // 换族名可能意味着换字体集合（图标字体自成一个集合），只改 layout 上的族名不够，
-        // 那样在系统集合里找不到图标字体，会退回默认字体显示成方块
-        BuildLayout();
-        ResetCaretPos(m_caretIndex);
-        InvalidateMeasure();
-        InvalidateRender();
+        SetValue(FontFamilyProperty(), val);
     }
 
     const std::wstring& TextBox::FontFamily() const noexcept { return m_fontFamily; }
@@ -222,9 +280,7 @@ namespace gui
 
     void TextBox::Placeholder(const std::wstring& value)
     {
-        m_placeholder = value;
-        BuildLayout();
-        InvalidateRender();
+        SetValue(PlaceholderProperty(), value);
     }
 
     const std::wstring& TextBox::Placeholder() const noexcept { return m_placeholder; }
@@ -499,6 +555,7 @@ namespace gui
         if (!HasSelection()) return false;
         const int start = SelStart();
         m_text.erase(start, SelEnd() - start);
+        SyncEditedText();
         m_caretIndex = start;
         m_selAnchor = start;
         BuildLayout();
@@ -516,6 +573,7 @@ namespace gui
         const int count = SelEnd() - start;
         const bool changed = m_text.compare(start, count, val) != 0;
         m_text.replace(start, count, val);
+        SyncEditedText();
         m_caretIndex = start + static_cast<int>(val.length());
         m_selAnchor = m_caretIndex;
         BuildLayout();
@@ -812,6 +870,7 @@ namespace gui
             int step = 1;
             if (m_caretIndex >= 2 && m_text[m_caretIndex - 1] == L'\n' && m_text[m_caretIndex - 2] == L'\r') step = 2;
             m_text.erase(m_caretIndex - step, step);
+            SyncEditedText();
             m_caretIndex -= step;
             m_selAnchor = m_caretIndex;
             BuildLayout();
@@ -829,6 +888,7 @@ namespace gui
             int step = 1;
             if (m_caretIndex + 1 < len && m_text[m_caretIndex] == L'\r' && m_text[m_caretIndex + 1] == L'\n') step = 2;
             m_text.erase(m_caretIndex, step);
+            SyncEditedText();
             BuildLayout();
             ResetCaretPos(m_caretIndex);
             ScrollCaretIntoView();

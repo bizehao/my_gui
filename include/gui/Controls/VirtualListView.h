@@ -45,6 +45,9 @@ namespace gui
     /// 按下事件会沿父链冒泡到列表，因此点击项内容（或项内控件）都会选中该行。
     class VirtualListView final : public ContentControl
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(ContentControl)
+
     public:
         using ItemCountProvider = std::function<int()>;
         using ItemRenderer = std::function<std::shared_ptr<Control>(int index, bool selected)>;

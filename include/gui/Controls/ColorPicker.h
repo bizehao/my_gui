@@ -18,6 +18,9 @@ namespace gui
     /// 暂不支持键盘操作、直接输入十六进制和颜色预设。
     class ColorPicker : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(Control)
+
     public:
         static const DependencyProperty& ColorProperty();
         static const DependencyProperty& IsAlphaEnabledProperty();

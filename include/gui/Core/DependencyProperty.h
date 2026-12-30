@@ -161,6 +161,11 @@ namespace gui
 								detail::MakeFormatFn<TProperty>());
 		}
 
+		/// 按名字查找属于该对象类型的依赖属性。
+		/// 同名属性可以在不同控件类型上分别注册（例如 Text / FontSize），
+		/// 所以必须带上对象做 Owner 过滤；找不到返回 nullptr。
+		static const DependencyProperty *Find(const std::wstring &name, const DependencyObject &object);
+
 		/// 全局索引：每个属性注册时分配，DependencyObject 用它索引本地值表
 		int GlobalIndex() const noexcept { return m_index; }
 		const std::wstring &Name() const noexcept { return m_name; }

@@ -390,43 +390,43 @@ int main()
 	// 7. 四态样式：用户本地值优先，主题只改默认值层
 	{
 		Button button;
-		const Color themeNormal = button.Background(PseudoClass::None);
-		const Color themeHover = button.Background(PseudoClass::PointerOver);
+		const Color themeNormal = button.Background();
+		const Color themeHover = button.BackgroundPointerOver();
 		const Color red = Colors::FromHex(L"#FFFF0000");
 		const Color green = Colors::FromHex(L"#FF00FF00");
 		const Color blue = Colors::FromHex(L"#FF0000FF");
 
 		// 只设悬停态：其它状态继续跟随主题
-		button.Background(PseudoClass::PointerOver, red);
-		Check(button.Background(PseudoClass::PointerOver) == red, "style: 单项本地值生效");
-		Check(button.Background(PseudoClass::None) == themeNormal, "style: 其它状态仍走主题默认");
+		button.BackgroundPointerOver(red);
+		Check(button.BackgroundPointerOver() == red, "style: 单项本地值生效");
+		Check(button.Background() == themeNormal, "style: 其它状态仍走主题默认");
 
 		// 模拟主题切换：只改默认值层
 		button.SetDefaultValue(Control::BackgroundProperty(PseudoClass::None), std::optional<Color>{ blue });
-		Check(button.Background(PseudoClass::None) == blue, "style: 主题默认值更新后 normal 跟随");
-		Check(button.Background(PseudoClass::PointerOver) == red, "style: 主题切换不覆盖用户本地值");
+		Check(button.Background() == blue, "style: 主题默认值更新后 normal 跟随");
+		Check(button.BackgroundPointerOver() == red, "style: 主题切换不覆盖用户本地值");
 
 		// 单项回退：清除本地值后回到该状态的主题默认值
-		button.ClearBackground(PseudoClass::PointerOver);
-		Check(button.Background(PseudoClass::PointerOver) == themeHover, "style: 清除本地值回退到主题 hover 色");
+		button.ClearValue(Control::BackgroundProperty(PseudoClass::PointerOver));
+		Check(button.BackgroundPointerOver() == themeHover, "style: 清除本地值回退到主题 hover 色");
 
 		// 主题没有给该状态设值时，解析回落到 normal
 		Control bare;
 		const Color bareNormal = Colors::FromHex(L"#FF102030");
-		bare.Background(PseudoClass::None, bareNormal);
-		Check(bare.Background(PseudoClass::Pressed) == bareNormal, "style: 未设置状态回落到 normal");
+		bare.Background(bareNormal);
+		Check(bare.BackgroundPressed() == bareNormal, "style: 未设置状态回落到 normal");
 
 		// 单项设置互不影响：只改悬停态，normal 仍跟随主题
-		button.Background(PseudoClass::PointerOver, green);
-		Check(button.Background(PseudoClass::PointerOver) == green, "style: 单项覆盖只影响该状态");
-		Check(button.Background(PseudoClass::None) == blue, "style: 其它状态不受影响");
+		button.BackgroundPointerOver(green);
+		Check(button.BackgroundPointerOver() == green, "style: 单项覆盖只影响该状态");
+		Check(button.Background() == blue, "style: 其它状态不受影响");
 
 		// Style() 批量入口：只写非空项
 		ControlStyle bulk;
 		bulk.pressed.Background(green);
 		button.Style(bulk);
-		Check(button.Background(PseudoClass::Pressed) == green, "style: Style() 写入非空项");
-		Check(button.Background(PseudoClass::None) == blue, "style: Style() 保留未提供项");
+		Check(button.BackgroundPressed() == green, "style: Style() 写入非空项");
+		Check(button.Background() == blue, "style: Style() 保留未提供项");
 
 		// 读取版 Style()：返回各状态自身的有效值
 		const ControlStyle snapshot = button.Style();

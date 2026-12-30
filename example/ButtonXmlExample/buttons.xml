@@ -22,16 +22,38 @@
 	</ThemeDictionaries>
 
 	<TextBlock Name="Title" FontSize="20" FontWeight="SemiBold"
-			 Foreground="{ThemeResource TitleColor}">三个按钮</TextBlock>
+			 Foreground="{ThemeResource TitleColor}" Text="三个按钮"/>
 	<Panel Name="Actions" FlexDirection="Row" ColumnGap="12">
 		<Button Name="Light"
 				BorderColor="{StaticResource ButtonBorderTint}"
-				CornerRadius="{StaticResource ButtonRadius}">浅色</Button>
+				CornerRadius="{StaticResource ButtonRadius}" Text="浅色"/>
 		<Button Name="Dark"
 				BorderColor="{StaticResource ButtonBorderTint}"
-				CornerRadius="{StaticResource ButtonRadius}">深色</Button>
+				CornerRadius="{StaticResource ButtonRadius}" Text="深色"/>
 		<Button Name="About"
+				BackgroundPointerOver="#67FF25"
+				BackgroundPressed="#FF6298"
 				BorderColor="{StaticResource ButtonBorderTint}"
-				CornerRadius="{StaticResource ButtonRadius}">关于</Button>
+				CornerRadius="{StaticResource ButtonRadius}" Text="关于"/>
 	</Panel>
+
+	<!-- 分栏容器：两个子元素按顺序进 Pane1 / Pane2。
+	     SplitOffset 是第一栏长度（DIP），中间的分隔条可以直接拖动，
+	     拖动结果写回 SplitOffset；两栏各自不小于 MinPane1Length / MinPane2Length。
+	     Orientation="Vertical" 时改为上下两栏。 -->
+	<SplitContainer Name="Split" Orientation="Horizontal"
+					SplitOffset="170" SplitterWidth="6"
+					MinPane1Length="90" MinPane2Length="140"
+					FlexGrow="1" MinHeight="140">
+		<Panel Name="LeftPane" FlexDirection="Column" RowGap="8" Padding="8">
+			<TextBlock FontSize="14" FontWeight="SemiBold" Text="左栏"/>
+			<Button Name="LeftAction" Text="左栏按钮"/>
+		</Panel>
+		<Panel Name="RightPane" FlexDirection="Column" RowGap="8" Padding="8">
+			<TextBlock FontSize="14" FontWeight="SemiBold" Text="右栏"/>
+			<TextBlock FontSize="12"
+					   Foreground="{ThemeResource TextFillColorSecondary}"
+					   Text="拖动中间的分隔条调整两栏宽度。"/>
+		</Panel>
+	</SplitContainer>
 </Panel>

@@ -17,6 +17,9 @@ namespace gui
     /// uv 和 mouse 原点在左上角。输出 BGRA8 表面所需的预乘 alpha 颜色。
     class D3DView final : public Control
     {
+        /// rttr 反射支持：属性按名写入前需要运行期知道具体类型（由派生类接力）。
+        RTTR_ENABLE(Control)
+
     public:
         D3DView();
         ~D3DView() override;

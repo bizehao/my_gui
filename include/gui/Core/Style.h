@@ -90,7 +90,7 @@ namespace gui
     ///
     /// 运行时也可以直接走单项属性，它们各自是依赖属性，
     /// 用户本地值与主题默认值分层，互不影响：
-    ///   control.Background(PseudoClass::PointerOver, color);
+    ///   control.BackgroundPointerOver(color);
     ///
     /// borderThickness、padding、margin 属于布局属性（会改变期望尺寸），
     /// 不放进伪类切换，也不存进 ControlStyle；直接走 Control 的普通成员 setter。
