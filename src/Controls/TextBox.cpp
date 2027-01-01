@@ -11,6 +11,7 @@
 
 namespace gui
 {
+    RegisterControl(TextBox)
     //====================================================================
     // 构造 / 析构
     //====================================================================
@@ -32,67 +33,45 @@ namespace gui
 
     TextBox::~TextBox() = default;
 
-    const DependencyProperty &TextBox::ForegroundProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, TextBox>(L"Foreground", fluent::TextFillColorPrimary,
+    const DependencyProperty &TextBox::ForegroundProperty = DependencyProperty::Register<Color, TextBox>(L"Foreground", fluent::TextFillColorPrimary,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_color = c.GetValue<Color>(ForegroundProperty());
+                c.m_color = c.GetValue<Color>(ForegroundProperty);
                 c.InvalidateRender();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::CaretColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, TextBox>(L"CaretColor", fluent::TextFillColorPrimary,
+    const DependencyProperty &TextBox::CaretColorProperty = DependencyProperty::Register<Color, TextBox>(L"CaretColor", fluent::TextFillColorPrimary,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_caretColor = c.GetValue<Color>(CaretColorProperty());
+                c.m_caretColor = c.GetValue<Color>(CaretColorProperty);
                 c.InvalidateRender();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::SelectionBgColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, TextBox>(L"SelectionBgColor", fluent::TextBoxSelectionBackground,
+    const DependencyProperty &TextBox::SelectionBgColorProperty = DependencyProperty::Register<Color, TextBox>(L"SelectionBgColor", fluent::TextBoxSelectionBackground,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_selectionBgColor = c.GetValue<Color>(SelectionBgColorProperty());
+                c.m_selectionBgColor = c.GetValue<Color>(SelectionBgColorProperty);
                 c.InvalidateRender();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::PlaceholderColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, TextBox>(L"PlaceholderColor", fluent::TextBoxPlaceholderForeground,
+    const DependencyProperty &TextBox::PlaceholderColorProperty = DependencyProperty::Register<Color, TextBox>(L"PlaceholderColor", fluent::TextBoxPlaceholderForeground,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_placeholderColor = c.GetValue<Color>(PlaceholderColorProperty());
+                c.m_placeholderColor = c.GetValue<Color>(PlaceholderColorProperty);
                 c.InvalidateRender();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::FocusUnderlineColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, TextBox>(L"FocusUnderlineColor", fluent::AccentFillColorDefault,
+    const DependencyProperty &TextBox::FocusUnderlineColorProperty = DependencyProperty::Register<Color, TextBox>(L"FocusUnderlineColor", fluent::AccentFillColorDefault,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_focusUnderlineColor = c.GetValue<Color>(FocusUnderlineColorProperty());
+                c.m_focusUnderlineColor = c.GetValue<Color>(FocusUnderlineColorProperty);
                 c.SyncFocusUnderline();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::TextProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, TextBox>(L"Text", L"",
+    const DependencyProperty &TextBox::TextProperty = DependencyProperty::Register<std::wstring, TextBox>(L"Text", L"",
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_text = c.GetValue<std::wstring>(TextProperty());
+                c.m_text = c.GetValue<std::wstring>(TextProperty);
                 if (c.m_editingText) return;
                 c.BuildLayout();
                 c.m_caretIndex = std::clamp(c.m_caretIndex, 0, static_cast<int>(c.m_text.length()));
@@ -103,45 +82,33 @@ namespace gui
                 c.InvalidateRender();
                 c.m_textChanged();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::FontSizeProperty()
-    {
-        static const auto p = DependencyProperty::Register<float, TextBox>(L"FontSize", fluent::TextBoxFontSize,
+    const DependencyProperty &TextBox::FontSizeProperty = DependencyProperty::Register<float, TextBox>(L"FontSize", fluent::TextBoxFontSize,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_fontSize = c.GetValue<float>(FontSizeProperty());
+                c.m_fontSize = c.GetValue<float>(FontSizeProperty);
                 if (c.m_textLayout) c.m_textLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
                 if (c.m_placeholderLayout) c.m_placeholderLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
                 c.ResetCaretPos(c.m_caretIndex);
                 c.InvalidateMeasure();
                 c.InvalidateRender();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::FontWeightProperty()
-    {
-        static const auto p = DependencyProperty::Register<gui::FontWeight, TextBox>(L"FontWeight", gui::FontWeight::Normal,
+    const DependencyProperty &TextBox::FontWeightProperty = DependencyProperty::Register<gui::FontWeight, TextBox>(L"FontWeight", gui::FontWeight::Normal,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_fontWeight = c.GetValue<gui::FontWeight>(FontWeightProperty());
+                c.m_fontWeight = c.GetValue<gui::FontWeight>(FontWeightProperty);
                 if (c.m_textLayout) c.m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
                 if (c.m_placeholderLayout) c.m_placeholderLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
                 c.ResetCaretPos(c.m_caretIndex);
                 c.InvalidateMeasure();
                 c.InvalidateRender();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::FontFamilyProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, TextBox>(L"FontFamily", L"",
+    const DependencyProperty &TextBox::FontFamilyProperty = DependencyProperty::Register<std::wstring, TextBox>(L"FontFamily", L"",
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_fontFamily = c.GetValue<std::wstring>(FontFamilyProperty());
+                c.m_fontFamily = c.GetValue<std::wstring>(FontFamilyProperty);
                 // 换族名可能意味着换字体集合（图标字体自成一个集合），只改 layout 上的族名不够，
                 // 那样在系统集合里找不到图标字体，会退回默认字体显示成方块
                 c.BuildLayout();
@@ -149,30 +116,24 @@ namespace gui
                 c.InvalidateMeasure();
                 c.InvalidateRender();
             });
-        return p;
-    }
 
-    const DependencyProperty &TextBox::PlaceholderProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, TextBox>(L"Placeholder", L"",
+    const DependencyProperty &TextBox::PlaceholderProperty = DependencyProperty::Register<std::wstring, TextBox>(L"Placeholder", L"",
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<TextBox &>(d);
-                c.m_placeholder = c.GetValue<std::wstring>(PlaceholderProperty());
+                c.m_placeholder = c.GetValue<std::wstring>(PlaceholderProperty);
                 c.BuildLayout();
                 c.InvalidateRender();
             });
-        return p;
-    }
 
     void TextBox::ApplyThemeDefaults()
     {
         // 四态背景 / 描边与自绘色都写默认值层：本地值优先，用户单独设置的项不会被覆盖。
         ApplyTypeDefaultStyle(fluent::TextBoxStyle());
-        SetDefaultValue(ForegroundProperty(), fluent::TextFillColorPrimary);
-        SetDefaultValue(CaretColorProperty(), fluent::TextFillColorPrimary);
-        SetDefaultValue(SelectionBgColorProperty(), fluent::TextBoxSelectionBackground);
-        SetDefaultValue(PlaceholderColorProperty(), fluent::TextBoxPlaceholderForeground);
-        SetDefaultValue(FocusUnderlineColorProperty(), fluent::AccentFillColorDefault);
+        SetDefaultValue(ForegroundProperty, fluent::TextFillColorPrimary);
+        SetDefaultValue(CaretColorProperty, fluent::TextFillColorPrimary);
+        SetDefaultValue(SelectionBgColorProperty, fluent::TextBoxSelectionBackground);
+        SetDefaultValue(PlaceholderColorProperty, fluent::TextBoxPlaceholderForeground);
+        SetDefaultValue(FocusUnderlineColorProperty, fluent::AccentFillColorDefault);
     }
 
     //====================================================================
@@ -226,7 +187,7 @@ namespace gui
 
     void TextBox::Text(const std::wstring& value)
     {
-        SetValue(TextProperty(), value);
+        SetValue(TextProperty, value);
     }
 
     const std::wstring& TextBox::Text() const noexcept { return m_text; }
@@ -236,7 +197,7 @@ namespace gui
         // 编辑路径已自行处理光标 / 排版 / 事件，这里只把缓冲写回依赖属性；
         // 回调看到 m_editingText 后只同步缓存，避免重复重排与重复 TextChanged。
         m_editingText = true;
-        SetValue(TextProperty(), m_text);
+        SetValue(TextProperty, m_text);
         m_editingText = false;
     }
 
@@ -252,51 +213,51 @@ namespace gui
 
     void TextBox::FontSize(float val)
     {
-        SetValue(FontSizeProperty(), val);
+        SetValue(FontSizeProperty, val);
     }
 
     float TextBox::FontSize() const noexcept { return m_fontSize; }
 
     void TextBox::FontWeight(gui::FontWeight value)
     {
-        SetValue(FontWeightProperty(), value);
+        SetValue(FontWeightProperty, value);
     }
 
     gui::FontWeight TextBox::FontWeight() const noexcept { return m_fontWeight; }
 
     void TextBox::FontFamily(const std::wstring& val)
     {
-        SetValue(FontFamilyProperty(), val);
+        SetValue(FontFamilyProperty, val);
     }
 
     const std::wstring& TextBox::FontFamily() const noexcept { return m_fontFamily; }
 
     void TextBox::Foreground(Color color)
     {
-        SetValue(ForegroundProperty(), color);
+        SetValue(ForegroundProperty, color);
     }
 
     Color TextBox::Foreground() const noexcept { return m_color; }
 
     void TextBox::Placeholder(const std::wstring& value)
     {
-        SetValue(PlaceholderProperty(), value);
+        SetValue(PlaceholderProperty, value);
     }
 
     const std::wstring& TextBox::Placeholder() const noexcept { return m_placeholder; }
 
-    void TextBox::PlaceholderColor(Color color) { SetValue(PlaceholderColorProperty(), color); }
+    void TextBox::PlaceholderColor(Color color) { SetValue(PlaceholderColorProperty, color); }
     Color TextBox::PlaceholderColor() const noexcept { return m_placeholderColor; }
 
-    void TextBox::CaretColor(Color color) { SetValue(CaretColorProperty(), color); }
+    void TextBox::CaretColor(Color color) { SetValue(CaretColorProperty, color); }
     Color TextBox::CaretColor() const noexcept { return m_caretColor; }
 
-    void TextBox::SelectionBgColor(Color color) { SetValue(SelectionBgColorProperty(), color); }
+    void TextBox::SelectionBgColor(Color color) { SetValue(SelectionBgColorProperty, color); }
     Color TextBox::SelectionBgColor() const noexcept { return m_selectionBgColor; }
 
     void TextBox::FocusUnderlineColor(Color color)
     {
-        SetValue(FocusUnderlineColorProperty(), color);
+        SetValue(FocusUnderlineColorProperty, color);
     }
 
     Color TextBox::FocusUnderlineColor() const noexcept { return m_focusUnderlineColor; }

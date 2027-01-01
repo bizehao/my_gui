@@ -20,12 +20,12 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty &DialColorProperty();
-        static const DependencyProperty &TickColorProperty();
-        static const DependencyProperty &HandColorProperty();
-        static const DependencyProperty &SecondHandColorProperty();
-        static const DependencyProperty &ShowSecondHandProperty();
-        static const DependencyProperty &RefreshIntervalProperty();
+        static const DependencyProperty &DialColorProperty;
+        static const DependencyProperty &TickColorProperty;
+        static const DependencyProperty &HandColorProperty;
+        static const DependencyProperty &SecondHandColorProperty;
+        static const DependencyProperty &ShowSecondHandProperty;
+        static const DependencyProperty &RefreshIntervalProperty;
         Clock();
         ~Clock() override;
 

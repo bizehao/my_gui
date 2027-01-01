@@ -8,43 +8,32 @@
 
 namespace gui
 {
-    const DependencyProperty& Slider::MinimumProperty()
-    {
-        static const auto p = DependencyProperty::Register<double, Slider>(L"Minimum", 0.0,
+    RegisterControl(Slider)
+    const DependencyProperty &Slider::MinimumProperty = DependencyProperty::Register<double, Slider>(L"Minimum", 0.0,
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-                auto& c = static_cast<Slider&>(d); c.m_minimum = c.GetValue<double>(MinimumProperty());
-                if (c.m_maximum < c.m_minimum) c.SetValue(MaximumProperty(), c.m_minimum);
+                auto& c = static_cast<Slider&>(d); c.m_minimum = c.GetValue<double>(MinimumProperty);
+                if (c.m_maximum < c.m_minimum) c.SetValue(MaximumProperty, c.m_minimum);
                 c.ApplyValue(c.m_value, false, true); c.InvalidateRender();
-            }); return p;
-    }
-    const DependencyProperty& Slider::MaximumProperty()
-    {
-        static const auto p = DependencyProperty::Register<double, Slider>(L"Maximum", 100.0,
+            });
+    const DependencyProperty &Slider::MaximumProperty = DependencyProperty::Register<double, Slider>(L"Maximum", 100.0,
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-                auto& c = static_cast<Slider&>(d); c.m_maximum = c.GetValue<double>(MaximumProperty());
-                if (c.m_minimum > c.m_maximum) c.SetValue(MinimumProperty(), c.m_maximum);
+                auto& c = static_cast<Slider&>(d); c.m_maximum = c.GetValue<double>(MaximumProperty);
+                if (c.m_minimum > c.m_maximum) c.SetValue(MinimumProperty, c.m_maximum);
                 c.ApplyValue(c.m_value, false, true); c.InvalidateRender();
-            }); return p;
-    }
-    const DependencyProperty& Slider::ValueProperty()
-    {
-        static const auto p = DependencyProperty::Register<double, Slider>(L"Value", 0.0,
+            });
+    const DependencyProperty &Slider::ValueProperty = DependencyProperty::Register<double, Slider>(L"Value", 0.0,
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
                 auto& c = static_cast<Slider&>(d); const double requested = std::any_cast<double>(e.NewValue);
                 const double clamped = std::clamp(requested,
                     std::min(c.m_minimum, c.m_maximum), std::max(c.m_minimum, c.m_maximum));
-                if (clamped != requested) { c.SetValue(ValueProperty(), clamped); return; }
+                if (clamped != requested) { c.SetValue(ValueProperty, clamped); return; }
                 c.m_value = clamped;
                 c.InvalidateRender(); c.m_valueChanged(c.m_value);
-            }); return p;
-    }
-    const DependencyProperty& Slider::StepFrequencyProperty()
-    {
-        static const auto p = DependencyProperty::Register<double, Slider>(L"StepFrequency", 0.0,
+            });
+    const DependencyProperty &Slider::StepFrequencyProperty = DependencyProperty::Register<double, Slider>(L"StepFrequency", 0.0,
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-                auto& c = static_cast<Slider&>(d); c.m_stepFrequency = std::max(0.0, c.GetValue<double>(StepFrequencyProperty()));
-            }); return p;
-    }
+                auto& c = static_cast<Slider&>(d); c.m_stepFrequency = std::max(0.0, c.GetValue<double>(StepFrequencyProperty));
+            });
     Slider::Slider()
     {
         MinWidth(DimensionValue::Point(fluent::SliderMinWidth));
@@ -59,12 +48,12 @@ namespace gui
 
     void Slider::Minimum(double value)
     {
-        SetValue(MinimumProperty(), value);
+        SetValue(MinimumProperty, value);
     }
 
     void Slider::Maximum(double value)
     {
-        SetValue(MaximumProperty(), value);
+        SetValue(MaximumProperty, value);
     }
 
     void Slider::Value(double value)
@@ -74,7 +63,7 @@ namespace gui
 
     void Slider::StepFrequency(double value)
     {
-        SetValue(StepFrequencyProperty(), value);
+        SetValue(StepFrequencyProperty, value);
     }
 
     double Slider::NormalizedValue() const noexcept
@@ -130,7 +119,7 @@ namespace gui
             InvalidateRender();
             return;
         }
-        SetValue(ValueProperty(), next);
+        SetValue(ValueProperty, next);
     }
 
     double Slider::ValueFromPosition(float localX) const

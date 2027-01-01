@@ -402,7 +402,7 @@ int main()
 		Check(button.Background() == themeNormal, "style: 其它状态仍走主题默认");
 
 		// 模拟主题切换：只改默认值层
-		button.SetDefaultValue(Control::BackgroundProperty(PseudoClass::None), std::optional<Color>{ blue });
+		button.SetDefaultValue(Control::BackgroundProperty(PseudoClass::None), blue);
 		Check(button.Background() == blue, "style: 主题默认值更新后 normal 跟随");
 		Check(button.BackgroundPointerOver() == red, "style: 主题切换不覆盖用户本地值");
 

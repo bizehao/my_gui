@@ -20,10 +20,10 @@ namespace gui
         RadioButton(const RadioButton &) = delete;
         RadioButton &operator=(const RadioButton &) = delete;
 
-        static const DependencyProperty& GroupNameProperty();
+        static const DependencyProperty &GroupNameProperty;
         /// 组名是单选按钮的依赖属性。
-        void GroupName(std::wstring value) { SetValue(GroupNameProperty(), value); }
-        std::wstring GroupName() const { return GetValue<std::wstring>(GroupNameProperty()); }
+        void GroupName(std::wstring value) { SetValue(GroupNameProperty, value); }
+        std::wstring GroupName() const { return GetValue<std::wstring>(GroupNameProperty); }
 
     protected:
         void DrawGlyph(ID2D1DeviceContext *dc, D2D1_POINT_2F origin, float size) override;

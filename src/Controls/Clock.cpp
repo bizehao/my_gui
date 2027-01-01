@@ -12,49 +12,32 @@
 
 namespace gui
 {
+    RegisterControl(Clock)
     namespace
     {
         constexpr float kPi = 3.14159265358979323846f;
     }
 
-    const DependencyProperty& Clock::DialColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, Clock>(L"DialColor", fluent::ClockDialFill, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+    const DependencyProperty &Clock::DialColorProperty = DependencyProperty::Register<Color, Clock>(L"DialColor", fluent::ClockDialFill, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<Clock&>(d); c.m_dialColor = std::any_cast<Color>(e.NewValue); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Clock::TickColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, Clock>(L"TickColor", fluent::ClockTickFill, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        });
+    const DependencyProperty &Clock::TickColorProperty = DependencyProperty::Register<Color, Clock>(L"TickColor", fluent::ClockTickFill, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<Clock&>(d); c.m_tickColor = std::any_cast<Color>(e.NewValue); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Clock::HandColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, Clock>(L"HandColor", fluent::ClockHandFill, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        });
+    const DependencyProperty &Clock::HandColorProperty = DependencyProperty::Register<Color, Clock>(L"HandColor", fluent::ClockHandFill, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<Clock&>(d); c.m_handColor = std::any_cast<Color>(e.NewValue); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Clock::SecondHandColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, Clock>(L"SecondHandColor", fluent::ClockSecondHandFill, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        });
+    const DependencyProperty &Clock::SecondHandColorProperty = DependencyProperty::Register<Color, Clock>(L"SecondHandColor", fluent::ClockSecondHandFill, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<Clock&>(d); c.m_secondHandColor = std::any_cast<Color>(e.NewValue); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Clock::ShowSecondHandProperty()
-    {
-        static const auto p = DependencyProperty::Register<bool, Clock>(L"ShowSecondHand", true, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        });
+    const DependencyProperty &Clock::ShowSecondHandProperty = DependencyProperty::Register<bool, Clock>(L"ShowSecondHand", true, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<Clock&>(d); c.m_showSecondHand = std::any_cast<bool>(e.NewValue); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Clock::RefreshIntervalProperty()
-    {
-        static const auto p = DependencyProperty::Register<uint32_t, Clock>(L"RefreshInterval", 200u, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        });
+    const DependencyProperty &Clock::RefreshIntervalProperty = DependencyProperty::Register<uint32_t, Clock>(L"RefreshInterval", 200u, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<Clock&>(d); c.m_intervalMs = std::any_cast<uint32_t>(e.NewValue);
             // 间隔变了要按新周期重开定时器（未挂载时 m_timer 为空，StartTimer 会在 OnAttached 里补上）
             if (c.m_timer) { c.StopTimer(); c.StartTimer(); }
-        }); return p;
-    }
+        });
 
     //====================================================================
     // 构造 / 析构
@@ -84,10 +67,10 @@ namespace gui
         // 表盘描边尚未暴露为依赖属性，直接跟随主题；
         // 其余颜色只更新默认值层，用户设置过的本地值不会被覆盖。
         m_dialStrokeColor = fluent::ClockDialStroke;
-        SetDefaultValue(DialColorProperty(), fluent::ClockDialFill);
-        SetDefaultValue(TickColorProperty(), fluent::ClockTickFill);
-        SetDefaultValue(HandColorProperty(), fluent::ClockHandFill);
-        SetDefaultValue(SecondHandColorProperty(), fluent::ClockSecondHandFill);
+        SetDefaultValue(DialColorProperty, fluent::ClockDialFill);
+        SetDefaultValue(TickColorProperty, fluent::ClockTickFill);
+        SetDefaultValue(HandColorProperty, fluent::ClockHandFill);
+        SetDefaultValue(SecondHandColorProperty, fluent::ClockSecondHandFill);
     }
 
     //====================================================================
@@ -96,27 +79,27 @@ namespace gui
 
     void Clock::DialColor(Color value)
     {
-        SetValue(DialColorProperty(), value);
+        SetValue(DialColorProperty, value);
     }
 
     void Clock::TickColor(Color value)
     {
-        SetValue(TickColorProperty(), value);
+        SetValue(TickColorProperty, value);
     }
 
     void Clock::HandColor(Color value)
     {
-        SetValue(HandColorProperty(), value);
+        SetValue(HandColorProperty, value);
     }
 
     void Clock::SecondHandColor(Color value)
     {
-        SetValue(SecondHandColorProperty(), value);
+        SetValue(SecondHandColorProperty, value);
     }
 
     void Clock::ShowSecondHand(bool value)
     {
-        SetValue(ShowSecondHandProperty(), value);
+        SetValue(ShowSecondHandProperty, value);
     }
 
     //====================================================================
@@ -130,7 +113,7 @@ namespace gui
         {
             return;
         }
-        SetValue(RefreshIntervalProperty(), ms);
+        SetValue(RefreshIntervalProperty, ms);
     }
 
     void Clock::StartTimer()

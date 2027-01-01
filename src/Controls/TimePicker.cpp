@@ -14,6 +14,7 @@
 
 namespace gui
 {
+    RegisterControl(TimePicker)
     namespace
     {
         D2D1_RECT_F ToD2DRect(const Rect& rect)
@@ -515,9 +516,7 @@ namespace gui
     // 依赖属性
     //====================================================================
 
-    const DependencyProperty& TimePicker::TimeProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::optional<TimeOfDay>, TimePicker>(
+    const DependencyProperty &TimePicker::TimeProperty = DependencyProperty::Register<std::optional<TimeOfDay>, TimePicker>(
             L"Time",
             std::optional<TimeOfDay>{},
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&)
@@ -533,8 +532,6 @@ namespace gui
                 }
                 picker.m_timeChanged(picker.Time());
             });
-        return p;
-    }
 
     //====================================================================
     // 构造 / 析构
@@ -572,12 +569,12 @@ namespace gui
 
     void TimePicker::Time(std::optional<TimeOfDay> value)
     {
-        SetValue(TimeProperty(), value);
+        SetValue(TimeProperty, value);
     }
 
     std::optional<TimeOfDay> TimePicker::Time() const
     {
-        return GetValue<std::optional<TimeOfDay>>(TimeProperty());
+        return GetValue<std::optional<TimeOfDay>>(TimeProperty);
     }
 
     void TimePicker::PlaceholderText(const std::wstring &text)

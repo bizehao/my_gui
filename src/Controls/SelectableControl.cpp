@@ -9,63 +9,44 @@
 
 namespace gui
 {
-    const DependencyProperty& SelectableControl::TextProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, SelectableControl>(L"Text", L"",
+    const DependencyProperty &SelectableControl::TextProperty = DependencyProperty::Register<std::wstring, SelectableControl>(L"Text", L"",
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
                 auto& c = static_cast<SelectableControl&>(d);
-                c.m_text = c.GetValue<std::wstring>(TextProperty());
+                c.m_text = c.GetValue<std::wstring>(TextProperty);
                 c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
             });
-        return p;
-    }
-    const DependencyProperty& SelectableControl::FontSizeProperty()
-    {
-        static const auto p = DependencyProperty::Register<float, SelectableControl>(L"FontSize", 14.0f,
+    const DependencyProperty &SelectableControl::FontSizeProperty = DependencyProperty::Register<float, SelectableControl>(L"FontSize", 14.0f,
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-                auto& c = static_cast<SelectableControl&>(d); c.m_fontSize = c.GetValue<float>(FontSizeProperty());
+                auto& c = static_cast<SelectableControl&>(d); c.m_fontSize = c.GetValue<float>(FontSizeProperty);
                 if (c.m_textLayout) c.m_textLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
                 c.InvalidateMeasure(); c.InvalidateRender();
-            }); return p;
-    }
-    const DependencyProperty& SelectableControl::FontWeightProperty()
-    {
-        static const auto p = DependencyProperty::Register<gui::FontWeight, SelectableControl>(L"FontWeight", gui::FontWeight::Normal,
+            });
+    const DependencyProperty &SelectableControl::FontWeightProperty = DependencyProperty::Register<gui::FontWeight, SelectableControl>(L"FontWeight", gui::FontWeight::Normal,
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-                auto& c = static_cast<SelectableControl&>(d); c.m_fontWeight = c.GetValue<gui::FontWeight>(FontWeightProperty());
+                auto& c = static_cast<SelectableControl&>(d); c.m_fontWeight = c.GetValue<gui::FontWeight>(FontWeightProperty);
                 if (c.m_textLayout) c.m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
                 c.InvalidateMeasure(); c.InvalidateRender();
-            }); return p;
-    }
-    const DependencyProperty& SelectableControl::FontFamilyProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, SelectableControl>(L"FontFamily", L"",
+            });
+    const DependencyProperty &SelectableControl::FontFamilyProperty = DependencyProperty::Register<std::wstring, SelectableControl>(L"FontFamily", L"",
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-                auto& c = static_cast<SelectableControl&>(d); c.m_fontFamily = c.GetValue<std::wstring>(FontFamilyProperty());
+                auto& c = static_cast<SelectableControl&>(d); c.m_fontFamily = c.GetValue<std::wstring>(FontFamilyProperty);
                 c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
-            }); return p;
-    }
-    const DependencyProperty& SelectableControl::ForegroundProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, SelectableControl>(L"Foreground", Color{ 0xE4, 0, 0, 0 },
+            });
+    const DependencyProperty &SelectableControl::ForegroundProperty = DependencyProperty::Register<Color, SelectableControl>(L"Foreground", Color{ 0xE4, 0, 0, 0 },
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-                auto& c = static_cast<SelectableControl&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty());
+                auto& c = static_cast<SelectableControl&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty);
                 c.InvalidateRender();
-            }); return p;
-    }
-    const DependencyProperty& SelectableControl::IsCheckedProperty()
-    {
-        static const auto p = DependencyProperty::Register<bool, SelectableControl>(L"IsChecked", false,
+            });
+    const DependencyProperty &SelectableControl::IsCheckedProperty = DependencyProperty::Register<bool, SelectableControl>(L"IsChecked", false,
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
                 auto& c = static_cast<SelectableControl&>(d);
                 c.CommitChecked(std::any_cast<bool>(e.NewValue), true);
-            }); return p;
-    }
+            });
 
     void SelectableControl::ApplyThemeDefaults()
     {
         // 只更新默认值层；用户显式设置的 Foreground 本地值继续优先。
-        SetDefaultValue(ForegroundProperty(), fluent::TextFillColorPrimary);
+        SetDefaultValue(ForegroundProperty, fluent::TextFillColorPrimary);
     }
 
     //====================================================================
@@ -84,26 +65,26 @@ namespace gui
     // 文案 / 文案样式
     //====================================================================
 
-    void SelectableControl::Text(std::wstring value) { SetValue(TextProperty(), value); }
+    void SelectableControl::Text(std::wstring value) { SetValue(TextProperty, value); }
 
     void SelectableControl::FontSize(float value)
     {
-        SetValue(FontSizeProperty(), value);
+        SetValue(FontSizeProperty, value);
     }
 
     void SelectableControl::FontWeight(gui::FontWeight value)
     {
-        SetValue(FontWeightProperty(), value);
+        SetValue(FontWeightProperty, value);
     }
 
     void SelectableControl::FontFamily(std::wstring value)
     {
-        SetValue(FontFamilyProperty(), value);
+        SetValue(FontFamilyProperty, value);
     }
 
     void SelectableControl::Foreground(Color value)
     {
-        SetValue(ForegroundProperty(), value);
+        SetValue(ForegroundProperty, value);
     }
 
     //====================================================================

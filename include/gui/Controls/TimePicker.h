@@ -30,7 +30,7 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty& TimeProperty();
+        static const DependencyProperty &TimeProperty;
 
         TimePicker();
         ~TimePicker() override;

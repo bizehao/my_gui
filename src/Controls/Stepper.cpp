@@ -9,6 +9,7 @@
 
 namespace gui
 {
+    RegisterControl(Stepper)
     namespace
     {
         /// 由步进值推导需要显示的小数位数（最多 6 位）

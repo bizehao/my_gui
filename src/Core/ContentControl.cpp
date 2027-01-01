@@ -8,9 +8,7 @@
 
 namespace gui
 {
-    const DependencyProperty& ContentControl::ClipToBoundsProperty()
-    {
-        static const DependencyProperty p = DependencyProperty::Register<bool, ContentControl>(
+    const DependencyProperty &ContentControl::ClipToBoundsProperty = DependencyProperty::Register<bool, ContentControl>(
             L"ClipToBounds", true, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&)
             {
                 auto& control = static_cast<ContentControl&>(sender);
@@ -19,11 +17,9 @@ namespace gui
                     control.SyncClip();
                 }
             });
-        return p;
-    }
 
-    void ContentControl::ClipToBounds(bool value) { SetValue(ClipToBoundsProperty(), value); }
-    bool ContentControl::ClipToBounds() const { return GetValue<bool>(ClipToBoundsProperty()); }
+    void ContentControl::ClipToBounds(bool value) { SetValue(ClipToBoundsProperty, value); }
+    bool ContentControl::ClipToBounds() const { return GetValue<bool>(ClipToBoundsProperty); }
 
     void ContentControl::SyncClip()
     {

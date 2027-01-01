@@ -22,8 +22,8 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty& ColorProperty();
-        static const DependencyProperty& IsAlphaEnabledProperty();
+        static const DependencyProperty &ColorProperty;
+        static const DependencyProperty &IsAlphaEnabledProperty;
 
         ColorPicker();
         ~ColorPicker() override;

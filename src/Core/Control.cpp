@@ -240,6 +240,8 @@ namespace gui
 	// 生命周期
 	//====================================================================
 
+	RegisterControl(Control)
+
 	Control::Control()
 		: m_yogaNode(YGNodeNew())
 	{
@@ -518,15 +520,15 @@ namespace gui
 		{
 			if (value.background)
 			{
-				SetValue(BackgroundProperty(state), std::optional<Color>{ *value.background });
+				SetValue(BackgroundProperty(state), *value.background);
 			}
 			if (value.borderColor)
 			{
-				SetValue(BorderColorProperty(state), std::optional<Color>{ *value.borderColor });
+				SetValue(BorderColorProperty(state), *value.borderColor);
 			}
 			if (value.opacity)
 			{
-				SetValue(OpacityProperty(state), std::optional<float>{ *value.opacity });
+				SetValue(OpacityProperty(state), *value.opacity);
 			}
 		};
 		apply(PseudoClass::None, style.normal);
@@ -542,17 +544,17 @@ namespace gui
 		ControlStyle style;
 		const auto fill = [this](PseudoClass state, PseudoStyle &out)
 		{
-			if (const auto value = GetValue<std::optional<Color>>(BackgroundProperty(state)))
+			if (HasValue(BackgroundProperty(state)))
 			{
-				out.background = *value;
+				out.background = GetValue<Color>(BackgroundProperty(state));
 			}
-			if (const auto value = GetValue<std::optional<Color>>(BorderColorProperty(state)))
+			if (HasValue(BorderColorProperty(state)))
 			{
-				out.borderColor = *value;
+				out.borderColor = GetValue<Color>(BorderColorProperty(state));
 			}
-			if (const auto value = GetValue<std::optional<float>>(OpacityProperty(state)))
+			if (HasValue(OpacityProperty(state)))
 			{
-				out.opacity = *value;
+				out.opacity = GetValue<float>(OpacityProperty(state));
 			}
 		};
 		fill(PseudoClass::None, style.normal);
@@ -628,39 +630,41 @@ namespace gui
 		return NormalizeStyleState(m_pseudoClasses);
 	}
 
+	// 四态 × 三属性共 12 个样式依赖属性：行 = None / PointerOver / Pressed / Disabled。
+	// 值类型保持裸 Color / float：标记语言与主题资源可以按目标类型直接转换；
+	// 「主题 / 用户有没有设过」由依赖属性自身的本地值 / 实例默认值两层判断，
+	// 元数据默认值只是三层都空时的兜底，与内置回退常量一致。
+	const DependencyProperty *const Control::StyleProperties[4][3] = {
+		{
+			&DependencyProperty::Register<Color, Control>(L"Background", DefaultBackgroundColor, &Control::OnStylePropertyChanged),
+			&DependencyProperty::Register<Color, Control>(L"BorderColor", DefaultBorderColor, &Control::OnStylePropertyChanged),
+			&DependencyProperty::Register<float, Control>(L"Opacity", DefaultOpacity, &Control::OnStylePropertyChanged),
+		},
+		{
+			&DependencyProperty::Register<Color, Control>(L"BackgroundPointerOver", DefaultBackgroundColor, &Control::OnStylePropertyChanged),
+			&DependencyProperty::Register<Color, Control>(L"BorderColorPointerOver", DefaultBorderColor, &Control::OnStylePropertyChanged),
+			&DependencyProperty::Register<float, Control>(L"OpacityPointerOver", DefaultOpacity, &Control::OnStylePropertyChanged),
+		},
+		{
+			&DependencyProperty::Register<Color, Control>(L"BackgroundPressed", DefaultBackgroundColor, &Control::OnStylePropertyChanged),
+			&DependencyProperty::Register<Color, Control>(L"BorderColorPressed", DefaultBorderColor, &Control::OnStylePropertyChanged),
+			&DependencyProperty::Register<float, Control>(L"OpacityPressed", DefaultOpacity, &Control::OnStylePropertyChanged),
+		},
+		{
+			&DependencyProperty::Register<Color, Control>(L"BackgroundDisabled", DefaultBackgroundColor, &Control::OnStylePropertyChanged),
+			&DependencyProperty::Register<Color, Control>(L"BorderColorDisabled", DefaultBorderColor, &Control::OnStylePropertyChanged),
+			&DependencyProperty::Register<float, Control>(L"OpacityDisabled", DefaultOpacity, &Control::OnStylePropertyChanged),
+		},
+	};
+
 	const DependencyProperty &Control::StyleProperty(PseudoClass state, StyleSlot slot)
 	{
-		// 四态 × 三属性共 12 个依赖属性：首次调用时注册，之后只是查表。
-		// 元数据默认值为空 optional，用来区分“主题/用户都没设”与“显式设成透明”。
-		static const DependencyProperty table[4][3] = {
-			{
-				DependencyProperty::Register<std::optional<Color>, Control>(L"Background", std::optional<Color>{}, &Control::OnStylePropertyChanged),
-				DependencyProperty::Register<std::optional<Color>, Control>(L"BorderColor", std::optional<Color>{}, &Control::OnStylePropertyChanged),
-				DependencyProperty::Register<std::optional<float>, Control>(L"Opacity", std::optional<float>{}, &Control::OnStylePropertyChanged),
-			},
-			{
-				DependencyProperty::Register<std::optional<Color>, Control>(L"BackgroundPointerOver", std::optional<Color>{}, &Control::OnStylePropertyChanged),
-				DependencyProperty::Register<std::optional<Color>, Control>(L"BorderColorPointerOver", std::optional<Color>{}, &Control::OnStylePropertyChanged),
-				DependencyProperty::Register<std::optional<float>, Control>(L"OpacityPointerOver", std::optional<float>{}, &Control::OnStylePropertyChanged),
-			},
-			{
-				DependencyProperty::Register<std::optional<Color>, Control>(L"BackgroundPressed", std::optional<Color>{}, &Control::OnStylePropertyChanged),
-				DependencyProperty::Register<std::optional<Color>, Control>(L"BorderColorPressed", std::optional<Color>{}, &Control::OnStylePropertyChanged),
-				DependencyProperty::Register<std::optional<float>, Control>(L"OpacityPressed", std::optional<float>{}, &Control::OnStylePropertyChanged),
-			},
-			{
-				DependencyProperty::Register<std::optional<Color>, Control>(L"BackgroundDisabled", std::optional<Color>{}, &Control::OnStylePropertyChanged),
-				DependencyProperty::Register<std::optional<Color>, Control>(L"BorderColorDisabled", std::optional<Color>{}, &Control::OnStylePropertyChanged),
-				DependencyProperty::Register<std::optional<float>, Control>(L"OpacityDisabled", std::optional<float>{}, &Control::OnStylePropertyChanged),
-			},
-		};
-
 		const PseudoClass normalized = NormalizeStyleState(state);
 		const int row = normalized == PseudoClass::Disabled ? 3
 			: normalized == PseudoClass::Pressed ? 2
 			: normalized == PseudoClass::PointerOver ? 1
 			: 0;
-		return table[row][static_cast<int>(slot)];
+		return *StyleProperties[row][static_cast<int>(slot)];
 	}
 
 	const DependencyProperty &Control::BackgroundProperty(PseudoClass state)
@@ -694,7 +698,7 @@ namespace gui
 		// 未提供的项要清空默认值，避免切换主题后残留上一套主题的值。
 		if (style.background)
 		{
-			SetDefaultValue(BackgroundProperty(state), std::optional<Color>{ *style.background });
+			SetDefaultValue(BackgroundProperty(state), *style.background);
 		}
 		else
 		{
@@ -702,7 +706,7 @@ namespace gui
 		}
 		if (style.borderColor)
 		{
-			SetDefaultValue(BorderColorProperty(state), std::optional<Color>{ *style.borderColor });
+			SetDefaultValue(BorderColorProperty(state), *style.borderColor);
 		}
 		else
 		{
@@ -710,7 +714,7 @@ namespace gui
 		}
 		if (style.opacity)
 		{
-			SetDefaultValue(OpacityProperty(state), std::optional<float>{ *style.opacity });
+			SetDefaultValue(OpacityProperty(state), *style.opacity);
 		}
 		else
 		{
@@ -718,36 +722,36 @@ namespace gui
 		}
 	}
 
-	Color Control::ResolveStyleColor(PseudoClass state, StyleSlot slot, Color fallback) const
+	Color Control::ResolveStyleColor(PseudoClass state, StyleSlot slot) const
 	{
-		if (const auto value = GetValue<std::optional<Color>>(StyleProperty(state, slot)))
+		// 命中状态有值（本地值或主题默认值）就用它，否则回落到 Normal；
+		// 两层都没有时 GetValue 读到的是元数据默认值，与内置回退常量一致。
+		const DependencyProperty &property = StyleProperty(state, slot);
+		if (HasValue(property))
 		{
-			return *value;
+			return GetValue<Color>(property);
 		}
-		if (NormalizeStyleState(state) != PseudoClass::None)
+		const DependencyProperty &normal = StyleProperty(PseudoClass::None, slot);
+		if (HasValue(normal))
 		{
-			if (const auto value = GetValue<std::optional<Color>>(StyleProperty(PseudoClass::None, slot)))
-			{
-				return *value;
-			}
+			return GetValue<Color>(normal);
 		}
-		return fallback;
+		return GetValue<Color>(property);
 	}
 
-	float Control::ResolveStyleOpacity(PseudoClass state, float fallback) const
+	float Control::ResolveStyleOpacity(PseudoClass state) const
 	{
-		if (const auto value = GetValue<std::optional<float>>(StyleProperty(state, StyleSlot::Opacity)))
+		const DependencyProperty &property = StyleProperty(state, StyleSlot::Opacity);
+		if (HasValue(property))
 		{
-			return *value;
+			return GetValue<float>(property);
 		}
-		if (NormalizeStyleState(state) != PseudoClass::None)
+		const DependencyProperty &normal = StyleProperty(PseudoClass::None, StyleSlot::Opacity);
+		if (HasValue(normal))
 		{
-			if (const auto value = GetValue<std::optional<float>>(StyleProperty(PseudoClass::None, StyleSlot::Opacity)))
-			{
-				return *value;
-			}
+			return GetValue<float>(normal);
 		}
-		return fallback;
+		return GetValue<float>(property);
 	}
 
 	bool Control::HasStyle() const
@@ -755,15 +759,15 @@ namespace gui
 		const PseudoClass states[]{ PseudoClass::None, PseudoClass::PointerOver, PseudoClass::Pressed, PseudoClass::Disabled };
 		for (const PseudoClass state : states)
 		{
-			if (GetValue<std::optional<Color>>(BackgroundProperty(state)))
+			if (HasValue(BackgroundProperty(state)))
 			{
 				return true;
 			}
-			if (GetValue<std::optional<Color>>(BorderColorProperty(state)))
+			if (HasValue(BorderColorProperty(state)))
 			{
 				return true;
 			}
-			if (GetValue<std::optional<float>>(OpacityProperty(state)))
+			if (HasValue(OpacityProperty(state)))
 			{
 				return true;
 			}
@@ -773,130 +777,130 @@ namespace gui
 
 	void Control::Background(Color value)
 	{
-		SetValue(BackgroundProperty(PseudoClass::None), std::optional<Color>{ value });
+		SetValue(BackgroundProperty(PseudoClass::None), value);
 	}
 
 	void Control::BorderColor(Color value)
 	{
-		SetValue(BorderColorProperty(PseudoClass::None), std::optional<Color>{ value });
+		SetValue(BorderColorProperty(PseudoClass::None), value);
 	}
 
 	void Control::Opacity(float value)
 	{
-		SetValue(OpacityProperty(PseudoClass::None), std::optional<float>{ value });
+		SetValue(OpacityProperty(PseudoClass::None), value);
 	}
 
 	void Control::BackgroundPointerOver(Color value)
 	{
-		SetValue(BackgroundProperty(PseudoClass::PointerOver), std::optional<Color>{ value });
+		SetValue(BackgroundProperty(PseudoClass::PointerOver), value);
 	}
 
 	void Control::BorderColorPointerOver(Color value)
 	{
-		SetValue(BorderColorProperty(PseudoClass::PointerOver), std::optional<Color>{ value });
+		SetValue(BorderColorProperty(PseudoClass::PointerOver), value);
 	}
 
 	void Control::OpacityPointerOver(float value)
 	{
-		SetValue(OpacityProperty(PseudoClass::PointerOver), std::optional<float>{ value });
+		SetValue(OpacityProperty(PseudoClass::PointerOver), value);
 	}
 
 	void Control::BackgroundPressed(Color value)
 	{
-		SetValue(BackgroundProperty(PseudoClass::Pressed), std::optional<Color>{ value });
+		SetValue(BackgroundProperty(PseudoClass::Pressed), value);
 	}
 
 	void Control::BorderColorPressed(Color value)
 	{
-		SetValue(BorderColorProperty(PseudoClass::Pressed), std::optional<Color>{ value });
+		SetValue(BorderColorProperty(PseudoClass::Pressed), value);
 	}
 
 	void Control::OpacityPressed(float value)
 	{
-		SetValue(OpacityProperty(PseudoClass::Pressed), std::optional<float>{ value });
+		SetValue(OpacityProperty(PseudoClass::Pressed), value);
 	}
 
 	void Control::BackgroundDisabled(Color value)
 	{
-		SetValue(BackgroundProperty(PseudoClass::Disabled), std::optional<Color>{ value });
+		SetValue(BackgroundProperty(PseudoClass::Disabled), value);
 	}
 
 	void Control::BorderColorDisabled(Color value)
 	{
-		SetValue(BorderColorProperty(PseudoClass::Disabled), std::optional<Color>{ value });
+		SetValue(BorderColorProperty(PseudoClass::Disabled), value);
 	}
 
 	void Control::OpacityDisabled(float value)
 	{
-		SetValue(OpacityProperty(PseudoClass::Disabled), std::optional<float>{ value });
+		SetValue(OpacityProperty(PseudoClass::Disabled), value);
 	}
 
 	Color Control::Background() const
 	{
-		return ResolveStyleColor(PseudoClass::None, StyleSlot::Background, DefaultBackgroundColor);
+		return ResolveStyleColor(PseudoClass::None, StyleSlot::Background);
 	}
 
 	Color Control::BorderColor() const
 	{
-		return ResolveStyleColor(PseudoClass::None, StyleSlot::BorderColor, DefaultBorderColor);
+		return ResolveStyleColor(PseudoClass::None, StyleSlot::BorderColor);
 	}
 
 	float Control::Opacity() const
 	{
-		return ResolveStyleOpacity(PseudoClass::None, DefaultOpacity);
+		return ResolveStyleOpacity(PseudoClass::None);
 	}
 
 	Color Control::BackgroundPointerOver() const
 	{
-		return ResolveStyleColor(PseudoClass::PointerOver, StyleSlot::Background, DefaultBackgroundColor);
+		return ResolveStyleColor(PseudoClass::PointerOver, StyleSlot::Background);
 	}
 
 	Color Control::BorderColorPointerOver() const
 	{
-		return ResolveStyleColor(PseudoClass::PointerOver, StyleSlot::BorderColor, DefaultBorderColor);
+		return ResolveStyleColor(PseudoClass::PointerOver, StyleSlot::BorderColor);
 	}
 
 	float Control::OpacityPointerOver() const
 	{
-		return ResolveStyleOpacity(PseudoClass::PointerOver, DefaultOpacity);
+		return ResolveStyleOpacity(PseudoClass::PointerOver);
 	}
 
 	Color Control::BackgroundPressed() const
 	{
-		return ResolveStyleColor(PseudoClass::Pressed, StyleSlot::Background, DefaultBackgroundColor);
+		return ResolveStyleColor(PseudoClass::Pressed, StyleSlot::Background);
 	}
 
 	Color Control::BorderColorPressed() const
 	{
-		return ResolveStyleColor(PseudoClass::Pressed, StyleSlot::BorderColor, DefaultBorderColor);
+		return ResolveStyleColor(PseudoClass::Pressed, StyleSlot::BorderColor);
 	}
 
 	float Control::OpacityPressed() const
 	{
-		return ResolveStyleOpacity(PseudoClass::Pressed, DefaultOpacity);
+		return ResolveStyleOpacity(PseudoClass::Pressed);
 	}
 
 	Color Control::BackgroundDisabled() const
 	{
-		return ResolveStyleColor(PseudoClass::Disabled, StyleSlot::Background, DefaultBackgroundColor);
+		return ResolveStyleColor(PseudoClass::Disabled, StyleSlot::Background);
 	}
 
 	Color Control::BorderColorDisabled() const
 	{
-		return ResolveStyleColor(PseudoClass::Disabled, StyleSlot::BorderColor, DefaultBorderColor);
+		return ResolveStyleColor(PseudoClass::Disabled, StyleSlot::BorderColor);
 	}
 
 	float Control::OpacityDisabled() const
 	{
-		return ResolveStyleOpacity(PseudoClass::Disabled, DefaultOpacity);
+		return ResolveStyleOpacity(PseudoClass::Disabled);
 	}
 
 	void Control::ApplyStyle()
 	{
 		const PseudoClass state = ActiveStyleState();
-		m_elementVisual.Opacity(ResolveStyleOpacity(state, DefaultOpacity));
-		m_backgroundBrush.Color(ResolveStyleColor(state, StyleSlot::Background, DefaultBackgroundColor));
-		m_borderBrush.Color(ResolveStyleColor(state, StyleSlot::BorderColor, DefaultBorderColor));
+		m_elementVisual.Opacity(ResolveStyleOpacity(state));
+		m_backgroundBrush.Color(ResolveStyleColor(state, StyleSlot::Background));
+		m_borderBrush.Color(ResolveStyleColor(state, StyleSlot::BorderColor));
 	}
 
 	void Control::OnThemeChanged()
@@ -1224,10 +1228,10 @@ namespace gui
 		text += L"ActiveState: " + DbgActiveState(PseudoClasses()) + L"\n";
 		const PseudoClass active = ActiveStyleState();
 		text += L"Background:  " + DbgColor(ResolveStyleColor(
-			active, StyleSlot::Background, DefaultBackgroundColor)) + L"\n";
+			active, StyleSlot::Background)) + L"\n";
 		text += L"BorderColor: " + DbgColor(ResolveStyleColor(
-			active, StyleSlot::BorderColor, DefaultBorderColor)) + L"\n";
-		text += L"Opacity:     " + DbgFmt(ResolveStyleOpacity(active, DefaultOpacity)) + L"\n";
+			active, StyleSlot::BorderColor)) + L"\n";
+		text += L"Opacity:     " + DbgFmt(ResolveStyleOpacity(active)) + L"\n";
 
 		text += L"\n--- Yoga ---\n";
 		YGNodeRef yoga = const_cast<Control *>(this)->YogaNode();
@@ -1543,31 +1547,21 @@ namespace gui
 	// Flex 子项属性（依赖属性）
 	//====================================================================
 
-	const DependencyProperty &Control::FlexGrowProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
+	const DependencyProperty &Control::FlexGrowProperty = DependencyProperty::Register<float, Control>(
 			L"FlexGrow", 0.0f, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetFlexGrow(control.m_yogaNode, control.FlexGrow());
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::FlexShrinkProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
+	const DependencyProperty &Control::FlexShrinkProperty = DependencyProperty::Register<float, Control>(
 			L"FlexShrink", 0.0f, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetFlexShrink(control.m_yogaNode, control.FlexShrink());
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::FlexBasisProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
+	const DependencyProperty &Control::FlexBasisProperty = DependencyProperty::Register<DimensionValue, Control>(
 			L"FlexBasis",
 			DimensionValue::Auto(), [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -1588,104 +1582,90 @@ namespace gui
 					break;
 				}
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::AlignSelfProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::FlexAlign, Control>(
+	const DependencyProperty &Control::AlignSelfProperty = DependencyProperty::Register<gui::FlexAlign, Control>(
 			L"AlignSelf", gui::FlexAlign::Auto, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetAlignSelf(control.m_yogaNode, detail::ToYogaAlign(control.AlignSelf()));
 				control.InvalidateLayout(); });
-		return p;
-	}
 
 	void Control::FlexGrow(float value)
 	{
-		SetValue(FlexGrowProperty(), value);
+		SetValue(FlexGrowProperty, value);
 	}
-	float Control::FlexGrow() const { return GetValue<float>(FlexGrowProperty()); }
+	float Control::FlexGrow() const { return GetValue<float>(FlexGrowProperty); }
 
 	void Control::FlexShrink(float value)
 	{
-		SetValue(FlexShrinkProperty(), value);
+		SetValue(FlexShrinkProperty, value);
 	}
-	float Control::FlexShrink() const { return GetValue<float>(FlexShrinkProperty()); }
+	float Control::FlexShrink() const { return GetValue<float>(FlexShrinkProperty); }
 
 	void Control::FlexBasis(DimensionValue value)
 	{
-		SetValue(FlexBasisProperty(), value);
+		SetValue(FlexBasisProperty, value);
 	}
-	DimensionValue Control::FlexBasis() const { return GetValue<DimensionValue>(FlexBasisProperty()); }
+	DimensionValue Control::FlexBasis() const { return GetValue<DimensionValue>(FlexBasisProperty); }
 
 	void Control::AlignSelf(gui::FlexAlign value)
 	{
-		SetValue(AlignSelfProperty(), value);
+		SetValue(AlignSelfProperty, value);
 	}
-	gui::FlexAlign Control::AlignSelf() const { return GetValue<gui::FlexAlign>(AlignSelfProperty()); }
+	gui::FlexAlign Control::AlignSelf() const { return GetValue<gui::FlexAlign>(AlignSelfProperty); }
 
 	//====================================================================
 	// 定位
 	//====================================================================
 
-	const DependencyProperty &Control::PositionProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::PositionType, Control>(
+	const DependencyProperty &Control::PositionProperty = DependencyProperty::Register<gui::PositionType, Control>(
 			L"Position", gui::PositionType::Relative, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetPositionType(control.m_yogaNode, ToYogaPositionType(control.Position()));
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::InsetProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionThickness, Control>(
+	const DependencyProperty &Control::InsetProperty = DependencyProperty::Register<DimensionThickness, Control>(
 			L"Inset",
 			DimensionThickness{DimensionValue::Auto(), DimensionValue::Auto(),
 							   DimensionValue::Auto(), DimensionValue::Auto()},
 			[](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
 				auto &control = static_cast<Control &>(sender);
-				const auto inset = control.GetValue<DimensionThickness>(InsetProperty());
+				const auto inset = control.GetValue<DimensionThickness>(InsetProperty);
 				for (const auto edge : {gui::Edge::Left, gui::Edge::Top, gui::Edge::Right, gui::Edge::Bottom})
 				{
 					ApplyInsetEdge(control.m_yogaNode, edge, inset[edge]);
 				}
 				control.InvalidateLayout();
 			});
-		return p;
-	}
 
 	void Control::Position(gui::PositionType value)
 	{
-		SetValue(PositionProperty(), value);
+		SetValue(PositionProperty, value);
 	}
-	gui::PositionType Control::Position() const { return GetValue<gui::PositionType>(PositionProperty()); }
+	gui::PositionType Control::Position() const { return GetValue<gui::PositionType>(PositionProperty); }
 
 	void Control::Inset(DimensionThickness value)
 	{
-		SetValue(InsetProperty(), value);
+		SetValue(InsetProperty, value);
 	}
 
 	DimensionThickness Control::Inset() const
 	{
-		return GetValue<DimensionThickness>(InsetProperty());
+		return GetValue<DimensionThickness>(InsetProperty);
 	}
 
 	void Control::Inset(gui::Edge edge, DimensionValue value)
 	{
-		DimensionThickness inset = GetValue<DimensionThickness>(InsetProperty());
+		DimensionThickness inset = GetValue<DimensionThickness>(InsetProperty);
 		inset[edge] = value;
 		Inset(inset);
 	}
 
 	DimensionValue Control::Inset(gui::Edge edge) const
 	{
-		return GetValue<DimensionThickness>(InsetProperty())[edge];
+		return GetValue<DimensionThickness>(InsetProperty)[edge];
 	}
 
 	//====================================================================
@@ -1855,9 +1835,7 @@ namespace gui
 
 	//==================== 尺寸约束 ====================
 
-	const DependencyProperty &Control::WidthProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
+	const DependencyProperty &Control::WidthProperty = DependencyProperty::Register<DimensionValue, Control>(
 			L"Width",
 			DimensionValue::Auto(), [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -1877,12 +1855,8 @@ namespace gui
 					break;
 				}
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::HeightProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
+	const DependencyProperty &Control::HeightProperty = DependencyProperty::Register<DimensionValue, Control>(
 			L"Height",
 			DimensionValue::Auto(), [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -1902,12 +1876,8 @@ namespace gui
 					break;
 				}
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::MinWidthProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
+	const DependencyProperty &Control::MinWidthProperty = DependencyProperty::Register<DimensionValue, Control>(
 			L"MinWidth",
 			DimensionValue::Auto(), [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -1927,12 +1897,8 @@ namespace gui
 					break;
 				}
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::MinHeightProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
+	const DependencyProperty &Control::MinHeightProperty = DependencyProperty::Register<DimensionValue, Control>(
 			L"MinHeight",
 			DimensionValue::Auto(), [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -1952,12 +1918,8 @@ namespace gui
 					break;
 				}
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::MaxWidthProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
+	const DependencyProperty &Control::MaxWidthProperty = DependencyProperty::Register<DimensionValue, Control>(
 			L"MaxWidth",
 			DimensionValue::Auto(), [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -1977,12 +1939,8 @@ namespace gui
 					break;
 				}
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::MaxHeightProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionValue, Control>(
+	const DependencyProperty &Control::MaxHeightProperty = DependencyProperty::Register<DimensionValue, Control>(
 			L"MaxHeight",
 			DimensionValue::Auto(), [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -2002,32 +1960,28 @@ namespace gui
 					break;
 				}
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	void Control::Width(DimensionValue value) { SetValue(WidthProperty(), value); }
-	DimensionValue Control::Width() const { return GetValue<DimensionValue>(WidthProperty()); }
+	void Control::Width(DimensionValue value) { SetValue(WidthProperty, value); }
+	DimensionValue Control::Width() const { return GetValue<DimensionValue>(WidthProperty); }
 
-	void Control::Height(DimensionValue value) { SetValue(HeightProperty(), value); }
-	DimensionValue Control::Height() const { return GetValue<DimensionValue>(HeightProperty()); }
+	void Control::Height(DimensionValue value) { SetValue(HeightProperty, value); }
+	DimensionValue Control::Height() const { return GetValue<DimensionValue>(HeightProperty); }
 
-	void Control::MinWidth(DimensionValue value) { SetValue(MinWidthProperty(), value); }
-	DimensionValue Control::MinWidth() const { return GetValue<DimensionValue>(MinWidthProperty()); }
+	void Control::MinWidth(DimensionValue value) { SetValue(MinWidthProperty, value); }
+	DimensionValue Control::MinWidth() const { return GetValue<DimensionValue>(MinWidthProperty); }
 
-	void Control::MinHeight(DimensionValue value) { SetValue(MinHeightProperty(), value); }
-	DimensionValue Control::MinHeight() const { return GetValue<DimensionValue>(MinHeightProperty()); }
+	void Control::MinHeight(DimensionValue value) { SetValue(MinHeightProperty, value); }
+	DimensionValue Control::MinHeight() const { return GetValue<DimensionValue>(MinHeightProperty); }
 
-	void Control::MaxWidth(DimensionValue value) { SetValue(MaxWidthProperty(), value); }
-	DimensionValue Control::MaxWidth() const { return GetValue<DimensionValue>(MaxWidthProperty()); }
+	void Control::MaxWidth(DimensionValue value) { SetValue(MaxWidthProperty, value); }
+	DimensionValue Control::MaxWidth() const { return GetValue<DimensionValue>(MaxWidthProperty); }
 
-	void Control::MaxHeight(DimensionValue value) { SetValue(MaxHeightProperty(), value); }
-	DimensionValue Control::MaxHeight() const { return GetValue<DimensionValue>(MaxHeightProperty()); }
+	void Control::MaxHeight(DimensionValue value) { SetValue(MaxHeightProperty, value); }
+	DimensionValue Control::MaxHeight() const { return GetValue<DimensionValue>(MaxHeightProperty); }
 
 	// 宽高比同样注册为依赖属性（NaN 表示未设置）。
 
-	const DependencyProperty &Control::AspectRatioProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<double, Control>(
+	const DependencyProperty &Control::AspectRatioProperty = DependencyProperty::Register<double, Control>(
 			L"AspectRatio", NaN, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
 				auto& control = static_cast<Control&>(sender);
@@ -2035,8 +1989,6 @@ namespace gui
 				YGNodeStyleSetAspectRatio(control.m_yogaNode,
 					std::isfinite(ratio) ? static_cast<float>(ratio) : YGUndefined);
 				control.InvalidateLayout(); });
-		return p;
-	}
 
 	void Control::AspectRatio(double value)
 	{
@@ -2044,55 +1996,49 @@ namespace gui
 		const double current = AspectRatio();
 		if ((std::isnan(current) && std::isnan(ratio)) || current == ratio)
 			return;
-		SetValue(AspectRatioProperty(), ratio);
+		SetValue(AspectRatioProperty, ratio);
 	}
-	double Control::AspectRatio() const { return GetValue<double>(AspectRatioProperty()); }
+	double Control::AspectRatio() const { return GetValue<double>(AspectRatioProperty); }
 
 	//==================== 外边距 ====================
 
-	const DependencyProperty &Control::MarginProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<DimensionThickness, Control>(
+	const DependencyProperty &Control::MarginProperty = DependencyProperty::Register<DimensionThickness, Control>(
 			L"Margin",
 			DimensionThickness{DimensionValue::Point(0.0f), DimensionValue::Point(0.0f),
 							   DimensionValue::Point(0.0f), DimensionValue::Point(0.0f)},
 			[](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
 				auto &control = static_cast<Control &>(sender);
-				const DimensionThickness margin = control.GetValue<DimensionThickness>(MarginProperty());
+				const DimensionThickness margin = control.GetValue<DimensionThickness>(MarginProperty);
 				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Left, margin[gui::Edge::Left]);
 				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Top, margin[gui::Edge::Top]);
 				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Right, margin[gui::Edge::Right]);
 				ApplyMarginEdge(control.m_yogaNode, gui::Edge::Bottom, margin[gui::Edge::Bottom]);
 				control.InvalidateLayout();
 			});
-		return p;
-	}
 
-	void Control::Margin(DimensionThickness value) { SetValue(MarginProperty(), value); }
+	void Control::Margin(DimensionThickness value) { SetValue(MarginProperty, value); }
 
 	DimensionThickness Control::Margin() const
 	{
-		return GetValue<DimensionThickness>(MarginProperty());
+		return GetValue<DimensionThickness>(MarginProperty);
 	}
 
 	void Control::Margin(gui::Edge edge, DimensionValue value)
 	{
-		DimensionThickness margin = GetValue<DimensionThickness>(MarginProperty());
+		DimensionThickness margin = GetValue<DimensionThickness>(MarginProperty);
 		margin[edge] = value;
-		SetValue(MarginProperty(), margin);
+		SetValue(MarginProperty, margin);
 	}
 
 	DimensionValue Control::Margin(gui::Edge edge) const
 	{
-		return GetValue<DimensionThickness>(MarginProperty())[edge];
+		return GetValue<DimensionThickness>(MarginProperty)[edge];
 	}
 
 	//==================== 视觉样式 ====================
 
-	const DependencyProperty &Control::VisibilityProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::Visibility, Control>(
+	const DependencyProperty &Control::VisibilityProperty = DependencyProperty::Register<gui::Visibility, Control>(
 			L"Visibility",
 			gui::Visibility::Visible, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &e)
 			{
@@ -2101,12 +2047,8 @@ namespace gui
 				const auto display = ToYogaDisplay(DisplayModeFrom(isVisible));
 				YGNodeStyleSetDisplay(control.m_yogaNode, display);
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::IsEnabledProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
+	const DependencyProperty &Control::IsEnabledProperty = DependencyProperty::Register<bool, Control>(
 			L"IsEnabled",
 			true, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -2118,28 +2060,20 @@ namespace gui
 					control.SetPseudoClass(PseudoClass::PointerOver, false);
 					control.SetPseudoClass(PseudoClass::Pressed, false);
 				} });
-		return p;
-	}
 
-	const DependencyProperty &Control::IsHitTestVisibleProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<bool, Control>(
+	const DependencyProperty &Control::IsHitTestVisibleProperty = DependencyProperty::Register<bool, Control>(
 			L"IsHitTestVisible", true);
-		return p;
-	}
 
-	void Control::Visibility(gui::Visibility value) { SetValue(VisibilityProperty(), value); }
-	gui::Visibility Control::Visibility() const { return GetValue<gui::Visibility>(VisibilityProperty()); }
+	void Control::Visibility(gui::Visibility value) { SetValue(VisibilityProperty, value); }
+	gui::Visibility Control::Visibility() const { return GetValue<gui::Visibility>(VisibilityProperty); }
 
-	void Control::IsEnabled(bool value) { SetValue(IsEnabledProperty(), value); }
-	bool Control::IsEnabled() const { return GetValue<bool>(IsEnabledProperty()); }
+	void Control::IsEnabled(bool value) { SetValue(IsEnabledProperty, value); }
+	bool Control::IsEnabled() const { return GetValue<bool>(IsEnabledProperty); }
 
-	void Control::IsHitTestVisible(bool value) { SetValue(IsHitTestVisibleProperty(), value); }
-	bool Control::IsHitTestVisible() const { return GetValue<bool>(IsHitTestVisibleProperty()); }
+	void Control::IsHitTestVisible(bool value) { SetValue(IsHitTestVisibleProperty, value); }
+	bool Control::IsHitTestVisible() const { return GetValue<bool>(IsHitTestVisibleProperty); }
 
-	const DependencyProperty &Control::ZIndexProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<int, Control>(
+	const DependencyProperty &Control::ZIndexProperty = DependencyProperty::Register<int, Control>(
 			L"ZIndex",
 			0, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -2149,39 +2083,27 @@ namespace gui
 				{
 					control.m_parent->OnChildZIndexChanged(control);
 				} });
-		return p;
-	}
 
-	void Control::ZIndex(int value) { SetValue(ZIndexProperty(), value); }
-	int Control::ZIndex() const { return GetValue<int>(ZIndexProperty()); }
+	void Control::ZIndex(int value) { SetValue(ZIndexProperty, value); }
+	int Control::ZIndex() const { return GetValue<int>(ZIndexProperty); }
 
-	const DependencyProperty &Control::BoxSizingProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::BoxSizing, Control>(
+	const DependencyProperty &Control::BoxSizingProperty = DependencyProperty::Register<gui::BoxSizing, Control>(
 			L"BoxSizing",
 			gui::BoxSizing::BorderBox, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
 				auto& control = static_cast<Control&>(sender);
 				YGNodeStyleSetBoxSizing(control.m_yogaNode, ToYogaBoxSizing(control.BoxSizing()));
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	void Control::BoxSizing(gui::BoxSizing value) { SetValue(BoxSizingProperty(), value); }
-	gui::BoxSizing Control::BoxSizing() const { return GetValue<gui::BoxSizing>(BoxSizingProperty()); }
+	void Control::BoxSizing(gui::BoxSizing value) { SetValue(BoxSizingProperty, value); }
+	gui::BoxSizing Control::BoxSizing() const { return GetValue<gui::BoxSizing>(BoxSizingProperty); }
 
 	//==================== 标识与内边距 ====================
 
-	const DependencyProperty &Control::NameProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<std::wstring, Control>(
+	const DependencyProperty &Control::NameProperty = DependencyProperty::Register<std::wstring, Control>(
 			L"Name");
-		return p;
-	}
 
-	const DependencyProperty &Control::PaddingProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<LengthThickness, Control>(
+	const DependencyProperty &Control::PaddingProperty = DependencyProperty::Register<LengthThickness, Control>(
 			L"Padding",
 			LengthThickness{LengthValue::Point(0.0f), LengthValue::Point(0.0f),
 							LengthValue::Point(0.0f), LengthValue::Point(0.0f)},
@@ -2196,12 +2118,8 @@ namespace gui
 				ApplyPaddingEdge(control.m_yogaNode, gui::Edge::Bottom, padding[gui::Edge::Bottom]);
 				control.InvalidateLayout();
 			});
-		return p;
-	}
 
-	const DependencyProperty &Control::BorderThicknessProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
+	const DependencyProperty &Control::BorderThicknessProperty = DependencyProperty::Register<float, Control>(
 			L"BorderThickness",
 			0.0f, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -2212,12 +2130,8 @@ namespace gui
 				YGNodeStyleSetBorder(control.m_yogaNode, YGEdgeRight, border);
 				YGNodeStyleSetBorder(control.m_yogaNode, YGEdgeBottom, border);
 				control.InvalidateLayout(); });
-		return p;
-	}
 
-	const DependencyProperty &Control::CornerRadiusProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<float, Control>(
+	const DependencyProperty &Control::CornerRadiusProperty = DependencyProperty::Register<float, Control>(
 			L"CornerRadius",
 			0.0f, [](DependencyObject &sender, const DependencyPropertyChangedEventArgs &)
 			{
@@ -2227,23 +2141,21 @@ namespace gui
 					// 纯视觉属性，不触发重排
 					control.SyncCornerRadius();
 				} });
-		return p;
-	}
 
 	void Control::Name(std::wstring value)
 	{
 		// 走非模板重载，把字符串移动进 any，避免多一次拷贝
-		SetValue(NameProperty(), std::any(std::move(value)));
+		SetValue(NameProperty, std::any(std::move(value)));
 	}
-	std::wstring Control::Name() const { return GetValue<std::wstring>(NameProperty()); }
+	std::wstring Control::Name() const { return GetValue<std::wstring>(NameProperty); }
 
-	void Control::Padding(LengthThickness value) { SetValue(PaddingProperty(), value); }
-	LengthThickness Control::Padding() const { return GetValue<LengthThickness>(PaddingProperty()); }
+	void Control::Padding(LengthThickness value) { SetValue(PaddingProperty, value); }
+	LengthThickness Control::Padding() const { return GetValue<LengthThickness>(PaddingProperty); }
 
-	void Control::BorderThickness(float value) { SetValue(BorderThicknessProperty(), value); }
-	float Control::BorderThickness() const { return GetValue<float>(BorderThicknessProperty()); }
+	void Control::BorderThickness(float value) { SetValue(BorderThicknessProperty, value); }
+	float Control::BorderThickness() const { return GetValue<float>(BorderThicknessProperty); }
 
-	void Control::CornerRadius(float value) { SetValue(CornerRadiusProperty(), value); }
-	float Control::CornerRadius() const { return GetValue<float>(CornerRadiusProperty()); }
+	void Control::CornerRadius(float value) { SetValue(CornerRadiusProperty, value); }
+	float Control::CornerRadius() const { return GetValue<float>(CornerRadiusProperty); }
 } // namespace gui
 

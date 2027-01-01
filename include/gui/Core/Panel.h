@@ -26,14 +26,14 @@ namespace gui
 
         //==================== Flex 容器依赖属性 ====================
 
-        static const DependencyProperty& OverflowProperty();
-        static const DependencyProperty& FlexDirectionProperty();
-        static const DependencyProperty& WrapProperty();
-        static const DependencyProperty& JustifyContentProperty();
-        static const DependencyProperty& AlignItemsProperty();
-        static const DependencyProperty& AlignContentProperty();
-        static const DependencyProperty& RowGapProperty();
-        static const DependencyProperty& ColumnGapProperty();
+        static const DependencyProperty &OverflowProperty;
+        static const DependencyProperty &FlexDirectionProperty;
+        static const DependencyProperty &WrapProperty;
+        static const DependencyProperty &JustifyContentProperty;
+        static const DependencyProperty &AlignItemsProperty;
+        static const DependencyProperty &AlignContentProperty;
+        static const DependencyProperty &RowGapProperty;
+        static const DependencyProperty &ColumnGapProperty;
 
         //==================== 子元素 ====================
 

@@ -17,11 +17,10 @@
 //  读路径只有数组访问，没有哈希查找；未设置的位置保持空 std::any。
 //====================================================================
 
-#include "gui/Core/DependencyProperty.h"
-
 #include <winrt/base.h>
 
 #include <any>
+#include <cassert>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -31,12 +30,41 @@
 
 namespace gui
 {
+	class DependencyProperty;
+	class DependencyObject;
+
+	/// 属性变化事件参数（对应 DependencyPropertyChangedEventArgs）
+	struct DependencyPropertyChangedEventArgs
+	{
+		const DependencyProperty& Property;
+		std::any OldValue;
+		std::any NewValue;
+	};
+
+	/// 类型擦除的相等比较器：在 Register<T> 时为可比较类型自动生成
+	using AnyEqualFn = std::function<bool(const std::any&, const std::any&)>;
+
+	/// 类型擦除的调试格式化器：在 Register<T> 时按值类型自动生成，
+	/// 供 DependencyObject::DebugProperties 输出可读文本
+	using AnyFormatFn = std::function<std::wstring(const std::any&)>;
+
+	/// 占位标记：表示“没有本地值”（对应 DependencyProperty.UnsetValue）
+	struct UnsetValueTag {};
+	inline const std::any UnsetValue = std::any(UnsetValueTag{});
+
+	/// 是否为 UnsetValue 哨兵
+	inline bool IsUnsetValue(const std::any& value) noexcept
+	{
+		return value.type() == typeid(UnsetValueTag);
+	}
+
+	/// 属性值变化回调（对应 WinUI PropertyChangedCallback）
+	using PropertyChangedCallback =
+		std::function<void(DependencyObject&, const DependencyPropertyChangedEventArgs&)>;
+
 	class DependencyObject
 	{
 	public:
-		/// 实例级属性变更回调。与属性级回调共用同一套事件参数（含新旧值）。
-		using DependencyPropertyChangedCallback =
-			std::function<void(DependencyObject &, const DependencyPropertyChangedEventArgs &)>;
 
 		DependencyObject() = default;
 		virtual ~DependencyObject() = default;
@@ -49,7 +77,16 @@ namespace gui
 		template <typename T>
 		T GetValue(const DependencyProperty &dp) const
 		{
-			return std::any_cast<T>(EffectiveValue(dp));
+			// 用非抛出版本：类型不对时先在调试期断言出来（写入点就错了），
+			// 发布版仍抛 bad_any_cast，不把错误值静默当成 T{} 返回。
+			const std::any &value = EffectiveValue(dp);
+			const T *typed = std::any_cast<T>(&value);
+			assert(typed && "依赖属性的值类型与 GetValue<T> 的 T 不一致");
+			if (!typed)
+			{
+				throw std::bad_any_cast{};
+			}
+			return *typed;
 		}
 
 		/// 设置本地值；有效值变化时触发变更回调。
@@ -87,6 +124,13 @@ namespace gui
 			return !IsUnsetValue(ReadLocalValue(dp));
 		}
 
+		/// 是否有实例默认值（主题 / 隐式样式写入的那一层）
+		bool HasDefaultValue(const DependencyProperty &dp) const noexcept;
+
+		/// 是否有任一层的显式值（本地值或实例默认值）。
+		/// 两层都没有时 GetValue 返回的是元数据默认值，不能据此判断「有没有设过」。
+		bool HasValue(const DependencyProperty &dp) const noexcept;
+
 		/// 调试用：导出本对象已设置的本地值，每行一条 "属性名 = 值"。
 		/// 值在 m_localValues 里是 std::any，调试器不便直接观察；
 		/// 在 VS 的 Watch / Immediate 窗口输入 this->DebugProperties() 即可查看。
@@ -94,8 +138,7 @@ namespace gui
 
 		/// 为本对象注册属性变更监听（对应 WinUI 的 RegisterPropertyChangedCallback）。
 		/// 返回 token；同一属性可注册多个监听，回调按注册顺序触发。
-		int64_t RegisterPropertyChangedCallback(const DependencyProperty &dp,
-												DependencyPropertyChangedCallback callback);
+		int64_t RegisterPropertyChangedCallback(const DependencyProperty &dp, PropertyChangedCallback callback);
 
 		/// 按 token 注销实例级监听
 		void UnregisterPropertyChangedCallback(const DependencyProperty &dp, int64_t token);
@@ -112,6 +155,9 @@ namespace gui
 
 		/// 校验属性属于当前对象类型（对应 C# 的 ValidateProperty）
 		void ValidateProperty(const DependencyProperty &dp) const;
+
+		/// 校验写入值的类型与属性注册类型一致（UnsetValue 之外的所有写入都要过这一步）
+		static void ValidateValueType(const DependencyProperty &dp, const std::any &value);
 
 		void NotifyIfChanged(const DependencyProperty &dp, const std::any &oldEffective);
 

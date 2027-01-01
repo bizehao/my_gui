@@ -25,12 +25,12 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty& TextProperty();
-        static const DependencyProperty& FontSizeProperty();
-        static const DependencyProperty& FontWeightProperty();
-        static const DependencyProperty& FontFamilyProperty();
-        static const DependencyProperty& ForegroundProperty();
-        static const DependencyProperty& IsCheckedProperty();
+        static const DependencyProperty &TextProperty;
+        static const DependencyProperty &FontSizeProperty;
+        static const DependencyProperty &FontWeightProperty;
+        static const DependencyProperty &FontFamilyProperty;
+        static const DependencyProperty &ForegroundProperty;
+        static const DependencyProperty &IsCheckedProperty;
         ~SelectableControl() override;
 
         SelectableControl(const SelectableControl &) = delete;
@@ -39,25 +39,25 @@ namespace gui
         //==================== 文案 ====================
 
         void Text(std::wstring value);
-        std::wstring Text() const { return GetValue<std::wstring>(TextProperty()); }
+        std::wstring Text() const { return GetValue<std::wstring>(TextProperty); }
 
         void FontSize(float value);
-        float FontSize() const noexcept { return GetValue<float>(FontSizeProperty()); }
+        float FontSize() const noexcept { return GetValue<float>(FontSizeProperty); }
 
         void FontWeight(gui::FontWeight value);
-        gui::FontWeight FontWeight() const noexcept { return GetValue<gui::FontWeight>(FontWeightProperty()); }
+        gui::FontWeight FontWeight() const noexcept { return GetValue<gui::FontWeight>(FontWeightProperty); }
 
         void FontFamily(std::wstring value);
-        std::wstring FontFamily() const { return GetValue<std::wstring>(FontFamilyProperty()); }
+        std::wstring FontFamily() const { return GetValue<std::wstring>(FontFamilyProperty); }
 
         void Foreground(Color value);
-        Color Foreground() const noexcept { return GetValue<Color>(ForegroundProperty()); }
+        Color Foreground() const noexcept { return GetValue<Color>(ForegroundProperty); }
 
         //==================== 选中状态 ====================
 
         /// 设置选中状态；变化时触发 CheckedChanged
-        void IsChecked(bool value) { SetValue(IsCheckedProperty(), value); }
-        bool IsChecked() const noexcept { return GetValue<bool>(IsCheckedProperty()); }
+        void IsChecked(bool value) { SetValue(IsCheckedProperty, value); }
+        bool IsChecked() const noexcept { return GetValue<bool>(IsCheckedProperty); }
 
         winrt::event_token CheckedChanged(winrt::delegate<bool> e);
         void CheckedChanged(winrt::event_token token);

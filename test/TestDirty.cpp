@@ -170,7 +170,7 @@ namespace
 		panel.Wrap(gui::FlexWrap::WrapReverse);
 		panel.JustifyContent(gui::FlexJustify::SpaceEvenly);
 		panel.AlignItems(gui::FlexAlign::Center);
-		panel.SetValue(gui::Panel::AlignContentProperty(), gui::FlexAlign::End);
+		panel.SetValue(gui::Panel::AlignContentProperty, gui::FlexAlign::End);
 		panel.RowGap(7.0f);
 		panel.ColumnGap(13.0f);
 		check(YGNodeStyleGetFlexDirection(node) == YGFlexDirectionRowReverse &&
@@ -184,9 +184,9 @@ namespace
 		panel.RowGap(-1.0f);
 		check(panel.RowGap() == 0.0f && YGNodeStyleGetGap(node, YGGutterRow) == 0.0f &&
 			YGNodeStyleGetGap(node, YGGutterColumn) == 13.0f, "negative row gap clamps independently");
-		for (const auto* property : { &gui::Panel::FlexDirectionProperty(), &gui::Panel::WrapProperty(),
-			&gui::Panel::JustifyContentProperty(), &gui::Panel::AlignItemsProperty(),
-			&gui::Panel::AlignContentProperty(), &gui::Panel::RowGapProperty(), &gui::Panel::ColumnGapProperty() })
+		for (const auto* property : { &gui::Panel::FlexDirectionProperty, &gui::Panel::WrapProperty,
+			&gui::Panel::JustifyContentProperty, &gui::Panel::AlignItemsProperty,
+			&gui::Panel::AlignContentProperty, &gui::Panel::RowGapProperty, &gui::Panel::ColumnGapProperty })
 		{
 			panel.ClearValue(*property);
 		}
@@ -229,7 +229,7 @@ namespace
 		host.HandlePaint();
 		root.ColumnGap(8.0f);
 		check(!host.m_layoutDirty, "repeating the same gap does not request layout");
-		root.ClearValue(gui::Panel::ColumnGapProperty());
+		root.ClearValue(gui::Panel::ColumnGapProperty);
 		check(host.m_layoutDirty && root.ColumnGap() == 0.0f, "clearing a changed gap requests layout");
 		probe->Width(gui::DimensionValue::Point(kBoxWidth));
 		probe->Height(gui::DimensionValue::Point(kBoxHeight));

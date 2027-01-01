@@ -33,12 +33,12 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty& TextProperty();
-        static const DependencyProperty& FontSizeProperty();
-        static const DependencyProperty& FontWeightProperty();
-        static const DependencyProperty& FontFamilyProperty();
-        static const DependencyProperty& ForegroundProperty();
-        static const DependencyProperty& AccentProperty();
+        static const DependencyProperty &TextProperty;
+        static const DependencyProperty &FontSizeProperty;
+        static const DependencyProperty &FontWeightProperty;
+        static const DependencyProperty &FontFamilyProperty;
+        static const DependencyProperty &ForegroundProperty;
+        static const DependencyProperty &AccentProperty;
         Button();
         ~Button() override;
 
@@ -48,29 +48,29 @@ namespace gui
         //==================== 文案 ====================
 
         void Text(std::wstring value);
-        std::wstring Text() const { return GetValue<std::wstring>(TextProperty()); }
+        std::wstring Text() const { return GetValue<std::wstring>(TextProperty); }
 
         //==================== 文案样式 ====================
 
         void FontSize(float value);
-        float FontSize() const noexcept { return GetValue<float>(FontSizeProperty()); }
+        float FontSize() const noexcept { return GetValue<float>(FontSizeProperty); }
 
         /// 字重，默认 Normal
         void FontWeight(gui::FontWeight value);
-        gui::FontWeight FontWeight() const noexcept { return GetValue<gui::FontWeight>(FontWeightProperty()); }
+        gui::FontWeight FontWeight() const noexcept { return GetValue<gui::FontWeight>(FontWeightProperty); }
 
         void FontFamily(std::wstring value);
-        std::wstring FontFamily() const { return GetValue<std::wstring>(FontFamilyProperty()); }
+        std::wstring FontFamily() const { return GetValue<std::wstring>(FontFamilyProperty); }
 
         /// 文案颜色
         void Foreground(Color value);
-        Color Foreground() const noexcept { return GetValue<Color>(ForegroundProperty()); }
+        Color Foreground() const noexcept { return GetValue<Color>(ForegroundProperty); }
 
         //==================== 强调样式 ====================
 
         /// 强调样式：切换到系统强调色的四态样式（对应 WinUI 的 AccentButtonStyle）。
         void Accent(bool value);
-        bool IsAccent() const noexcept { return GetValue<bool>(AccentProperty()); }
+        bool IsAccent() const noexcept { return GetValue<bool>(AccentProperty); }
 
         //==================== Click 事件 ====================
 

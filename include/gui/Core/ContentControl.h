@@ -28,7 +28,7 @@ namespace gui
         virtual bool TryAddChild(std::shared_ptr<Control>) { return false; }
 
         /// 是否裁剪超出容器边界的子元素，默认 true；纯视觉属性，不影响布局。
-        static const DependencyProperty& ClipToBoundsProperty();
+        static const DependencyProperty &ClipToBoundsProperty;
         void ClipToBounds(bool value);
         bool ClipToBounds() const;
 

@@ -12,31 +12,11 @@
 #include <string>
 #include <type_traits>
 #include <typeinfo>
+#include <rttr/registration>
+#include "gui/Core/DependencyObject.h"
 
 namespace gui
 {
-	class DependencyObject;
-	class DependencyProperty;
-	struct DependencyPropertyChangedEventArgs;
-
-	/// 属性值变化回调（对应 WinUI PropertyChangedCallback）
-	using PropertyChangedCallback =
-		std::function<void(DependencyObject &, const DependencyPropertyChangedEventArgs &)>;
-
-	/// 属性变化事件参数（对应 DependencyPropertyChangedEventArgs）
-	struct DependencyPropertyChangedEventArgs
-	{
-		const DependencyProperty &Property;
-		std::any OldValue;
-		std::any NewValue;
-	};
-
-	/// 类型擦除的相等比较器：在 Register<T> 时为可比较类型自动生成
-	using AnyEqualFn = std::function<bool(const std::any &, const std::any &)>;
-
-	/// 类型擦除的调试格式化器：在 Register<T> 时按值类型自动生成，
-	/// 供 DependencyObject::DebugProperties 输出可读文本
-	using AnyFormatFn = std::function<std::wstring(const std::any &)>;
 
 	namespace detail
 	{
@@ -121,6 +101,9 @@ namespace gui
 		{
 			return [](const std::any &value) { return FormatValue<T>(value); };
 		}
+
+		/// 属性名 / 类型名 → rttr 用的窄字符串（UTF-8）
+		std::string ToUtf8(const std::wstring &name);
 	} // namespace detail
 
 	/// 属性归属类型校验：C# 里是 OwnerType.IsInstanceOfType(this)，
@@ -137,11 +120,15 @@ namespace gui
 	class DependencyProperty
 	{
 	public:
+		/// 描述符由注册表唯一持有、地址在整个进程内稳定：只传引用 / 指针，不允许拷贝。
+		DependencyProperty(const DependencyProperty &) = delete;
+		DependencyProperty &operator=(const DependencyProperty &) = delete;
+
 		/// 注册一个依赖属性（对应 C# 的 DependencyProperty.Register<TProperty, TOwner>）。
 		/// TProperty：值类型；TOwner：声明该属性的类型（必须派生自 DependencyObject）。
 		/// defaultValue 未给时用 TProperty{} 兜底。
 		template <typename TProperty, typename TOwner>
-		static DependencyProperty Register(std::wstring name,
+		static const DependencyProperty &Register(std::wstring name,
 										   TProperty defaultValue = TProperty{},
 										   PropertyChangedCallback changed = {})
 		{
@@ -153,12 +140,30 @@ namespace gui
 				assert(false && "DependencyProperty: 属性名不能为空");
 				throw std::invalid_argument("DependencyProperty: property name must not be empty");
 			}
+			
+			// wchar_t → char 逐字符窄化会把非 ASCII 属性名截成乱码，这里按 UTF-8 转换，
+			// 与标记语言查找属性时用的 ToUtf8 保持一致。
+			const std::string rttr_name = detail::ToUtf8(name);
 
-			return RegisterImpl(std::move(name), typeid(TProperty), typeid(TOwner),
+			const DependencyProperty *rst = RegisterImpl(std::move(name), typeid(TProperty), typeid(TOwner),
 								&OwnerMatcher<TOwner>::Matches,
 								std::any(std::move(defaultValue)), std::move(changed),
 								detail::MakeEqualFn<TProperty>(),
 								detail::MakeFormatFn<TProperty>());
+
+			// 捕获指向注册表的稳定指针，而不是各拷一份描述符
+			auto getter = [rst](const DependencyObject* obj) {
+				return obj->GetValue<TProperty>(*rst);
+			};
+			auto setter = [rst](DependencyObject* obj, TProperty value) {
+				obj->SetValue<TProperty>(*rst, value);
+			};
+
+			rttr::registration::class_<TOwner>().property(rttr_name,
+				getter,
+				setter
+			);
+			return *rst;
 		}
 
 		/// 按名字查找属于该对象类型的依赖属性。
@@ -208,7 +213,7 @@ namespace gui
 			  m_defaultValue(std::move(defaultValue)), m_changedCallback(std::move(changed)),
 			  m_equal(std::move(equal)), m_format(std::move(format)) {}
 
-		static DependencyProperty RegisterImpl(std::wstring name,
+		static const DependencyProperty *RegisterImpl(std::wstring name,
 											   const std::type_info &propertyType,
 											   const std::type_info &ownerType,
 											   OwnerMatcherFn ownerMatcher,
@@ -228,13 +233,4 @@ namespace gui
 		AnyFormatFn m_format;
 	};
 
-	/// 占位标记：表示“没有本地值”（对应 DependencyProperty.UnsetValue）
-	struct UnsetValueTag {};
-	inline const std::any UnsetValue = std::any(UnsetValueTag{});
-
-	/// 是否为 UnsetValue 哨兵
-	inline bool IsUnsetValue(const std::any &value) noexcept
-	{
-		return value.type() == typeid(UnsetValueTag);
-	}
 } // namespace gui

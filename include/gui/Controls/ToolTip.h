@@ -51,10 +51,10 @@ namespace gui
     class ToolTipView final : public Control
     {
     public:
-        static const DependencyProperty &FontSizeProperty();
-        static const DependencyProperty &FontFamilyProperty();
-        static const DependencyProperty &FontWeightProperty();
-        static const DependencyProperty &ForegroundProperty();
+        static const DependencyProperty &FontSizeProperty;
+        static const DependencyProperty &FontFamilyProperty;
+        static const DependencyProperty &FontWeightProperty;
+        static const DependencyProperty &ForegroundProperty;
         ToolTipView();
         ~ToolTipView() override = default;
 

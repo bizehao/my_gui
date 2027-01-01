@@ -24,7 +24,7 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty& SelectedDateProperty();
+        static const DependencyProperty &SelectedDateProperty;
 
         CalendarView();
         ~CalendarView() override;

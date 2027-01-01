@@ -13,16 +13,16 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty& TextProperty();
-        static const DependencyProperty& ForegroundProperty();
-        static const DependencyProperty& IsCheckedProperty();
+        static const DependencyProperty &TextProperty;
+        static const DependencyProperty &ForegroundProperty;
+        static const DependencyProperty &IsCheckedProperty;
         Switch();
         void Text(std::wstring value);
-        std::wstring Text() const { return GetValue<std::wstring>(TextProperty()); }
-        void Foreground(Color value) { SetValue(ForegroundProperty(), value); }
-        Color Foreground() const noexcept { return GetValue<Color>(ForegroundProperty()); }
-        void IsChecked(bool value) { SetValue(IsCheckedProperty(), value); }
-        bool IsChecked() const noexcept { return GetValue<bool>(IsCheckedProperty()); }
+        std::wstring Text() const { return GetValue<std::wstring>(TextProperty); }
+        void Foreground(Color value) { SetValue(ForegroundProperty, value); }
+        Color Foreground() const noexcept { return GetValue<Color>(ForegroundProperty); }
+        void IsChecked(bool value) { SetValue(IsCheckedProperty, value); }
+        bool IsChecked() const noexcept { return GetValue<bool>(IsCheckedProperty); }
         winrt::event_token CheckedChanged(winrt::delegate<bool> callback);
         void CheckedChanged(winrt::event_token token);
     protected:

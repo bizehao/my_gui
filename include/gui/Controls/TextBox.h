@@ -37,7 +37,7 @@ namespace gui
 
         //==================== 文案 ====================
 
-        static const DependencyProperty &TextProperty();
+        static const DependencyProperty &TextProperty;
         void Text(const std::wstring& value);
         const std::wstring& Text() const noexcept;
 
@@ -45,40 +45,40 @@ namespace gui
         winrt::event_token TextChanged(winrt::delegate<> handler);
         void TextChanged(winrt::event_token token);
 
-        static const DependencyProperty &FontSizeProperty();
+        static const DependencyProperty &FontSizeProperty;
         void FontSize(float val);
         float FontSize() const noexcept;
 
-        static const DependencyProperty &FontFamilyProperty();
+        static const DependencyProperty &FontFamilyProperty;
         void FontFamily(const std::wstring& val);
         const std::wstring& FontFamily() const noexcept;
 
-        static const DependencyProperty &FontWeightProperty();
+        static const DependencyProperty &FontWeightProperty;
         void FontWeight(gui::FontWeight value);
         gui::FontWeight FontWeight() const noexcept;
 
-        static const DependencyProperty &ForegroundProperty();
+        static const DependencyProperty &ForegroundProperty;
         void Foreground(Color color);
         Color Foreground() const noexcept;
 
-        static const DependencyProperty &PlaceholderProperty();
+        static const DependencyProperty &PlaceholderProperty;
         void Placeholder(const std::wstring& value);
         const std::wstring& Placeholder() const noexcept;
 
-        static const DependencyProperty &PlaceholderColorProperty();
+        static const DependencyProperty &PlaceholderColorProperty;
         void PlaceholderColor(Color color);
         Color PlaceholderColor() const noexcept;
 
-        static const DependencyProperty &CaretColorProperty();
+        static const DependencyProperty &CaretColorProperty;
         void CaretColor(Color color);
         Color CaretColor() const noexcept;
 
-        static const DependencyProperty &SelectionBgColorProperty();
+        static const DependencyProperty &SelectionBgColorProperty;
         void SelectionBgColor(Color color);
         Color SelectionBgColor() const noexcept;
 
         /// 聚焦时底部下划线的颜色，默认 Fluent 强调色（AccentFillColorDefault）
-        static const DependencyProperty &FocusUnderlineColorProperty();
+        static const DependencyProperty &FocusUnderlineColorProperty;
         void FocusUnderlineColor(Color color);
         Color FocusUnderlineColor() const noexcept;
 

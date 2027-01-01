@@ -15,6 +15,7 @@
 
 namespace gui
 {
+    RegisterControl(ImageView)
     using Microsoft::WRL::ComPtr;
 
     namespace
@@ -152,31 +153,23 @@ namespace gui
     // 依赖属性
     //====================================================================
 
-    const DependencyProperty &ImageView::SourceProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, ImageView>(L"Source", std::wstring{},
+    const DependencyProperty &ImageView::SourceProperty = DependencyProperty::Register<std::wstring, ImageView>(L"Source", std::wstring{},
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<ImageView &>(d);
-                c.m_source = c.GetValue<std::wstring>(SourceProperty());
+                c.m_source = c.GetValue<std::wstring>(SourceProperty);
                 // 换图片：丢掉旧内容，重新允许读盘
                 c.ReleaseImage();
                 c.m_attempted = false;
                 c.InvalidateMeasure();
                 c.InvalidateRender();
             });
-        return p;
-    }
 
-    const DependencyProperty &ImageView::StretchProperty()
-    {
-        static const auto p = DependencyProperty::Register<gui::Stretch, ImageView>(L"Stretch", gui::Stretch::Uniform,
+    const DependencyProperty &ImageView::StretchProperty = DependencyProperty::Register<gui::Stretch, ImageView>(L"Stretch", gui::Stretch::Uniform,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &) {
                 auto &c = static_cast<ImageView &>(d);
-                c.m_stretch = c.GetValue<gui::Stretch>(StretchProperty());
+                c.m_stretch = c.GetValue<gui::Stretch>(StretchProperty);
                 c.InvalidateRender();
             });
-        return p;
-    }
 
     ImageView::ImageView() = default;
 
@@ -188,22 +181,22 @@ namespace gui
 
     void ImageView::Source(std::wstring value)
     {
-        SetValue(SourceProperty(), value);
+        SetValue(SourceProperty, value);
     }
 
     std::wstring ImageView::Source() const
     {
-        return GetValue<std::wstring>(SourceProperty());
+        return GetValue<std::wstring>(SourceProperty);
     }
 
     void ImageView::Stretch(gui::Stretch value)
     {
-        SetValue(StretchProperty(), value);
+        SetValue(StretchProperty, value);
     }
 
     gui::Stretch ImageView::Stretch() const
     {
-        return GetValue<gui::Stretch>(StretchProperty());
+        return GetValue<gui::Stretch>(StretchProperty);
     }
 
     //====================================================================

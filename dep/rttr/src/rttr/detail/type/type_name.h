@@ -98,9 +98,24 @@ RTTR_LOCAL RTTR_INLINE std::size_t get_size(const char* s) RTTR_NOEXCEPT
 /////////////////////////////////////////////////////////////////////////////////
 
 template<typename T>
-RTTR_LOCAL RTTR_INLINE std::string_view get_type_name() RTTR_NOEXCEPT
+RTTR_LOCAL RTTR_INLINE std::string get_type_name() RTTR_NOEXCEPT
 {
-    return std::string_view(f<T>(), get_size(f<T>()));
+    std::string_view sv(f<T>(), get_size(f<T>()));
+
+    std::string ss{ sv };
+
+    {
+        constexpr std::string_view targets[] = { "struct ",  "class " };
+        for (const auto& target : targets)
+        {
+            auto pos = ss.find(target);
+            if (pos != std::string::npos) {          // C++20
+                ss.erase(pos, target.length());
+            }
+        }
+    }
+    
+    return ss;
 }
 
 /////////////////////////////////////////////////////////////////////////////////

@@ -39,8 +39,8 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty &SourceProperty();
-        static const DependencyProperty &StretchProperty();
+        static const DependencyProperty &SourceProperty;
+        static const DependencyProperty &StretchProperty;
 
         ImageView();
         ~ImageView() override;

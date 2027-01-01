@@ -115,36 +115,24 @@ namespace gui
     // ToolTipView
     //====================================================================
 
-    const DependencyProperty& ToolTipView::FontSizeProperty()
-    {
-        static const auto p = DependencyProperty::Register<float, ToolTipView>(L"FontSize", fluent::ToolTipFontSize, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+    const DependencyProperty &ToolTipView::FontSizeProperty = DependencyProperty::Register<float, ToolTipView>(L"FontSize", fluent::ToolTipFontSize, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<ToolTipView&>(d); c.m_fontSize = std::any_cast<float>(e.NewValue);
             if (c.m_textLayout) c.m_textLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX });
             c.InvalidateMeasure(); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& ToolTipView::FontFamilyProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, ToolTipView>(L"FontFamily", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        });
+    const DependencyProperty &ToolTipView::FontFamilyProperty = DependencyProperty::Register<std::wstring, ToolTipView>(L"FontFamily", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<ToolTipView&>(d); c.m_fontFamily = std::any_cast<std::wstring>(e.NewValue);
             // 族名可能意味着换字体集合（图标字体），只改 layout 上的族名不够，重建 layout
             c.MakeTextLayout(c.m_maxContentWidth); c.InvalidateMeasure(); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& ToolTipView::FontWeightProperty()
-    {
-        static const auto p = DependencyProperty::Register<gui::FontWeight, ToolTipView>(L"FontWeight", gui::FontWeight::Normal, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        });
+    const DependencyProperty &ToolTipView::FontWeightProperty = DependencyProperty::Register<gui::FontWeight, ToolTipView>(L"FontWeight", gui::FontWeight::Normal, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<ToolTipView&>(d); c.m_fontWeight = std::any_cast<gui::FontWeight>(e.NewValue);
             if (c.m_textLayout) c.m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX });
             c.InvalidateMeasure(); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& ToolTipView::ForegroundProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, ToolTipView>(L"Foreground", fluent::ToolTipForeground, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        });
+    const DependencyProperty &ToolTipView::ForegroundProperty = DependencyProperty::Register<Color, ToolTipView>(L"Foreground", fluent::ToolTipForeground, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             auto& c = static_cast<ToolTipView&>(d); c.m_foreground = std::any_cast<Color>(e.NewValue); c.InvalidateRender();
-        }); return p;
-    }
+        });
 
     ToolTipView::ToolTipView()
     {
@@ -170,7 +158,7 @@ namespace gui
     {
         // 四态底色 / 描边与文字色都写默认值层；用户显式设置的本地值继续优先。
         ApplyTypeDefaultStyle(ToolTipStyle());
-        SetDefaultValue(ForegroundProperty(), fluent::ToolTipForeground);
+        SetDefaultValue(ForegroundProperty, fluent::ToolTipForeground);
     }
 
     //====================================================================
@@ -179,22 +167,22 @@ namespace gui
 
     void ToolTipView::FontSize(float value)
     {
-        SetValue(FontSizeProperty(), value);
+        SetValue(FontSizeProperty, value);
     }
 
     void ToolTipView::FontFamily(const std::wstring &value)
     {
-        SetValue(FontFamilyProperty(), value);
+        SetValue(FontFamilyProperty, value);
     }
 
     void ToolTipView::FontWeight(gui::FontWeight value)
     {
-        SetValue(FontWeightProperty(), value);
+        SetValue(FontWeightProperty, value);
     }
 
     void ToolTipView::Foreground(Color value)
     {
-        SetValue(ForegroundProperty(), value);
+        SetValue(ForegroundProperty, value);
     }
 
     //====================================================================

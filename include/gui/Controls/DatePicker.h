@@ -31,7 +31,7 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty& DateProperty();
+        static const DependencyProperty &DateProperty;
 
         DatePicker();
         ~DatePicker() override;

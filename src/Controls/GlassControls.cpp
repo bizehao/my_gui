@@ -7,6 +7,14 @@
 
 namespace gui
 {
+    RegisterControl(GlassButton)
+    RegisterControl(GlassCard)
+    RegisterControl(GlassSlider)
+    RegisterControl(GlassSwitch)
+    RegisterControl(GlassCheckBox)
+    RegisterControl(GlassRadioButton)
+    RegisterControl(GlassTextBox)
+    RegisterControl(GlassStepper)
     namespace
     {
         bool Inside(const Control& control, Point point)
@@ -136,7 +144,7 @@ namespace gui
 
     GlassSwitch::GlassSwitch(GlassMaterial material)
     {
-        RegisterPropertyChangedCallback(IsCheckedProperty(), [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+        RegisterPropertyChangedCallback(IsCheckedProperty, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
             static_cast<GlassSwitch&>(d).SyncVisualEffect();
         });
         Glass::Set(*this,material);

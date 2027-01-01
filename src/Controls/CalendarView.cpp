@@ -14,6 +14,7 @@
 
 namespace gui
 {
+    RegisterControl(CalendarView)
     namespace
     {
         /// 星期表头：索引与 Date::WeekDay() 一致（0 = 周日）
@@ -85,9 +86,7 @@ namespace gui
     // 依赖属性
     //====================================================================
 
-    const DependencyProperty& CalendarView::SelectedDateProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::optional<Date>, CalendarView>(
+    const DependencyProperty &CalendarView::SelectedDateProperty = DependencyProperty::Register<std::optional<Date>, CalendarView>(
             L"SelectedDate",
             std::optional<Date>{},
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e)
@@ -106,8 +105,6 @@ namespace gui
                 view.InvalidateRender();
                 view.m_selectedDateChanged(value);
             });
-        return p;
-    }
 
     //====================================================================
     // 构造 / 析构
@@ -129,12 +126,12 @@ namespace gui
 
     void CalendarView::SelectedDate(std::optional<Date> value)
     {
-        SetValue(SelectedDateProperty(), value);
+        SetValue(SelectedDateProperty, value);
     }
 
     std::optional<Date> CalendarView::SelectedDate() const
     {
-        return GetValue<std::optional<Date>>(SelectedDateProperty());
+        return GetValue<std::optional<Date>>(SelectedDateProperty);
     }
 
     void CalendarView::MinDate(std::optional<Date> value) noexcept

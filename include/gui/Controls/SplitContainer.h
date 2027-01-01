@@ -24,6 +24,12 @@ namespace gui
         RTTR_ENABLE(ContentControl)
 
     public:
+        static const DependencyProperty &OrientationProperty;
+        static const DependencyProperty &SplitOffsetProperty;
+        static const DependencyProperty &SplitterWidthProperty;
+        static const DependencyProperty &MinPane1LengthProperty;
+        static const DependencyProperty &MinPane2LengthProperty;
+
         SplitContainer();
         ~SplitContainer() override;
 
@@ -42,23 +48,23 @@ namespace gui
 
         /// 排列方向：Horizontal = 左右两栏；Vertical = 上下两栏
         void Orientation(gui::Orientation value);
-        gui::Orientation Orientation() const noexcept { return m_orientation; }
+        gui::Orientation Orientation() const noexcept { return GetValue<gui::Orientation>(OrientationProperty); }
 
-        /// 第一栏长度（DIP，主方向）。拖动分隔条会实时修改它。
+        /// 第一栏长度（DIP，主方向）。拖动分隔条会实时修改它；写入值会被夹紧到合法区间。
         void SplitOffset(float value);
-        float SplitOffset() const noexcept { return m_splitOffset; }
+        float SplitOffset() const noexcept { return GetValue<float>(SplitOffsetProperty); }
 
         /// 分隔条粗细（DIP，静止时显示为细线，悬停 / 拖动时加粗）
         void SplitterWidth(float value);
-        float SplitterWidth() const noexcept { return m_splitterWidth; }
+        float SplitterWidth() const noexcept { return GetValue<float>(SplitterWidthProperty); }
 
         /// 第一栏最小长度（DIP）
         void MinPane1Length(float value);
-        float MinPane1Length() const noexcept { return m_minPane1Length; }
+        float MinPane1Length() const noexcept { return GetValue<float>(MinPane1LengthProperty); }
 
         /// 第二栏最小长度（DIP）
         void MinPane2Length(float value);
-        float MinPane2Length() const noexcept { return m_minPane2Length; }
+        float MinPane2Length() const noexcept { return GetValue<float>(MinPane2LengthProperty); }
 
         //==================== 容器 ====================
 
@@ -83,7 +89,7 @@ namespace gui
         void OnPointerReleased(PointerArgs &args) override;
 
     private:
-        bool IsHorizontal() const noexcept { return m_orientation == gui::Orientation::Horizontal; }
+        bool IsHorizontal() const noexcept { return Orientation() == gui::Orientation::Horizontal; }
         void SyncLayoutStyle();
 
         /// 内容区主方向长度（DIP）
@@ -107,12 +113,6 @@ namespace gui
 
         std::shared_ptr<Control> m_pane1;
         std::shared_ptr<Control> m_pane2;
-
-        gui::Orientation m_orientation = gui::Orientation::Horizontal;
-        float m_splitOffset = 240.0f;
-        float m_splitterWidth = 4.0f;
-        float m_minPane1Length = 80.0f;
-        float m_minPane2Length = 80.0f;
 
         bool m_dragging = false;
         bool m_hoverSplitter = false;

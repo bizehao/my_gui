@@ -2,7 +2,7 @@
 
 #include "Types.h"
 #include "Style.h"
-#include "DependencyObject.h"
+#include "DependencyProperty.h"
 
 #include <winrt/Windows.UI.Composition.h>
 #include "UiHost.h"
@@ -19,6 +19,26 @@
 
 namespace gui
 {
+#define RegisterControlCat_(a, b) a##b
+#define RegisterControlCat(a, b) RegisterControlCat_(a, b)
+
+/// 把一个控件类登记为可反射、可默认构造的元素类型（标记语言按元素名创建）。
+/// 登记名就是类名本身："Panel" ↔ 标记语言里的 <Panel>（见 gui::FindElementType）。
+/// 与 RTTR_REGISTRATION 不同，本宏在同一个 TU 里可以重复使用：
+/// rttr 的宏在匿名命名空间里定义的是固定名字，这里按 __LINE__ 消歧。
+#define RegisterControl(control_type) \
+	namespace \
+	{ \
+		struct RegisterControlCat(gui_register_control_, __LINE__) \
+		{ \
+			RegisterControlCat(gui_register_control_, __LINE__)() \
+			{ \
+				rttr::registration::class_<control_type>(#control_type) \
+					.constructor<>()(rttr::policy::ctor::as_raw_ptr); \
+			} \
+		} RegisterControlCat(gui_register_control_instance_, __LINE__); \
+	}
+
 	/// 表示“未设置”，用于期望尺寸（等同 WinUI 的 Auto / NaN）
 	constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 	/// 表示“不限”，用于最大尺寸
@@ -54,37 +74,37 @@ namespace gui
 		// 注册、默认值与变化回调在 Control.cpp 末尾。
 
 		// 尺寸约束（对齐 React Native 的 width / height / min* / max* / aspectRatio）
-		static const DependencyProperty& WidthProperty();
-		static const DependencyProperty& HeightProperty();
-		static const DependencyProperty& MinWidthProperty();
-		static const DependencyProperty& MinHeightProperty();
-		static const DependencyProperty& MaxWidthProperty();
-		static const DependencyProperty& MaxHeightProperty();
-		static const DependencyProperty& AspectRatioProperty();
-		static const DependencyProperty& FlexGrowProperty();
-		static const DependencyProperty& FlexShrinkProperty();
-		static const DependencyProperty& FlexBasisProperty();
-		static const DependencyProperty& AlignSelfProperty();
+		static const DependencyProperty &WidthProperty;
+		static const DependencyProperty &HeightProperty;
+		static const DependencyProperty &MinWidthProperty;
+		static const DependencyProperty &MinHeightProperty;
+		static const DependencyProperty &MaxWidthProperty;
+		static const DependencyProperty &MaxHeightProperty;
+		static const DependencyProperty &AspectRatioProperty;
+		static const DependencyProperty &FlexGrowProperty;
+		static const DependencyProperty &FlexShrinkProperty;
+		static const DependencyProperty &FlexBasisProperty;
+		static const DependencyProperty &AlignSelfProperty;
 
 		// 定位（对齐 React Native 的 position / top / right / bottom / left）
-		static const DependencyProperty& PositionProperty();
-		static const DependencyProperty& InsetProperty();
+		static const DependencyProperty &PositionProperty;
+		static const DependencyProperty &InsetProperty;
 
 		// 对齐与外边距
-		static const DependencyProperty& MarginProperty();
+		static const DependencyProperty &MarginProperty;
 
 		// 视觉样式
-		static const DependencyProperty& VisibilityProperty();
-		static const DependencyProperty& IsEnabledProperty();
-		static const DependencyProperty& IsHitTestVisibleProperty();
-		static const DependencyProperty& ZIndexProperty();
-		static const DependencyProperty& BoxSizingProperty();
+		static const DependencyProperty &VisibilityProperty;
+		static const DependencyProperty &IsEnabledProperty;
+		static const DependencyProperty &IsHitTestVisibleProperty;
+		static const DependencyProperty &ZIndexProperty;
+		static const DependencyProperty &BoxSizingProperty;
 
 		// 标识与内边距
-		static const DependencyProperty& NameProperty();
-		static const DependencyProperty& PaddingProperty();
-		static const DependencyProperty& BorderThicknessProperty();
-		static const DependencyProperty& CornerRadiusProperty();
+		static const DependencyProperty &NameProperty;
+		static const DependencyProperty &PaddingProperty;
+		static const DependencyProperty &BorderThicknessProperty;
+		static const DependencyProperty &CornerRadiusProperty;
 
 		//==================== 尺寸约束 ====================
 
@@ -537,6 +557,10 @@ namespace gui
 		/// 样式槽：四态 × 三属性映射到 12 个依赖属性
 		enum class StyleSlot { Background, BorderColor, Opacity };
 
+		/// 四态 × 三属性共 12 个样式依赖属性：行 = None / PointerOver / Pressed / Disabled，
+		/// 列按 StyleSlot 顺序；在 Control.cpp 里静态注册。
+		static const DependencyProperty *const StyleProperties[4][3];
+
 		/// 取某个状态某个样式属性的依赖属性描述符
 		static const DependencyProperty& StyleProperty(PseudoClass state, StyleSlot slot);
 		/// 组合位标志归一化成单个状态（Disabled > Pressed > PointerOver > None）
@@ -546,9 +570,10 @@ namespace gui
 		/// 样式属性变化回调：已挂载时同步到合成图元
 		static void OnStylePropertyChanged(DependencyObject& sender, const DependencyPropertyChangedEventArgs& args);
 
-		/// 按「命中状态 > Normal > 内置默认」解析颜色 / 透明度
-		Color ResolveStyleColor(PseudoClass state, StyleSlot slot, Color fallback) const;
-		float ResolveStyleOpacity(PseudoClass state, float fallback) const;
+		/// 按「命中状态 > Normal > 元数据默认值」解析颜色 / 透明度。
+		/// 「某个状态有没有设过值」由依赖属性自身的本地值 / 实例默认值两层判断。
+		Color ResolveStyleColor(PseudoClass state, StyleSlot slot) const;
+		float ResolveStyleOpacity(PseudoClass state) const;
 
 		/// 把样式表的非空项展开写入实例默认值
 		void WriteDefaultStyle(PseudoClass state, const PseudoStyle& style);

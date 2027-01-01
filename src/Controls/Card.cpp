@@ -17,6 +17,7 @@ using winrt::Windows::UI::Composition::Visual;
 
 namespace gui
 {
+    RegisterControl(Card)
     Card::Card()
     {
         YGNodeStyleSetFlexDirection(YogaNode(), YGFlexDirectionRow);

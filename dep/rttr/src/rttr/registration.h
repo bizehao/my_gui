@@ -136,6 +136,7 @@ public:
              *
              */
             class_(std::string_view name);
+            class_();
             ~class_();
 
 
@@ -218,9 +219,11 @@ public:
              *
              * \param name   The name of the property.
              * \param getter The getter accessor to the property; this can be a pointer to a member function,
-             *               a pointer to a function or a std::function.
+             *               a pointer to a function or a std::function. For instance-aware functors, use a
+             *               getter taking a pointer to the declaring class, e.g. [](Class* self) { return self->value; }.
              * \param setter The setter accessor to the property; this can be a pointer to a member function,
-             *               a pointer to a function or a std::function.
+             *               a pointer to a function or a std::function. An instance-aware setter takes the
+             *               declaring-class pointer followed by the property value.
              * \param level  The access level of the property; default is: registration::public_access.<br>
              *               (can be also: registration::protected_access or registration::private_access)
              *

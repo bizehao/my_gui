@@ -11,6 +11,7 @@
 
 namespace gui
 {
+    RegisterControl(TabView)
     namespace
     {
         D2D1_RECT_F ToD2DRect(float left, float top, float right, float bottom)

@@ -719,6 +719,11 @@ void type_register_private::register_custom_name(type& t, std::string_view custo
     if (!t.is_valid())
         return;
 
+    if (t.m_type_data->name == custom_name)
+    {
+        return;
+    }
+
     update_custom_name(std::string{ custom_name }, t);
 
     // we have to make a copy of the list, because we also perform an insertion with 'update_custom_name'

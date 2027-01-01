@@ -9,44 +9,27 @@
 
 namespace gui
 {
-    const DependencyProperty& Button::TextProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, Button>(L"Text", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-            auto& c = static_cast<Button&>(d); c.m_text = c.GetValue<std::wstring>(TextProperty()); c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Button::FontSizeProperty()
-    {
-        static const auto p = DependencyProperty::Register<float, Button>(L"FontSize", 14.0f, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-            auto& c = static_cast<Button&>(d); c.m_fontSize = c.GetValue<float>(FontSizeProperty());
+    RegisterControl(Button)
+    const DependencyProperty &Button::TextProperty = DependencyProperty::Register<std::wstring, Button>(L"Text", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+            auto& c = static_cast<Button&>(d); c.m_text = c.GetValue<std::wstring>(TextProperty); c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
+        });
+    const DependencyProperty &Button::FontSizeProperty = DependencyProperty::Register<float, Button>(L"FontSize", 14.0f, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+            auto& c = static_cast<Button&>(d); c.m_fontSize = c.GetValue<float>(FontSizeProperty);
             if (c.m_textLayout) c.m_textLayout->SetFontSize(c.m_fontSize, { 0, INT_MAX }); c.InvalidateMeasure(); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Button::FontWeightProperty()
-    {
-        static const auto p = DependencyProperty::Register<gui::FontWeight, Button>(L"FontWeight", gui::FontWeight::Normal, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-            auto& c = static_cast<Button&>(d); c.m_fontWeight = c.GetValue<gui::FontWeight>(FontWeightProperty());
+        });
+    const DependencyProperty &Button::FontWeightProperty = DependencyProperty::Register<gui::FontWeight, Button>(L"FontWeight", gui::FontWeight::Normal, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+            auto& c = static_cast<Button&>(d); c.m_fontWeight = c.GetValue<gui::FontWeight>(FontWeightProperty);
             if (c.m_textLayout) c.m_textLayout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(c.m_fontWeight), { 0, INT_MAX }); c.InvalidateMeasure(); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Button::FontFamilyProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, Button>(L"FontFamily", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-            auto& c = static_cast<Button&>(d); c.m_fontFamily = c.GetValue<std::wstring>(FontFamilyProperty()); c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Button::ForegroundProperty()
-    {
-        static const auto p = DependencyProperty::Register<Color, Button>(L"Foreground", Color{ 0xE4, 0, 0, 0 }, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-            auto& c = static_cast<Button&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty()); c.InvalidateRender();
-        }); return p;
-    }
-    const DependencyProperty& Button::AccentProperty()
-    {
-        static const auto p = DependencyProperty::Register<bool, Button>(L"Accent", false, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
-            auto& c = static_cast<Button&>(d); c.m_accent = c.GetValue<bool>(AccentProperty()); c.ApplyFluentStyle();
-        }); return p;
-    }
+        });
+    const DependencyProperty &Button::FontFamilyProperty = DependencyProperty::Register<std::wstring, Button>(L"FontFamily", L"", [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+            auto& c = static_cast<Button&>(d); c.m_fontFamily = c.GetValue<std::wstring>(FontFamilyProperty); c.MakeTextLayout(); c.InvalidateMeasure(); c.InvalidateRender();
+        });
+    const DependencyProperty &Button::ForegroundProperty = DependencyProperty::Register<Color, Button>(L"Foreground", Color{ 0xE4, 0, 0, 0 }, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+            auto& c = static_cast<Button&>(d); c.m_foreground = c.GetValue<Color>(ForegroundProperty); c.InvalidateRender();
+        });
+    const DependencyProperty &Button::AccentProperty = DependencyProperty::Register<bool, Button>(L"Accent", false, [](DependencyObject& d, const DependencyPropertyChangedEventArgs&) {
+            auto& c = static_cast<Button&>(d); c.m_accent = c.GetValue<bool>(AccentProperty); c.ApplyFluentStyle();
+        });
     //====================================================================
     // 构造 / 析构
     //====================================================================
@@ -87,7 +70,7 @@ namespace gui
     {
         // 状态色写入默认值层：用户设过本地 Foreground 时有效值不变，
         // 未设置时 DP 回调会更新 m_foreground 并按需触发重绘。
-        SetDefaultValue(ForegroundProperty(), fluent::ButtonStateColors(m_accent, IsEnabled(),
+        SetDefaultValue(ForegroundProperty, fluent::ButtonStateColors(m_accent, IsEnabled(),
             HasPseudoClass(PseudoClass::Pressed),
             HasPseudoClass(PseudoClass::PointerOver)).foreground);
     }
@@ -128,31 +111,31 @@ namespace gui
     // 文案 / 文案样式
     //====================================================================
 
-    void Button::Text(std::wstring value) { SetValue(TextProperty(), std::move(value)); }
+    void Button::Text(std::wstring value) { SetValue(TextProperty, std::move(value)); }
 
     void Button::FontSize(float value)
     {
-        SetValue(FontSizeProperty(), value);
+        SetValue(FontSizeProperty, value);
     }
 
     void Button::FontWeight(gui::FontWeight value)
     {
-        SetValue(FontWeightProperty(), value);
+        SetValue(FontWeightProperty, value);
     }
 
     void Button::Accent(bool value)
     {
-        SetValue(AccentProperty(), value);
+        SetValue(AccentProperty, value);
     }
 
     void Button::FontFamily(std::wstring value)
     {
-        SetValue(FontFamilyProperty(), std::move(value));
+        SetValue(FontFamilyProperty, std::move(value));
     }
 
     void Button::Foreground(Color value)
     {
-        SetValue(ForegroundProperty(), value);
+        SetValue(ForegroundProperty, value);
     }
 
     //====================================================================

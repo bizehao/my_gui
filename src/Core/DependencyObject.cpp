@@ -1,4 +1,6 @@
 #include "gui/Core/DependencyObject.h"
+#include "gui/Core/DependencyProperty.h"
+#include "gui/Util/Util.h"
 
 #include <any>
 #include <atomic>
@@ -78,7 +80,7 @@ namespace gui
 
 	//==================== DependencyProperty ====================
 
-	DependencyProperty DependencyProperty::RegisterImpl(
+	const DependencyProperty *DependencyProperty::RegisterImpl(
 		std::wstring name, const std::type_info &propertyType,
 		const std::type_info &ownerType, OwnerMatcherFn ownerMatcher,
 		std::any defaultValue, PropertyChangedCallback changed, AnyEqualFn equal,
@@ -105,16 +107,17 @@ namespace gui
 		// 调试表登记（名字要留给 DebugProperties，先复制再 move）
 		RegisterDebugEntry(index, name, format);
 
-		DependencyProperty property(index, name, propertyType, ownerType,
+		// 描述符直接建在注册表里（unique_ptr 保证地址全进程稳定）：
+		// getter / setter 捕获的指针与 Find() 返回的是同一个对象，不再有"多份副本"。
+		std::unique_ptr<DependencyProperty> owned(new DependencyProperty(index, name, propertyType, ownerType,
 									ownerMatcher, std::move(defaultValue), std::move(changed),
-									std::move(equal), std::move(format));
+									std::move(equal), std::move(format)));
+		const DependencyProperty *result = owned.get();
 		{
-			// 登记一份副本供按名字查找：调用方各自持有的静态对象地址不稳定，
-			// 这里用 unique_ptr 保证返回的指针在整个进程内有效。
 			std::lock_guard<std::mutex> lock(RegistryMutex());
-			PropertyRegistry().push_back(std::make_unique<DependencyProperty>(property));
+			PropertyRegistry().push_back(std::move(owned));
 		}
-		return property;
+		return result;
 	}
 
 	const DependencyProperty *DependencyProperty::Find(const std::wstring &name, const DependencyObject &object)
@@ -153,6 +156,26 @@ namespace gui
 		}
 	}
 
+	namespace detail
+	{
+		std::string ToUtf8(const std::wstring &name)
+		{
+			return Util::convertToStr(name);
+		}
+	} // namespace detail
+
+	void DependencyObject::ValidateValueType(const DependencyProperty &dp, const std::any &value)
+	{
+		if (value.type() == dp.PropertyType())
+		{
+			return;
+		}
+		// 与 C# 的 ValidateProperty 一致：类型不符在写入点就暴露。
+		// 放过的话，后续 GetValue<T> 的 any_cast 会在完全无关的位置抛异常。
+		assert(false && "DependencyObject: 依赖属性值类型与注册类型不一致");
+		throw std::invalid_argument("DependencyObject: value type does not match property type");
+	}
+
 	const std::any &DependencyObject::EffectiveValue(const DependencyProperty &dp) const
 	{
 		const int index = dp.GlobalIndex();
@@ -176,11 +199,11 @@ namespace gui
 		return dp.DefaultValue();
 	}
 
-	std::any DependencyObject::GetValue(const DependencyProperty &dp) const
+	/*std::any DependencyObject::GetValue(const DependencyProperty &dp) const
 	{
 		assert(dp.IsOwner(*this));
 		return EffectiveValue(dp);
-	}
+	}*/
 
 	void DependencyObject::NotifyIfChanged(const DependencyProperty &dp, const std::any &oldEffective)
 	{
@@ -206,7 +229,7 @@ namespace gui
 	}
 
 	int64_t DependencyObject::RegisterPropertyChangedCallback(
-		const DependencyProperty &dp, DependencyPropertyChangedCallback callback)
+		const DependencyProperty &dp, PropertyChangedCallback callback)
 	{
 		ValidateProperty(dp);
 
@@ -254,6 +277,8 @@ namespace gui
 			return;
 		}
 
+		ValidateValueType(dp, value);
+
 		const std::any oldEffective = EffectiveValue(dp);
 		const int index = dp.GlobalIndex();
 		if (static_cast<std::size_t>(index) >= m_localValues.size())
@@ -295,12 +320,25 @@ namespace gui
 		}
 		else
 		{
+			ValidateValueType(dp, value);
 			slot = value;
 		}
 
 		// 有本地值时 EffectiveValue 仍返回本地值，NotifyIfChanged 会因同值直接返回；
 		// 没有本地值时才按「旧默认值 → 新默认值」触发原有失效回调。
 		NotifyIfChanged(dp, oldEffective);
+	}
+
+	bool DependencyObject::HasDefaultValue(const DependencyProperty &dp) const noexcept
+	{
+		const int index = dp.GlobalIndex();
+		return index >= 0 && static_cast<std::size_t>(index) < m_defaultValues.size()
+			&& m_defaultValues[static_cast<std::size_t>(index)].has_value();
+	}
+
+	bool DependencyObject::HasValue(const DependencyProperty &dp) const noexcept
+	{
+		return HasLocalValue(dp) || HasDefaultValue(dp);
 	}
 
 	std::any DependencyObject::ReadLocalValue(const DependencyProperty &dp) const

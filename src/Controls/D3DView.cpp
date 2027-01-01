@@ -10,6 +10,7 @@
 
 namespace gui
 {
+    RegisterControl(D3DView)
     namespace
     {
         using Microsoft::WRL::ComPtr;

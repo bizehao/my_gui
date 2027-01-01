@@ -12,6 +12,7 @@
 
 namespace gui
 {
+	RegisterControl(TreeView)
 namespace
 {
     constexpr uint64_t kDoubleClickMs = 500;

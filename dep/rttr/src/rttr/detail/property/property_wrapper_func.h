@@ -37,7 +37,15 @@ class property_wrapper<function_ptr, Declaring_Typ, Getter, Setter, Acc_Level, r
     : public property_wrapper_base, public metadata_handler<Metadata_Count>
 {
     using return_type   = typename function_traits<Getter>::return_type;
-    using arg_type      = typename param_types<Setter, 0>::type;
+    using arg_type      = typename property_setter_value_type<Setter>::type;
+    static constexpr bool getter_has_instance =
+        !std::is_same_v<Declaring_Typ, invalid_type> &&
+        function_traits<Getter>::arg_count == 1 &&
+        std::is_invocable_v<Getter, Declaring_Typ*>;
+    static constexpr bool setter_has_instance =
+        !std::is_same_v<Declaring_Typ, invalid_type> &&
+        function_traits<Setter>::arg_count == 2 &&
+        std::is_invocable_v<Setter, Declaring_Typ*, arg_type>;
 
     public:
         property_wrapper(std::string_view name,
@@ -47,8 +55,12 @@ class property_wrapper<function_ptr, Declaring_Typ, Getter, Setter, Acc_Level, r
             metadata_handler<Metadata_Count>(std::move(metadata_list)),
             m_getter(get), m_setter(set)
         {
-            static_assert(function_traits<Getter>::arg_count == 0, "Invalid number of argument, please provide a getter-function without arguments.");
-            static_assert(function_traits<Setter>::arg_count == 1, "Invalid number of argument, please provide a setter-function with exactly one argument.");
+            static_assert(function_traits<Getter>::arg_count == 0 || getter_has_instance,
+                          "Getter must take no arguments or one pointer to the declaring class.");
+            static_assert(function_traits<Setter>::arg_count == 1 || setter_has_instance,
+                          "Setter must take one value or a declaring-class pointer and one value.");
+            static_assert(getter_has_instance == setter_has_instance,
+                          "Getter and setter must both use the declaring-class pointer or neither.");
             static_assert(std::is_same_v<return_type, arg_type>, "Please provide the same signature for getter and setter!");
 
             init();
@@ -57,24 +69,44 @@ class property_wrapper<function_ptr, Declaring_Typ, Getter, Setter, Acc_Level, r
         access_levels get_access_level() const RTTR_NOEXCEPT    { return Acc_Level; }
         bool is_valid()     const RTTR_NOEXCEPT                 { return true;  }
         bool is_readonly()  const RTTR_NOEXCEPT                 { return false; }
-        bool is_static()    const RTTR_NOEXCEPT                 { return true; }
+        bool is_static()    const RTTR_NOEXCEPT                 { return !getter_has_instance; }
         type get_type()     const RTTR_NOEXCEPT                 { return type::get<return_type>(); }
 
         variant get_metadata(const variant& key) const { return metadata_handler<Metadata_Count>::get_metadata(key); }
 
         bool set_value(instance& object, argument& arg) const
         {
-            if (arg.is_type<arg_type>())
+            if (!arg.is_type<arg_type>())
+                return false;
+
+            if constexpr (setter_has_instance)
+            {
+                if (auto ptr = object.try_convert<Declaring_Typ>())
+                {
+                    m_setter(ptr, arg.get_value<arg_type>());
+                    return true;
+                }
+                return false;
+            }
+            else
             {
                 m_setter(arg.get_value<arg_type>());
                 return true;
             }
-            return false;
         }
 
         variant get_value(instance& object) const
         {
-            return variant(m_getter());
+            if constexpr (getter_has_instance)
+            {
+                if (auto ptr = object.try_convert<Declaring_Typ>())
+                    return variant(m_getter(ptr));
+                return variant();
+            }
+            else
+            {
+                return variant(m_getter());
+            }
         }
 
         void visit(visitor& visitor, property prop) const RTTR_NOEXCEPT

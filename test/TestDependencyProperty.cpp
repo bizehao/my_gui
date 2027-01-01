@@ -33,17 +33,11 @@ namespace
 	{
 	public:
 		// Title：普通属性，带默认值 + 变更回调
-		static const DependencyProperty &TitleProperty()
-		{
-			static DependencyProperty p = DependencyProperty::Register<std::wstring, DemoElement>(
-				L"Title",
-				std::wstring(L"untitled"), OnTitleChanged);
-			return p;
-		}
-		std::wstring Title() const { return GetValue<std::wstring>(TitleProperty()); }
-		void Title(std::wstring v) { SetValue(TitleProperty(), v); }
+		static const DependencyProperty &TitleProperty;
 
-	private:
+		std::wstring Title() const { return GetValue<std::wstring>(TitleProperty); }
+		void Title(std::wstring v) { SetValue(TitleProperty, v); }
+
 		static void OnTitleChanged(DependencyObject &, const DependencyPropertyChangedEventArgs &e)
 		{
 			std::wcout << L"  [Title changed] " << e.Property.Name()
@@ -52,6 +46,10 @@ namespace
 					   << L"'\n";
 		}
 	};
+
+	const DependencyProperty &DemoElement::TitleProperty =
+		DependencyProperty::Register<std::wstring, DemoElement>(
+			L"Title", std::wstring(L"untitled"), DemoElement::OnTitleChanged);
 
 	//---------- 回调里手动联动失效 ----------
 	// WinUI3 没有 AffectsRender/AffectsMeasure 元数据选项，
@@ -62,27 +60,14 @@ namespace
 		int RenderCount = 0;
 		int MeasureCount = 0;
 
-		static const DependencyProperty &OpacityProperty()
-		{
-			static DependencyProperty p = DependencyProperty::Register<float, Widget>(
-				L"Opacity",
-				1.0f, &Widget::OnOpacityChanged);
-			return p;
-		}
-		static const DependencyProperty &WidthProperty()
-		{
-			static DependencyProperty p = DependencyProperty::Register<float, Widget>(
-				L"Width",
-				0.0f, &Widget::OnWidthChanged);
-			return p;
-		}
+		static const DependencyProperty &OpacityProperty;
+		static const DependencyProperty &WidthProperty;
 
-		float Opacity() const { return GetValue<float>(OpacityProperty()); }
-		void Opacity(float v) { SetValue(OpacityProperty(), v); }
-		float Width() const { return GetValue<float>(WidthProperty()); }
-		void Width(float v) { SetValue(WidthProperty(), v); }
+		float Opacity() const { return GetValue<float>(OpacityProperty); }
+		void Opacity(float v) { SetValue(OpacityProperty, v); }
+		float Width() const { return GetValue<float>(WidthProperty); }
+		void Width(float v) { SetValue(WidthProperty, v); }
 
-	private:
 		static void OnOpacityChanged(DependencyObject &o, const DependencyPropertyChangedEventArgs &)
 		{
 			++static_cast<Widget &>(o).RenderCount; // 类比 InvalidateRender
@@ -92,6 +77,13 @@ namespace
 			++static_cast<Widget &>(o).MeasureCount; // 类比 InvalidateMeasure
 		}
 	};
+
+	const DependencyProperty &Widget::OpacityProperty =
+		DependencyProperty::Register<float, Widget>(
+			L"Opacity", 1.0f, &Widget::OnOpacityChanged);
+	const DependencyProperty &Widget::WidthProperty =
+		DependencyProperty::Register<float, Widget>(
+			L"Width", 0.0f, &Widget::OnWidthChanged);
 } // namespace
 
 int main()
@@ -105,17 +97,17 @@ int main()
 	el.Title(L"hello"); // 相同值：不应再触发回调
 
 	std::cout << "\n==== 3. ClearValue 回退默认值 ====\n";
-	el.ClearValue(DemoElement::TitleProperty());
+	el.ClearValue(DemoElement::TitleProperty);
 	std::wcout << L"  Title after ClearValue = '" << el.Title() << L"'\n";
 
 	std::cout << "\n==== 4. ReadLocalValue / UnsetValue ====\n";
 	DemoElement fresh;
 	std::cout << "  fresh has local Title? "
-			  << (IsUnset(fresh.ReadLocalValue(DemoElement::TitleProperty())) ? "no (UnsetValue)" : "yes")
+			  << (IsUnset(fresh.ReadLocalValue(DemoElement::TitleProperty)) ? "no (UnsetValue)" : "yes")
 			  << "\n";
 	fresh.Title(L"x");
 	std::wcout << L"  after set, local Title = '"
-			   << std::any_cast<std::wstring>(fresh.ReadLocalValue(DemoElement::TitleProperty()))
+			   << std::any_cast<std::wstring>(fresh.ReadLocalValue(DemoElement::TitleProperty))
 			   << L"'\n";
 
 	std::cout << "\n==== 5. 回调里手动联动失效 ====\n";
@@ -131,21 +123,21 @@ int main()
 		DemoElement e;
 		int a = 0, b = 0;
 		const int64_t tokenA = e.RegisterPropertyChangedCallback(
-			DemoElement::TitleProperty(),
+			DemoElement::TitleProperty,
 			[&a](DependencyObject &sender, const DependencyPropertyChangedEventArgs &args) {
 				(void)sender;
 				(void)args;
 				++a;
 			});
 		const int64_t tokenB = e.RegisterPropertyChangedCallback(
-			DemoElement::TitleProperty(),
+			DemoElement::TitleProperty,
 			[&b](DependencyObject &, const DependencyPropertyChangedEventArgs &) { ++b; });
 
 		e.Title(L"one");   // 两个监听都触发
 		e.Title(L"one");   // 同值：都不触发
-		e.UnregisterPropertyChangedCallback(DemoElement::TitleProperty(), tokenA);
+		e.UnregisterPropertyChangedCallback(DemoElement::TitleProperty, tokenA);
 		e.Title(L"two");   // 只有 b 触发
-		e.UnregisterPropertyChangedCallback(DemoElement::TitleProperty(), tokenB);
+		e.UnregisterPropertyChangedCallback(DemoElement::TitleProperty, tokenB);
 		e.Title(L"three"); // 都已注销：都不触发
 
 		std::cout << "  listenerA=" << a << " (expect 1), listenerB=" << b << " (expect 2)\n";
@@ -164,28 +156,28 @@ int main()
 	};
 
 	DemoElement themed;
-	themed.SetDefaultValue(DemoElement::TitleProperty(), std::wstring(L"light"));
+	themed.SetDefaultValue(DemoElement::TitleProperty, std::wstring(L"light"));
 	expect(themed.Title() == L"light", "未设置本地值时使用实例默认值");
-	expect(!themed.HasLocalValue(DemoElement::TitleProperty()), "实例默认值不应写入本地值");
+	expect(!themed.HasLocalValue(DemoElement::TitleProperty), "实例默认值不应写入本地值");
 
 	themed.Title(L"custom");
-	themed.SetDefaultValue(DemoElement::TitleProperty(), std::wstring(L"dark"));
+	themed.SetDefaultValue(DemoElement::TitleProperty, std::wstring(L"dark"));
 	expect(themed.Title() == L"custom", "本地值必须优先于主题默认值");
 
-	themed.ClearValue(DemoElement::TitleProperty());
+	themed.ClearValue(DemoElement::TitleProperty);
 	expect(themed.Title() == L"dark", "ClearValue 后回退到最新实例默认值");
 
-	themed.SetDefaultValue(DemoElement::TitleProperty(), UnsetValue);
+	themed.SetDefaultValue(DemoElement::TitleProperty, UnsetValue);
 	expect(themed.Title() == L"untitled", "清除实例默认值后回退到元数据默认值");
 
 	Widget themedWidget;
-	themedWidget.SetDefaultValue(Widget::OpacityProperty(), 0.8f);
+	themedWidget.SetDefaultValue(Widget::OpacityProperty, 0.8f);
 	expect(themedWidget.RenderCount == 1, "无本地值时默认值变化触发回调");
 	themedWidget.Opacity(0.5f);
 	expect(themedWidget.RenderCount == 2, "设置本地值触发回调");
-	themedWidget.SetDefaultValue(Widget::OpacityProperty(), 0.2f);
+	themedWidget.SetDefaultValue(Widget::OpacityProperty, 0.2f);
 	expect(themedWidget.RenderCount == 2, "有本地值时默认值变化不触发回调");
-	themedWidget.ClearValue(Widget::OpacityProperty());
+	themedWidget.ClearValue(Widget::OpacityProperty);
 	expect(themedWidget.Opacity() == 0.2f && themedWidget.RenderCount == 3,
 		   "清除本地值后回到最新默认值并触发回调");
 

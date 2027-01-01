@@ -159,7 +159,10 @@ target_link_libraries(gui PUBLIC
 
 function(add_custom_test test_name)
     add_executable(${test_name} ${ARGN})
-    target_link_libraries(${test_name} PRIVATE gui)
+    # WHOLE_ARCHIVE：控件的 RTTR 登记（RegisterControl）写在各自 cpp 的静态初始化里，
+    # 而静态库只链入「被代码引用到」的 obj。只通过标记语言按名创建、C++ 侧没用到的控件
+    # 会被整个丢弃，静态初始化不执行，运行期就报「未知元素 'Xxx'」。
+    target_link_libraries(${test_name} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,gui>)
     target_compile_options(${test_name} PRIVATE /utf-8 /bigobj)
     # DPI 感知：res/app.manifest 通过 Resource.rct 的 RT_MANIFEST 资源嵌入。
     # 关掉链接器自动生成清单，否则会出现两份 RT_MANIFEST（CVT1100 资源重复）。

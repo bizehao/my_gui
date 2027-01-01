@@ -11,6 +11,7 @@ using winrt::Windows::UI::Composition::Visual;
 
 namespace gui
 {
+	RegisterControl(Panel)
 	//====================================================================
 	// 构造 / 析构
 	//====================================================================
@@ -369,9 +370,7 @@ namespace gui
 	// 容器属性
 	//====================================================================
 
-	const DependencyProperty& Panel::OverflowProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::Overflow, Panel>(
+	const DependencyProperty &Panel::OverflowProperty = DependencyProperty::Register<gui::Overflow, Panel>(
 			L"Overflow", gui::Overflow::Hidden, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& panel = static_cast<Panel&>(sender);
 				const gui::Overflow overflow = panel.Overflow();
@@ -379,132 +378,102 @@ namespace gui
 				panel.InvalidateLayout();
 				panel.ClipToBounds(overflow != gui::Overflow::Visible);
 			});
-		return p;
-	}
 
-	void Panel::Overflow(gui::Overflow value) { SetValue(OverflowProperty(), value); }
-	gui::Overflow Panel::Overflow() const { return GetValue<gui::Overflow>(OverflowProperty()); }
+	void Panel::Overflow(gui::Overflow value) { SetValue(OverflowProperty, value); }
+	gui::Overflow Panel::Overflow() const { return GetValue<gui::Overflow>(OverflowProperty); }
 
 	//====================================================================
 	// Flex 容器属性
 	//====================================================================
 
-	const DependencyProperty& Panel::FlexDirectionProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<gui::FlexDirection, Panel>(
+	const DependencyProperty &Panel::FlexDirectionProperty = DependencyProperty::Register<gui::FlexDirection, Panel>(
 			L"FlexDirection", gui::FlexDirection::Column, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& panel = static_cast<Panel&>(sender);
 				YGNodeStyleSetFlexDirection(panel.YogaNode(), detail::ToYogaFlexDirection(panel.FlexDirection()));
 				panel.InvalidateLayout();
 			});
-		return p;
-	}
 
 	void Panel::FlexDirection(gui::FlexDirection value)
 	{
-		SetValue(FlexDirectionProperty(), value);
+		SetValue(FlexDirectionProperty, value);
 	}
-	gui::FlexDirection Panel::FlexDirection() const { return GetValue<gui::FlexDirection>(FlexDirectionProperty()); }
+	gui::FlexDirection Panel::FlexDirection() const { return GetValue<gui::FlexDirection>(FlexDirectionProperty); }
 
-	const DependencyProperty& Panel::WrapProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<FlexWrap, Panel>(
+	const DependencyProperty &Panel::WrapProperty = DependencyProperty::Register<FlexWrap, Panel>(
 			L"Wrap", FlexWrap::NoWrap, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& panel = static_cast<Panel&>(sender);
 				YGNodeStyleSetFlexWrap(panel.YogaNode(), detail::ToYogaWrap(panel.Wrap()));
 				panel.InvalidateLayout();
 			});
-		return p;
-	}
 
 	void Panel::Wrap(FlexWrap value)
 	{
-		SetValue(WrapProperty(), value);
+		SetValue(WrapProperty, value);
 	}
-	FlexWrap Panel::Wrap() const { return GetValue<FlexWrap>(WrapProperty()); }
+	FlexWrap Panel::Wrap() const { return GetValue<FlexWrap>(WrapProperty); }
 
-	const DependencyProperty& Panel::JustifyContentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<FlexJustify, Panel>(
+	const DependencyProperty &Panel::JustifyContentProperty = DependencyProperty::Register<FlexJustify, Panel>(
 			L"JustifyContent", FlexJustify::Start, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& panel = static_cast<Panel&>(sender);
 				YGNodeStyleSetJustifyContent(panel.YogaNode(), detail::ToYogaJustify(panel.JustifyContent()));
 				panel.InvalidateLayout();
 			});
-		return p;
-	}
 
 	void Panel::JustifyContent(FlexJustify value)
 	{
-		SetValue(JustifyContentProperty(), value);
+		SetValue(JustifyContentProperty, value);
 	}
-	FlexJustify Panel::JustifyContent() const { return GetValue<FlexJustify>(JustifyContentProperty()); }
+	FlexJustify Panel::JustifyContent() const { return GetValue<FlexJustify>(JustifyContentProperty); }
 
-	const DependencyProperty& Panel::AlignItemsProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<FlexAlign, Panel>(
+	const DependencyProperty &Panel::AlignItemsProperty = DependencyProperty::Register<FlexAlign, Panel>(
 			L"AlignItems", FlexAlign::Stretch, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& panel = static_cast<Panel&>(sender);
 				YGNodeStyleSetAlignItems(panel.YogaNode(), detail::ToYogaAlign(panel.AlignItems()));
 				panel.InvalidateLayout();
 			});
-		return p;
-	}
 
 	void Panel::AlignItems(FlexAlign value)
 	{
-		SetValue(AlignItemsProperty(), value);
+		SetValue(AlignItemsProperty, value);
 	}
-	FlexAlign Panel::AlignItems() const { return GetValue<FlexAlign>(AlignItemsProperty()); }
+	FlexAlign Panel::AlignItems() const { return GetValue<FlexAlign>(AlignItemsProperty); }
 
-	const DependencyProperty& Panel::AlignContentProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<FlexAlign, Panel>(
+	const DependencyProperty &Panel::AlignContentProperty = DependencyProperty::Register<FlexAlign, Panel>(
 			L"AlignContent", FlexAlign::Start, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& panel = static_cast<Panel&>(sender);
 				YGNodeStyleSetAlignContent(panel.YogaNode(), detail::ToYogaAlign(panel.AlignContent()));
 				panel.InvalidateLayout();
 			});
-		return p;
-	}
 
 	void Panel::AlignContent(FlexAlign value)
 	{
-		SetValue(AlignContentProperty(), value);
+		SetValue(AlignContentProperty, value);
 	}
-	FlexAlign Panel::AlignContent() const { return GetValue<FlexAlign>(AlignContentProperty()); }
+	FlexAlign Panel::AlignContent() const { return GetValue<FlexAlign>(AlignContentProperty); }
 
-	const DependencyProperty& Panel::RowGapProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<float, Panel>(
+	const DependencyProperty &Panel::RowGapProperty = DependencyProperty::Register<float, Panel>(
 			L"RowGap", 0.0f, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& panel = static_cast<Panel&>(sender);
 				YGNodeStyleSetGap(panel.YogaNode(), YGGutterRow, panel.RowGap());
 				panel.InvalidateLayout();
 			});
-		return p;
-	}
 
 	void Panel::RowGap(float value)
 	{
-		SetValue(RowGapProperty(), std::max(0.0f, value));
+		SetValue(RowGapProperty, std::max(0.0f, value));
 	}
-	float Panel::RowGap() const { return std::max(0.0f, GetValue<float>(RowGapProperty())); }
+	float Panel::RowGap() const { return std::max(0.0f, GetValue<float>(RowGapProperty)); }
 
-	const DependencyProperty& Panel::ColumnGapProperty()
-	{
-		static const DependencyProperty p = DependencyProperty::Register<float, Panel>(
+	const DependencyProperty &Panel::ColumnGapProperty = DependencyProperty::Register<float, Panel>(
 			L"ColumnGap", 0.0f, [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
 				auto& panel = static_cast<Panel&>(sender);
 				YGNodeStyleSetGap(panel.YogaNode(), YGGutterColumn, panel.ColumnGap());
 				panel.InvalidateLayout();
 			});
-		return p;
-	}
 
 	void Panel::ColumnGap(float value)
 	{
-		SetValue(ColumnGapProperty(), std::max(0.0f, value));
+		SetValue(ColumnGapProperty, std::max(0.0f, value));
 	}
-	float Panel::ColumnGap() const { return std::max(0.0f, GetValue<float>(ColumnGapProperty())); }
+	float Panel::ColumnGap() const { return std::max(0.0f, GetValue<float>(ColumnGapProperty)); }
 } // namespace gui

@@ -7,14 +7,11 @@
 
 namespace gui
 {
-    const DependencyProperty& RadioButton::GroupNameProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::wstring, RadioButton>(L"GroupName", L"");
-        return p;
-    }
+    RegisterControl(RadioButton)
+    const DependencyProperty &RadioButton::GroupNameProperty = DependencyProperty::Register<std::wstring, RadioButton>(L"GroupName", L"");
     RadioButton::RadioButton()
     {
-        RegisterPropertyChangedCallback(IsCheckedProperty(), [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
+        RegisterPropertyChangedCallback(IsCheckedProperty, [](DependencyObject& d, const DependencyPropertyChangedEventArgs& e) {
             if (!std::any_cast<bool>(e.OldValue) && std::any_cast<bool>(e.NewValue))
                 static_cast<RadioButton&>(d).UncheckSiblingsInGroup();
         });

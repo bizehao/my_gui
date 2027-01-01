@@ -9,6 +9,7 @@
 
 namespace gui
 {
+    RegisterControl(ColorPicker)
     namespace
     {
         struct Hsv
@@ -116,9 +117,7 @@ namespace gui
     // 依赖属性
     //====================================================================
 
-    const DependencyProperty &ColorPicker::ColorProperty()
-    {
-        static const auto p = DependencyProperty::Register<gui::Color, ColorPicker>(L"Color",
+    const DependencyProperty &ColorPicker::ColorProperty = DependencyProperty::Register<gui::Color, ColorPicker>(L"Color",
             gui::Color{ 0xFF, 0x00, 0x00, 0x00 },
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &e)
             {
@@ -133,12 +132,8 @@ namespace gui
                 c.InvalidateRender();
                 c.m_colorChanged(c.m_color);
             });
-        return p;
-    }
 
-    const DependencyProperty &ColorPicker::IsAlphaEnabledProperty()
-    {
-        static const auto p = DependencyProperty::Register<bool, ColorPicker>(L"IsAlphaEnabled", true,
+    const DependencyProperty &ColorPicker::IsAlphaEnabledProperty = DependencyProperty::Register<bool, ColorPicker>(L"IsAlphaEnabled", true,
             [](DependencyObject &d, const DependencyPropertyChangedEventArgs &)
             {
                 auto &c = static_cast<ColorPicker &>(d);
@@ -146,8 +141,6 @@ namespace gui
                 c.InvalidateMeasure();
                 c.InvalidateRender();
             });
-        return p;
-    }
 
     ColorPicker::ColorPicker()
     {
@@ -174,22 +167,22 @@ namespace gui
 
     void ColorPicker::Color(gui::Color value)
     {
-        SetValue(ColorProperty(), value);
+        SetValue(ColorProperty, value);
     }
 
     gui::Color ColorPicker::Color() const noexcept
     {
-        return GetValue<gui::Color>(ColorProperty());
+        return GetValue<gui::Color>(ColorProperty);
     }
 
     void ColorPicker::IsAlphaEnabled(bool value)
     {
-        SetValue(IsAlphaEnabledProperty(), value);
+        SetValue(IsAlphaEnabledProperty, value);
     }
 
     bool ColorPicker::IsAlphaEnabled() const noexcept
     {
-        return GetValue<bool>(IsAlphaEnabledProperty());
+        return GetValue<bool>(IsAlphaEnabledProperty);
     }
 
     winrt::event_token ColorPicker::ColorChanged(winrt::delegate<gui::Color> e)
@@ -225,7 +218,7 @@ namespace gui
     void ColorPicker::SetColorInternal(gui::Color value)
     {
         m_internalColorUpdate = true;
-        SetValue(ColorProperty(), value);
+        SetValue(ColorProperty, value);
         m_internalColorUpdate = false;
     }
 

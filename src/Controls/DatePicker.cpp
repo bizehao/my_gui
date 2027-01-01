@@ -13,6 +13,7 @@
 
 namespace gui
 {
+    RegisterControl(DatePicker)
     namespace
     {
         D2D1_RECT_F ToD2DRect(float left, float top, float right, float bottom)
@@ -49,9 +50,7 @@ namespace gui
     // 依赖属性
     //====================================================================
 
-    const DependencyProperty& DatePicker::DateProperty()
-    {
-        static const auto p = DependencyProperty::Register<std::optional<gui::Date>, DatePicker>(
+    const DependencyProperty &DatePicker::DateProperty = DependencyProperty::Register<std::optional<gui::Date>, DatePicker>(
             L"Date",
             std::optional<gui::Date>{},
             [](DependencyObject& d, const DependencyPropertyChangedEventArgs&)
@@ -62,8 +61,6 @@ namespace gui
                 picker.InvalidateRender();
                 picker.m_dateChanged(picker.Date());
             });
-        return p;
-    }
 
     //====================================================================
     // 构造 / 析构
@@ -105,12 +102,12 @@ namespace gui
 
     void DatePicker::Date(std::optional<gui::Date> value)
     {
-        SetValue(DateProperty(), value);
+        SetValue(DateProperty, value);
     }
 
     std::optional<gui::Date> DatePicker::Date() const
     {
-        return GetValue<std::optional<gui::Date>>(DateProperty());
+        return GetValue<std::optional<gui::Date>>(DateProperty);
     }
 
     void DatePicker::PlaceholderText(const std::wstring &text)

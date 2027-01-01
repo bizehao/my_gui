@@ -15,11 +15,11 @@ namespace gui
         RTTR_ENABLE(Control)
 
     public:
-        static const DependencyProperty& TextProperty();
-        static const DependencyProperty& FontSizeProperty();
-        static const DependencyProperty& FontWeightProperty();
-        static const DependencyProperty& FontFamilyProperty();
-        static const DependencyProperty& ForegroundProperty();
+        static const DependencyProperty &TextProperty;
+        static const DependencyProperty &FontSizeProperty;
+        static const DependencyProperty &FontWeightProperty;
+        static const DependencyProperty &FontFamilyProperty;
+        static const DependencyProperty &ForegroundProperty;
         TextBlock();
         ~TextBlock() override;
 

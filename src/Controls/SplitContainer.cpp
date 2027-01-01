@@ -13,6 +13,7 @@
 
 namespace gui
 {
+	RegisterControl(SplitContainer)
 	namespace
 	{
 		/// 分隔条粗细：常态 1px 细线，悬停 / 拖动加粗到 2px（见 Fluent.h）
@@ -35,6 +36,90 @@ namespace gui
 			return hovered ? fluent::SplitterFillPointerOver : fluent::SplitterFill;
 		}
 	} // namespace
+
+	//====================================================================
+	// 依赖属性
+	//====================================================================
+	// 值一律以依赖属性为准，不再另存成员副本；夹紧 / 派生逻辑写在变更回调里，
+	// 这样通过标记语言、主题资源或 dsl 写入的路径行为一致。
+
+	const DependencyProperty &SplitContainer::OrientationProperty =
+		DependencyProperty::Register<gui::Orientation, SplitContainer>(L"Orientation", gui::Orientation::Horizontal,
+			[](DependencyObject &d, const DependencyPropertyChangedEventArgs &)
+			{
+				auto &c = static_cast<SplitContainer &>(d);
+				c.SyncLayoutStyle();
+				c.ApplyPaneSizes();
+				c.InvalidateLayout();
+				c.UpdateSplitterVisual();
+			});
+
+	const DependencyProperty &SplitContainer::SplitOffsetProperty =
+		DependencyProperty::Register<float, SplitContainer>(L"SplitOffset", 240.0f,
+			[](DependencyObject &d, const DependencyPropertyChangedEventArgs &e)
+			{
+				auto &c = static_cast<SplitContainer &>(d);
+				const float requested = std::any_cast<float>(e.NewValue);
+				const float clamped = c.ClampOffset(requested);
+				if (clamped != requested)
+				{
+					c.SetValue(SplitOffsetProperty, clamped);
+					return;
+				}
+				c.ApplyPaneSizes();
+				c.UpdateSplitterVisual();
+				c.InvalidateLayout();
+			});
+
+	const DependencyProperty &SplitContainer::SplitterWidthProperty =
+		DependencyProperty::Register<float, SplitContainer>(L"SplitterWidth", 4.0f,
+			[](DependencyObject &d, const DependencyPropertyChangedEventArgs &e)
+			{
+				auto &c = static_cast<SplitContainer &>(d);
+				const float requested = std::any_cast<float>(e.NewValue);
+				const float clamped = std::max(1.0f, requested);
+				if (clamped != requested)
+				{
+					c.SetValue(SplitterWidthProperty, clamped);
+					return;
+				}
+				// 分隔条变粗后可用区间变窄，重新夹紧当前位置
+				c.SetValue(SplitOffsetProperty, c.ClampOffset(c.SplitOffset()));
+				c.ApplyPaneSizes();
+				c.UpdateSplitterVisual();
+				c.InvalidateLayout();
+			});
+
+	const DependencyProperty &SplitContainer::MinPane1LengthProperty =
+		DependencyProperty::Register<float, SplitContainer>(L"MinPane1Length", 80.0f,
+			[](DependencyObject &d, const DependencyPropertyChangedEventArgs &e)
+			{
+				auto &c = static_cast<SplitContainer &>(d);
+				const float requested = std::any_cast<float>(e.NewValue);
+				const float clamped = std::max(0.0f, requested);
+				if (clamped != requested)
+				{
+					c.SetValue(MinPane1LengthProperty, clamped);
+					return;
+				}
+				// 最小值变化后第一栏可能已经越界，重新夹紧
+				c.SetValue(SplitOffsetProperty, c.ClampOffset(c.SplitOffset()));
+			});
+
+	const DependencyProperty &SplitContainer::MinPane2LengthProperty =
+		DependencyProperty::Register<float, SplitContainer>(L"MinPane2Length", 80.0f,
+			[](DependencyObject &d, const DependencyPropertyChangedEventArgs &e)
+			{
+				auto &c = static_cast<SplitContainer &>(d);
+				const float requested = std::any_cast<float>(e.NewValue);
+				const float clamped = std::max(0.0f, requested);
+				if (clamped != requested)
+				{
+					c.SetValue(MinPane2LengthProperty, clamped);
+					return;
+				}
+				c.SetValue(SplitOffsetProperty, c.ClampOffset(c.SplitOffset()));
+			});
 
 	SplitContainer::SplitContainer()
 	{
@@ -130,54 +215,27 @@ namespace gui
 
 	void SplitContainer::Orientation(gui::Orientation value)
 	{
-		if (m_orientation == value)
-		{
-			return;
-		}
-		m_orientation = value;
-		SyncLayoutStyle();
-		ApplyPaneSizes();
-		InvalidateLayout();
-		UpdateSplitterVisual();
+		SetValue(OrientationProperty, value);
 	}
 
 	void SplitContainer::SplitOffset(float value)
 	{
-		const float clamped = ClampOffset(value);
-		if (std::abs(clamped - m_splitOffset) < 0.01f)
-		{
-			return;
-		}
-		m_splitOffset = clamped;
-		ApplyPaneSizes();
-		UpdateSplitterVisual();
-		InvalidateLayout();
+		SetValue(SplitOffsetProperty, value);
 	}
 
 	void SplitContainer::SplitterWidth(float value)
 	{
-		const float clamped = std::max(1.0f, value);
-		if (std::abs(clamped - m_splitterWidth) < 0.01f)
-		{
-			return;
-		}
-		m_splitterWidth = clamped;
-		m_splitOffset = ClampOffset(m_splitOffset);
-		ApplyPaneSizes();
-		UpdateSplitterVisual();
-		InvalidateLayout();
+		SetValue(SplitterWidthProperty, value);
 	}
 
 	void SplitContainer::MinPane1Length(float value)
 	{
-		m_minPane1Length = std::max(0.0f, value);
-		SplitOffset(m_splitOffset);
+		SetValue(MinPane1LengthProperty, value);
 	}
 
 	void SplitContainer::MinPane2Length(float value)
 	{
-		m_minPane2Length = std::max(0.0f, value);
-		SplitOffset(m_splitOffset);
+		SetValue(MinPane2LengthProperty, value);
 	}
 
 	//====================================================================
@@ -200,14 +258,14 @@ namespace gui
 
 	float SplitContainer::ClampOffset(float value) const
 	{
-		const float min1 = std::max(0.0f, m_minPane1Length);
+		const float min1 = std::max(0.0f, MinPane1Length());
 		const float total = ContentLength();
 		if (total <= 0.0f)
 		{
 			return std::max(min1, value);
 		}
 		const float max1 = std::max(min1,
-			total - m_splitterWidth - std::max(0.0f, m_minPane2Length));
+			total - SplitterWidth() - std::max(0.0f, MinPane2Length()));
 		return std::clamp(value, min1, max1);
 	}
 
@@ -218,12 +276,12 @@ namespace gui
 		{
 			if (IsHorizontal())
 			{
-				m_pane1->Width(DimensionValue::Point(m_splitOffset));
+				m_pane1->Width(DimensionValue::Point(SplitOffset()));
 				m_pane1->Height(DimensionValue::Auto());
 			}
 			else
 			{
-				m_pane1->Height(DimensionValue::Point(m_splitOffset));
+				m_pane1->Height(DimensionValue::Point(SplitOffset()));
 				m_pane1->Width(DimensionValue::Auto());
 			}
 			m_pane1->FlexGrow(0.0f);
@@ -257,13 +315,9 @@ namespace gui
 
 	void SplitContainer::OnLayoutApplied()
 	{
-		// 容器尺寸变化后夹紧分隔位置（窗口缩小时不允许第一栏 / 第二栏被挤没）
-		const float clamped = ClampOffset(m_splitOffset);
-		if (std::abs(clamped - m_splitOffset) > 0.01f)
-		{
-			m_splitOffset = clamped;
-			ApplyPaneSizes();
-		}
+		// 容器尺寸变化后夹紧分隔位置（窗口缩小时不允许第一栏 / 第二栏被挤没）。
+		// 写入同值时依赖属性不会触发变更回调，稳态下这里没有额外开销。
+		SetValue(SplitOffsetProperty, ClampOffset(SplitOffset()));
 		EnsureSplitterVisual();
 		UpdateSplitterVisual();
 	}
@@ -328,13 +382,13 @@ namespace gui
 		const float radius = thickness * 0.5f * scale;
 		if (IsHorizontal())
 		{
-			const float x = originX + (m_splitOffset - thickness * 0.5f) * scale;
+			const float x = originX + (SplitOffset() - thickness * 0.5f) * scale;
 			m_splitterGeometry.Size({ thickness * scale, static_cast<float>(content.Height) * scale });
 			m_splitterGeometry.Offset({ x, originY });
 		}
 		else
 		{
-			const float y = originY + (m_splitOffset - thickness * 0.5f) * scale;
+			const float y = originY + (SplitOffset() - thickness * 0.5f) * scale;
 			m_splitterGeometry.Size({ static_cast<float>(content.Width) * scale, thickness * scale });
 			m_splitterGeometry.Offset({ originX, y });
 		}
@@ -348,8 +402,8 @@ namespace gui
 	bool SplitContainer::IsOnSplitter(const Point &local) const
 	{
 		const float main = IsHorizontal() ? local.X : local.Y;
-		const float center = ContentOriginMain() + m_splitOffset;
-		const float half = std::max(m_splitterWidth * 0.5f, fluent::SplitterHitSize * 0.5f);
+		const float center = ContentOriginMain() + SplitOffset();
+		const float half = std::max(SplitterWidth() * 0.5f, fluent::SplitterHitSize * 0.5f);
 		return std::abs(main - center) <= half;
 	}
 

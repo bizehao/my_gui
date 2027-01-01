@@ -77,6 +77,24 @@ namespace detail
     {
     };
 
+    template<typename Setter, std::size_t Arg_Count = function_traits<Setter>::arg_count>
+    struct property_setter_value_type
+    {
+        using type = void;
+    };
+
+    template<typename Setter>
+    struct property_setter_value_type<Setter, 1>
+    {
+        using type = param_types<Setter, 0>::type;
+    };
+
+    template<typename Setter>
+    struct property_setter_value_type<Setter, 2>
+    {
+        using type = param_types<Setter, 1>::type;
+    };
+
     /////////////////////////////////////////////////////////////////////////////////////
     /////////////////////////////////////////////////////////////////////////////////////
     /////////////////////////////////////////////////////////////////////////////////////

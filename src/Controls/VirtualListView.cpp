@@ -12,6 +12,7 @@
 
 namespace gui
 {
+	RegisterControl(VirtualListView)
 namespace
 {
     /// 可见区间上下各多挂几项，滚动时不会露出空白

@@ -234,22 +234,19 @@ namespace gui
     {
         using LayerPtr = std::shared_ptr<kit::Layer>;
 
-        const DependencyProperty& LayerProperty()
-        {
-            static const auto property = DependencyProperty::Register<LayerPtr,Control>(L"KitGlassLayer");
-            return property;
-        }
+        const DependencyProperty &LayerProperty =
+            DependencyProperty::Register<LayerPtr,Control>(L"KitGlassLayer");
 
         LayerPtr Find(const Control& control)
         {
-            return kit::Layer::live ? control.GetValue<LayerPtr>(LayerProperty()) : nullptr;
+            return kit::Layer::live ? control.GetValue<LayerPtr>(LayerProperty) : nullptr;
         }
 
         LayerPtr Ensure(Control& control)
         {
             if (auto layer = Find(control)) return layer;
             auto layer = std::make_shared<kit::Layer>();
-            control.SetValue(LayerProperty(), layer);
+            control.SetValue(LayerProperty, layer);
             return layer;
         }
 
@@ -286,8 +283,8 @@ namespace gui
             auto update = [](DependencyObject& sender, const DependencyPropertyChangedEventArgs&) {
                 Glass::Invalidate(static_cast<Control&>(sender));
             };
-            layer->cornerToken = control.RegisterPropertyChangedCallback(Control::CornerRadiusProperty(), update);
-            layer->enabledToken = control.RegisterPropertyChangedCallback(Control::IsEnabledProperty(), update);
+            layer->cornerToken = control.RegisterPropertyChangedCallback(Control::CornerRadiusProperty, update);
+            layer->enabledToken = control.RegisterPropertyChangedCallback(Control::IsEnabledProperty, update);
         }
         if (auto* effect = dynamic_cast<GlassEffectParticipant*>(&control))
             effect->SetVisualEffectActive(true);
@@ -298,11 +295,11 @@ namespace gui
     {
         auto layer = Find(control);
         if (!layer || !layer->material) return;
-        control.UnregisterPropertyChangedCallback(Control::CornerRadiusProperty(), layer->cornerToken);
-        control.UnregisterPropertyChangedCallback(Control::IsEnabledProperty(), layer->enabledToken);
+        control.UnregisterPropertyChangedCallback(Control::CornerRadiusProperty, layer->cornerToken);
+        control.UnregisterPropertyChangedCallback(Control::IsEnabledProperty, layer->enabledToken);
         layer->material.reset();
         layer->Clear();
-        if (!layer->painter) control.ClearValue(LayerProperty());
+        if (!layer->painter) control.ClearValue(LayerProperty);
         if (auto* effect = dynamic_cast<GlassEffectParticipant*>(&control))
             effect->SetVisualEffectActive(false);
         Invalidate(control);
@@ -329,7 +326,7 @@ namespace gui
         {
             layer->scene.image.Remove();
             layer->scene = {};
-            if (!layer->material) control.ClearValue(LayerProperty());
+            if (!layer->material) control.ClearValue(LayerProperty);
         }
         else layer->scene.dirty = true;
         RefreshTree(control);

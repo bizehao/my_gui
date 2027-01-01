@@ -7,6 +7,7 @@
 
 namespace gui
 {
+    RegisterControl(CheckBox)
     CheckBox::CheckBox() = default;
     CheckBox::~CheckBox() = default;
 

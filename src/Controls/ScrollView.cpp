@@ -20,6 +20,7 @@ using winrt::Windows::UI::Composition::CompositionRoundedRectangleGeometry;
 
 namespace gui
 {
+	RegisterControl(ScrollView)
 	namespace
 	{
 		/// 滚动条圆角：常态细条用半径 1，悬停 / 拖动（6px）用半径 4（见 Fluent.h）
